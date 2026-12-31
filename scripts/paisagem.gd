@@ -34,6 +34,9 @@ var _interior: Interior
 var praca: Praca
 var ocupado := func() -> Array: return []      # o chão com peças, para a praça sair da frente
 var quem: Callable                             # -> o jogador
+var gramado := Gramado.new()
+## O que abre a terra no gramado, no formato de Gramado.construido. Sem dizer, vale o "ocupado".
+var construido := func() -> Array: return ocupado.call().map(func(r: Rect2) -> Array: return no_gramado(r))
 
 
 func _ready() -> void:
@@ -60,12 +63,23 @@ func _process(dt: float) -> void:
 
 
 func _chao() -> void:
-	Malhas.caixa(self, Vector3(3000, 0.1, 3000), Vector3(0, -0.13, 0), Color("a3b05c"))
-	Fazenda3D.por(self, "lugar/chao", Vector3.ZERO, false)      # terra batida, com marcas a cada 10 m para medir no olho
+	gramado.construido = _no_chao
+	Malhas.caixa(self, Vector3(3000, 0.1, 3000), Vector3(0, -0.13, 0), Color.WHITE).material_override = gramado.material("chao")
+	add_child(gramado)
 	var terra := Color("bd7d58")
 	_ruas(1)
 	Malhas.caixa(self, Vector3(300, 0.04, 6), Vector3(100, -0.055, 92), terra)
 	Malhas.caixa(self, Vector3(6, 0.04, 102), Vector3(248, -0.05, 42), terra)
+
+
+## Um retângulo do chão, como o gramado pede.
+static func no_gramado(r: Rect2) -> Array:
+	return [Transform2D(0.0, r.get_center()), r.size]
+
+
+## Tudo que tira a grama: as construções, a casa e a praça.
+func _no_chao() -> Array:
+	return construido.call() + [no_gramado(casa_em(patente).grow(-0.3)), [Transform2D(0.0, Vector2(Praca.CENTRO.x, Praca.CENTRO.z)), Vector2(-Praca.RAIOS[patente], 0)]]
 
 
 func _multi(malha: Mesh, cor: Color, ts: Array[Transform3D]) -> MultiMeshInstance3D:

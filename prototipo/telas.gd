@@ -330,7 +330,7 @@ func _comandos() -> Array:
 				cs.append(["2", "Usar a caixa de whey"])
 			if jogo.e2.carga.size() > 0:
 				cs.append(["E", "Mandar vender por %s" % Dados.dinheiro(jogo.e2.valor_da_carga())])
-			return cs if cs else [["", "A envasadora enche: cuide do leite" if jogo.tem.has("envasadora") else "Traga os potes na caixa"]]
+			return cs if cs else [["", "A fábrica enche sozinha" if jogo.linhas.ligadas() == 4 else "A envasadora enche: cuide do leite" if jogo.tem.has("envasadora") else "Traga os potes na caixa"]]
 	if jogo.cheio():
 		return [["", "Cheio: leve até a %s. O leite já vai com você" % ("cozinha" if jogo.tem.has("panela") else "venda")]]
 	if jogo.vendido < 5.0:

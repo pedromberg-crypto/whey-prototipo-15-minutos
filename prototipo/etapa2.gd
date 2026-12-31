@@ -92,15 +92,16 @@ func _plantar() -> void:
 	for i in 2600:
 		var p := Vector3(r.randf_range(-48, 48), 0, r.randf_range(-46, 48))
 		if p.distance_to(Praca.CENTRO) > Praca.RAIOS[0] + 1.0 and r.randf() * CAPIM_BONUS < _capim(p) * 0.8:
-			ts.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.3, 0.6)), p))
+			ts.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(1.9, 3.0)), p))
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = Malhas.modelo("natureza/Grass", {"Green": Color("8a9a48")})
+	mm.mesh = Fazenda3D.malha("gramado/media")
 	mm.instance_count = ts.size()
 	for i in ts.size():
 		mm.set_instance_transform(i, ts[i])
 	_pasto = MultiMeshInstance3D.new()
 	_pasto.multimesh = mm
+	_pasto.material_override = jogo.paisagem.gramado.material("planta", {"some": 75.0})
 	_pasto.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_pasto)
 
@@ -178,6 +179,16 @@ func marca_do_galinheiro() -> MeshInstance3D:
 ## O chão ocupado, para a pracinha abrir espaço.
 func no_chao() -> Array:
 	return [Rect2(_galinheiro.position.x - 2.6, _galinheiro.position.z - 2.6, 5.2, 5.2)] if _galinheiro else []
+
+
+## As construções desta etapa, no tamanho exato, para o gramado abrir a terra.
+func construido() -> Array:
+	var cs := []
+	for q: Array in [[_galinheiro, Vector2(4.0, 3.5)], [_envase, Vector2(2.0, 2.0)], [_palete, Vector2(1.55, 1.55)]]:
+		if q[0]:
+			var n: Node3D = q[0]
+			cs.append([Transform2D(-n.global_rotation.y, Vector2(n.global_position.x, n.global_position.z)), q[1]])
+	return cs
 
 
 ## O galinheiro 2 entra no lugar do primeiro. Os ovos que estavam no ninho continuam lá.

@@ -70,9 +70,9 @@ func comprar(id: String) -> void:
 	marcas[id].visible = false
 	_mostrar()
 	if id == "receptor":
-		jogo.telas.anunciar("RECEPTOR DE LEITE", "Perto da cozinha. Com o cano, tecla 6, ligue a ordenhadeira nele e ele no misturador")
+		jogo.telas.anunciar("RECEPTOR DE LEITE", "Tecla 6: ligue a ordenhadeira nele, e ele no misturador")
 	else:
-		jogo.telas.anunciar("DEPÓSITO DE OVOS", "Perto da cozinha. Com a esteira, tecla 7, ligue o galinheiro nele e ele no misturador")
+		jogo.telas.anunciar("DEPÓSITO DE OVOS", "Tecla 7: ligue o galinheiro nele, e ele no misturador")
 
 
 func alvos() -> Array:
@@ -81,6 +81,11 @@ func alvos() -> Array:
 
 func no_chao() -> Array:
 	return pecas.values().map(func(n: Node3D) -> Rect2: return Rect2(n.position.x - 1.6, n.position.z - 1.6, 3.2, 3.2))
+
+
+## No tamanho exato, para o gramado abrir a terra em volta.
+func construido() -> Array:
+	return pecas.values().map(func(n: Node3D) -> Array: return [Transform2D(-n.global_rotation.y, Vector2(n.global_position.x, n.global_position.z)), Vector2(2.0, 2.0)])
 
 
 ## Guarda ali o que o jogador trouxe na mão. Serve enquanto falta ligar um lado.

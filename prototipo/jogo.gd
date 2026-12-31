@@ -175,6 +175,8 @@ func _ready() -> void:
 		var m := _curral.to_global(_curral_meio)
 		var l := _curral_largo + 1.0
 		return [Rect2(m.x - l / 2.0, m.z - l / 2.0, l, l)] + e2.no_chao() + linhas.no_chao()
+	paisagem.construido = func() -> Array:      # o tamanho exato de cada uma, sem a folga do "ocupado"
+		return [Paisagem.no_gramado(Rect2(VENDA.x - 2.6, VENDA.z - 2.0, 5.2, 3.4)), Paisagem.no_gramado(Rect2(FOGAO.x - 1.8, FOGAO.z - 1.15, 3.5, 2.3))] + _pisado() + e2.construido() + linhas.construido()
 	paisagem.quem = func() -> Node3D: return jogador
 	add_child(paisagem)
 	var piso := StaticBody3D.new()
@@ -202,20 +204,16 @@ func _ready() -> void:
 	_mostrar_carga()
 
 
+## Onde as vacas pisam. Vazio até o curral ficar pronto.
+func _pisado() -> Array:
+	if not _curral:
+		return []
+	var m := _curral.to_global(_curral_meio)
+	return [[Transform2D(-_curral.global_rotation.y, Vector2(m.x, m.z)), Vector2(_curral_largo - 0.8, 2.4)]]
+
+
 func _montar_vaca() -> void:
 	_curral = Formas.grupo(self, VACA)
-	var r := RandomNumberGenerator.new()
-	r.seed = 3
-	Malhas.cilindro(_curral, 4.6, 0.03, Vector3(0.6, 0.012, 0.4), Color("93a552"))
-	for i in 34:
-		var a := r.randf() * TAU
-		var d := r.randf_range(2.2, 4.8)
-		var m := MeshInstance3D.new()
-		m.mesh = Malhas.modelo("natureza/" + ["Grass", "Grass_2"][i % 2], {"Green": Color("8a9a48")})
-		m.position = Vector3(0.6 + cos(a) * d, 0, 0.4 + sin(a) * d)
-		m.rotation.y = r.randf() * TAU
-		m.scale = Vector3.ONE * r.randf_range(0.28, 0.45)
-		_curral.add_child(m)
 	_vaca = Formas.grupo(_curral)
 	_anima = Malhas.vaca(_vaca, "gir")
 	_curral_corpo = Formas.parede(_curral, Vector3(0.7, 1.5, 2.0), Vector3(0, 0.75, -0.05))
