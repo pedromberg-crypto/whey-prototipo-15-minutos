@@ -5,7 +5,7 @@ extends Node3D
 
 const LADO := 128           # metros que o campo cobre, com o meio no zero
 const PONTOS := 4           # do campo, por metro
-const FUNDO := 2.5          # metros: mais longe que isto, a grama não sente a construção
+const FUNDO := 1.75         # metros: mais longe que isto, a grama não sente a construção
 const OLHA := 0.25          # segundos entre uma conferida e outra
 const SOME := 42.0
 ## planta: [quantas por m2, menor, maior, só nas manchas acima de]
@@ -22,7 +22,7 @@ var _img := Image.create(LADO * PONTOS, LADO * PONTOS, false, Image.FORMAT_R8)
 var _tex: ImageTexture
 var _materiais := {}
 var _voltas := {}           # construção -> as plantas em volta dela, ou null
-var _antes := []
+var _antes := {}            # o que estava no chão na conferida passada
 var _espera := 0.0
 
 
@@ -40,7 +40,7 @@ func _ready() -> void:
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
 	_semear()
-	_antes = construido.call()
+	_antes = _lista()
 	conferir()
 
 
@@ -51,22 +51,34 @@ func _process(dt: float) -> void:
 		conferir()
 
 
+func _lista() -> Dictionary:
+	var l := {}
+	for a: Array in construido.call():
+		l[a] = true
+	return l
+
+
 ## Abre a terra das construções novas e fecha a das que saíram. Espera a peça parar: na corda, ela muda a toda hora.
 func conferir() -> void:
-	var agora: Array = construido.call()
+	var agora := _lista()
+	var mudou := false
 	for a: Array in _voltas.keys():
-		if a not in agora:
+		if not agora.has(a):
 			if _voltas[a]:
 				_voltas[a].queue_free()
 			_voltas.erase(a)
-			_pintar(a)
+			_apagar(a)
+			mudou = true
 	for a: Array in agora:
-		if a in _antes and not _voltas.has(a):
+		if _antes.has(a) and not _voltas.has(a):
 			_voltas[a] = null
-			_pintar(a)
+			_pintar(a, _area(a))
 			if a[1].x < 0.0 or minf(a[1].x, a[1].y) > 1.5:      # esteira e cano ficam só com a terra
 				_voltas[a] = _em_volta(a)
+			mudou = true
 	_antes = agora
+	if mudou:
+		_tex.update(_img)
 
 
 func material(qual: String, com := {}) -> ShaderMaterial:
@@ -96,21 +108,32 @@ func _caixa(a: Array) -> Rect2:
 	return (a[0] as Transform2D) * Rect2(-t / 2.0, t)
 
 
-## Refaz o campo em volta de uma construção que entrou ou saiu.
-func _pintar(a: Array) -> void:
-	var area := _caixa(a).grow(FUNDO + 0.25)
-	var perto := _voltas.keys().filter(func(b: Array) -> bool: return _caixa(b).grow(FUNDO).intersects(area))
-	var m := Vector2.ONE * LADO / 2.0
-	var de := Vector2i(((area.position + m) * PONTOS).floor()).clampi(0, LADO * PONTOS)
-	var ate := Vector2i(((area.end + m) * PONTOS).ceil()).clampi(0, LADO * PONTOS)
-	for y in range(de.y, ate.y):
-		for x in range(de.x, ate.x):
-			var p := Vector2(x + 0.5, y + 0.5) / PONTOS - m
-			var d := FUNDO
-			for b: Array in perto:
-				d = minf(d, distancia(b, p))
-			_img.set_pixel(x, y, Color((maxf(d, -0.5) + 0.5) / 3.0, 0, 0))
-	_tex.update(_img)
+## Os pontos do campo que uma construção alcança.
+func _area(a: Array) -> Rect2i:
+	var r := _caixa(a).grow(FUNDO)
+	var de := Vector2i(((r.position + Vector2.ONE * LADO / 2.0) * PONTOS).floor())
+	var ate := Vector2i(((r.end + Vector2.ONE * LADO / 2.0) * PONTOS).ceil())
+	return Rect2i(de, ate - de).intersection(Rect2i(Vector2i.ZERO, _img.get_size()))
+
+
+## Em cada ponto fica a distância da construção mais perto.
+func _pintar(a: Array, area: Rect2i) -> void:
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var d := distancia(a, Vector2(x + 0.5, y + 0.5) / PONTOS - Vector2.ONE * LADO / 2.0)
+			var v := (maxf(d, -0.5) + 0.5) / 3.0
+			if d < FUNDO and v < _img.get_pixel(x, y).r:
+				_img.set_pixel(x, y, Color(v, 0, 0))
+
+
+## Uma construção saiu: limpa o lugar dela e repinta as vizinhas.
+func _apagar(a: Array) -> void:
+	var area := _area(a)
+	_img.fill_rect(area, Color.RED)
+	for b: Array in _voltas:
+		var comum := _area(b).intersection(area)
+		if comum.has_area():
+			_pintar(b, comum)
 
 
 func _plantas(pai: Node3D, planta: String, ts: Array[Transform3D]) -> void:
