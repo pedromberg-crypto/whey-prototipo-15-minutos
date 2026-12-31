@@ -57,12 +57,13 @@ func entre(de: String, para: String) -> float:
 
 
 ## O número desta máquina: {agora, unidade, falta}. falta: por que está parada, ou vazio.
-func numeros(q: String) -> Dictionary:
+## paradas: o que falta ligar, para quem pergunta de várias máquinas de uma vez.
+func numeros(q: String, paradas: Variant = null) -> Dictionary:
 	var tipo := Linhas.tipo_de(q)
 	if not UNIDADE.has(tipo):
 		return {}
 	var falta := ""
-	for p: Array in li.paradas():
+	for p: Array in (li.paradas() if paradas == null else paradas):
 		if p[0] == q:
 			falta = p[1]
 	return {"agora": por_minuto(q, "") if tipo in SAI else por_minuto("", q), "unidade": UNIDADE[tipo], "falta": falta}

@@ -12,6 +12,8 @@ const RETO := 0.35                                # e do cano
 
 const PE := {"esteira_pe": 0.25, "cano_pe": 0.2, "esteira_motor": 0.1, "cano_juncao": 0.14, "esteira_mesa": 0.3, "ponta_cano": 0.12, "ponta_esteira": 0.12}      # no modelo, o que fica abaixo disto não sai do chão quando a linha sobe
 
+const SOMBRA := {"cano": Vector2(0.11, 0.22), "esteira": Vector2(0.42, 0.2)}      # metade da largura e a altura da caixa que faz a sombra
+
 static var _pecas := {}
 static var _esticadas := {}
 static var _malha_roda: Mesh
@@ -19,6 +21,8 @@ static var _lugar_roda: Vector3
 static var _dobras := {}               # as curvas já feitas, com o zero na quina: elas se repetem muito
 static var _vidro: ShaderMaterial
 static var _previas := {}
+static var _da_sombra: StandardMaterial3D
+static var _soltas: Array[int] = []
 
 var caminho: Array[Vector3] = []      # por onde anda o que a linha leva
 var tipo := ""
@@ -29,6 +33,11 @@ var _pes_ate := INF                   # daqui em diante quem segura é a cozinha
 var _montes := {}                     # material -> [posições, normais, cores, uv]
 var _anda: ShaderMaterial
 var _roda: Node3D
+var _sombra: MeshInstance3D
+var _corpo: MeshInstance3D
+var _listas := []                     # [listas da malha, material] de cada parte, até a versão simples ficar pronta
+var _tarefa := -1
+var _feito := {}
 var _andou := 0.0
 var _metro := 0.0
 var raios: Array[float] = []          # de cada curva da esteira, para os testes
@@ -69,6 +78,10 @@ func encher_ate(m: float) -> void:
 
 ## Vira a prévia de uma linha que ainda não existe: tudo de uma cor, transparente.
 func virar_previa(cor: Color) -> void:
+	_listas = []
+	if _sombra:      # o molde não faz sombra
+		_sombra.free()
+		_sombra = null
 	for n: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		previa(n, cor)
 
@@ -357,10 +370,95 @@ func _fechar() -> void:
 		l[Mesh.ARRAY_TEX_UV] = _montes[m][3]
 		malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, l)
 		malha.surface_set_material(malha.get_surface_count() - 1, _material(m))
+		_listas.append([l, _material(m)])
 	_montes.clear()
 	var n := MeshInstance3D.new()
 	n.mesh = malha
 	add_child(n)
+	_corpo = n
+	if caminho.size() > 1:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_por_sombra()
+
+
+## Começa a fazer as versões simples, que o jogo usa de longe sozinho. A conta é pesada (até 0,1 s por linha):
+## roda fora do desenho, e simplificou() troca a malha quando ela acaba. É para a linha pronta, e não para o molde.
+func simplificar() -> void:
+	if not _corpo or _listas.is_empty() or _tarefa >= 0:
+		return
+	_tarefa = WorkerThreadPool.add_task(_simplificar_fora.bind(_listas, _feito))
+	_listas = []
+
+
+## Já acabou? Na primeira vez que acaba, põe a malha nova no lugar.
+func simplificou() -> bool:
+	if _tarefa < 0:
+		return true
+	if not WorkerThreadPool.is_task_completed(_tarefa):
+		return false
+	WorkerThreadPool.wait_for_task_completion(_tarefa)
+	_tarefa = -1
+	if _feito.has("malha") and _corpo:
+		_corpo.mesh = (_feito.malha as ImporterMesh).get_mesh()
+	_feito.clear()
+	return true
+
+
+## Não toca na linha: ela pode ser guardada enquanto isto roda.
+static func _simplificar_fora(listas: Array, feito: Dictionary) -> void:
+	var im := ImporterMesh.new()
+	for x: Array in listas:
+		var st := SurfaceTool.new()
+		st.create_from_arrays(x[0])
+		st.index()      # junta os pontos repetidos
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, x[1])
+	im.generate_lods(60.0, 25.0, [])
+	feito.malha = im
+
+
+func _notification(o_que: int) -> void:
+	if o_que == NOTIFICATION_PREDELETE and _tarefa >= 0:      # tarefa começada tem de ser esperada, mas não aqui: travaria o jogo
+		_soltas.append(_tarefa)
+
+
+## Dá baixa nas tarefas das linhas que foram guardadas antes de a conta acabar. Chamar de vez em quando.
+static func recolher() -> void:
+	for t: int in _soltas.duplicate():
+		if WorkerThreadPool.is_task_completed(t):
+			WorkerThreadPool.wait_for_task_completion(t)
+			_soltas.erase(t)
+
+
+## Quem faz a sombra é uma caixa comprida por dentro da linha: a sombra é a mesma, e a placa de vídeo não redesenha cada parafuso.
+func _por_sombra() -> void:
+	var p := PackedVector3Array()
+	var lado: float = SOMBRA[tipo].x
+	var alto: float = SOMBRA[tipo].y
+	for i in caminho.size() - 1:
+		if caminho[i].distance_to(caminho[i + 1]) < 0.02:
+			continue
+		var b := _lados((caminho[i + 1] - caminho[i]).normalized())
+		var q: Array[Vector3] = []
+		for fim: Vector3 in [caminho[i], caminho[i + 1]]:
+			for c: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(1, -1), Vector2(-1, -1)]:
+				q.append(fim + b.x * c.x * lado + b.y * (c.y * alto + (0.0 if tipo == "esteira" else alto / 2.0)))
+		for f: Array in [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [0, 3, 2, 1], [4, 5, 6, 7]]:
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				p.append(q[f[k]])
+	if p.is_empty():
+		return
+	var l := []
+	l.resize(Mesh.ARRAY_MAX)
+	l[Mesh.ARRAY_VERTEX] = p
+	var malha := ArrayMesh.new()
+	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, l)
+	if not _da_sombra:      # um material que o jogo já usa: um novo faria a placa de vídeo parar para prepará-lo na primeira linha
+		_da_sombra = Fazenda3D._mat.get("faz_fosco", StandardMaterial3D.new())
+	malha.surface_set_material(0, _da_sombra)
+	_sombra = MeshInstance3D.new()
+	_sombra.mesh = malha
+	_sombra.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	add_child(_sombra)
 
 
 func _material(m: String) -> Material:

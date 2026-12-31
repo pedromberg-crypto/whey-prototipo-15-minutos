@@ -557,6 +557,25 @@ func _completa() -> void:
 	await _ver(Vector3(28.5, 0.1, -13), Vector3(33.6, 1.2, -15.5), "n2_encaixotadora")
 	await _ver(Vector3(19, 0.1, -20), Vector3(14.2, 1.2, -13), "n3_caixas")
 	await _ver(Vector3(24, 0.1, -30), Vector3(26, 2, -12), "n4_frente")
+	j.telas.visible = false
+	var vistos := {}      # a esteira de potes de cada produto, de perto e de longe, onde a versão leve aparece
+	for l: Dictionary in li.linhas:
+		var quais: Array = l.produtos.values() if l.get("potes", false) else []
+		if quais.is_empty() or quais.all(func(x: String) -> bool: return vistos.has(x)):
+			continue
+		for x: String in quais:
+			vistos[x] = true
+		var meio: Vector3 = l.trilho[l.trilho.size() / 2]
+		for d: float in [4.0, 25.0]:
+			j.jogador.position = meio + Vector3(0.35, 0.35, -0.6).normalized() * d
+			j.camera.look_at(meio)
+			j.set_process(false)
+			j.jogador.set_physics_process(false)
+			await _foto("l_%s_%s" % [quais[0], "perto" if d < 10.0 else "longe"])
+			j.set_process(true)
+			j.jogador.set_physics_process(true)
+	j.camera.rotation = Vector3.ZERO
+	j.telas.visible = true
 	var bateu := {}
 	for d: String in pl.fichas:      # nenhum caminhão pode passar por dentro de máquina ou da vaga de outro
 		var fd: Dictionary = pl.fichas[d]

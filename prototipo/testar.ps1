@@ -14,7 +14,7 @@ $saida = "$raiz\producao\testes\saida"
 New-Item -ItemType Directory -Force "$saida\fotos" | Out-Null
 
 # nome, tipo (regra, robo, janela), argumentos, limite em segundos, o que precisa aparecer no registro
-$testes = @(
+$testes = @(@(
 	@("regras-fazenda-completa", "regra", "--script prototipo/regras_completa.gd -- segundos=200", 240, "RUINS 0"),
 	@("regras-fabrica", "regra", "--script prototipo/regras.gd -- de=fabrica", 180, "RUINS 0"),
 	@("regras-cento", "regra", "--script prototipo/regras.gd -- de=cento", 180, "RUINS 0"),
@@ -31,7 +31,7 @@ $testes = @(
 	@("janela-loja", "janela", "parte=loja", 240, "desistir devolve"),
 	@("janela-loja-completa", "janela", "parte=loja_completa", 240, "desistir devolve"),
 	@("janela-fazenda-completa", "janela", "parte=completa", 300, "COMPLETA pronta")
-) | ForEach-Object { [pscustomobject]@{ nome = $_[0]; tipo = $_[1]; args = $_[2]; limite = $_[3]; pede = $_[4]; p = $null; inicio = $null; seg = 0; erro = "" } } | Where-Object { $_.nome -like "*$So*" }
+) | ForEach-Object { [pscustomobject]@{ nome = $_[0]; tipo = $_[1]; args = $_[2]; limite = $_[3]; pede = $_[4]; p = $null; inicio = $null; seg = 0; erro = "" } } | Where-Object { $_.nome -like "*$So*" })      # com @() em volta: um teste só também é uma lista, e tem .Count
 
 # O que cada arquivo pode quebrar. O que não está na lista, como jogo.gd e linhas.gd, é usado por todos: roda tudo.
 $pulados = @()

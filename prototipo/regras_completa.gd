@@ -118,16 +118,32 @@ func _produtos(j: Node) -> void:
 			parte += mix.get(k, 0.0)
 		_confere("proporção na " + q, absf(soma - 1.0) < 0.01 and absf(parte - b / maxf(tudo, 0.01)) < 0.08, mix)
 		# cem voltas de um lugar da esteira dão os mesmos potes
-		var l := {"de": q, "sai": true, "para": ""}
-		var n := Node3D.new()
-		root.add_child(n)
+		var l := {"de": q, "sai": true, "para": "", "voltas": {}, "produtos": {}}
 		var saiu := {}
 		for i in 100:
-			li._por_produto(l, n, i)
-			var k: String = n.get_meta("produto")
+			var k: String = li._por_produto(l, 0, i)
 			saiu[k] = saiu.get(k, 0) + 1
-		n.free()
 		_confere("potes na esteira da " + q, mix.keys().all(func(k: String) -> bool: return absf(saiu.get(k, 0) - mix[k] * 100.0) < 2.5), saiu)
+	# o desenho leve da linha inteira: cada pote no modelo do produto dele, e nenhum a mais
+	var errados := []
+	var linhas_de_pote := 0
+	for l: Dictionary in li.linhas:
+		if not l.get("potes", false):
+			continue
+		linhas_de_pote += 1
+		l.andou = l.marcos[-1] * 1.5      # a esteira cheia
+		l.posto = -1.0
+		j.camera.look_at_from_position(l.trilho[0] + Vector3(0, 60, 0.1), l.trilho[0])
+		li._levar(l)
+		var tem := 0
+		for x: Array in l.leva:
+			var deste: int = l.produtos.values().count(x[4])
+			tem += x[0].visible_instance_count
+			if x[0].visible_instance_count != deste or x[0].mesh != load("res://scripts/fazenda3d.gd").malha("mao/pote_" + x[4]):
+				errados.append([l.de, l.para, x[4], x[0].visible_instance_count, deste])
+		if tem != l.quantos:
+			errados.append([l.de, l.para, tem, l.quantos])
+	_confere("pote certo no desenho leve", errados.is_empty() and linhas_de_pote > 0, "%d linhas %s" % [linhas_de_pote, errados])
 	_confere("produtos vistos", vistos.size() >= 7, vistos.keys())
 	# nada em cima do pátio da vila
 	var ruins := []
