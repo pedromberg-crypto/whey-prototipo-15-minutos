@@ -18,6 +18,9 @@ P = {"whey": ("f4ead2", "b5382c", "2a1c17"), "ovo": ("ffd257", "fff6e0", "b5382c
      "amendoim": ("a8642f", "fff0cf", "c8452f"), "omega": ("f08a2a", "fff6e0", "f4f1ea"), "colageno": ("ef8fa6", "fff6e0", "f7e9ea")}
 
 
+WHEY_ = "vaca"      # o símbolo do whey: vaca, medidor ou garrafa
+
+
 def arco(cx, cy, rx, ry, a, b, n):
     return [(cx + math.cos(math.radians(a + (b - a) * i / n)) * rx, cy + math.sin(math.radians(a + (b - a) * i / n)) * ry) for i in range(n + 1)]
 
@@ -25,7 +28,16 @@ def arco(cx, cy, rx, ry, a, b, n):
 def formas(k):
     """O símbolo de cada produto, em pedaços: [(pontos, cor)]. Cabe em um círculo de raio 1."""
     if k == "whey":
-        return [([(0, 0.95)] + arco(0, -0.18, 0.6, 0.6, 35, -215, 12), "4aa3cf")]
+        k = WHEY_
+    if k == "vaca":      # a cabeça de uma vaca malhada
+        o = [([(s * 0.4, 0.42), (s * 0.66, 0.6), (s * 1.02, 0.5), (s * 0.92, 0.2), (s * 0.5, 0.12)][::-s], "2a1c17") for s in (1, -1)]
+        h = [([(s * 0.22, 0.6), (s * 0.34, 1.0), (s * 0.5, 0.92), (s * 0.44, 0.5)][::-s], "d8b45a") for s in (1, -1)]
+        return o + h + [([(-0.5, 0.55), (-0.52, 0.1), (-0.36, -0.55), (0.36, -0.55), (0.52, 0.1), (0.5, 0.55), (0.25, 0.7), (-0.25, 0.7)], "2a1c17"), ([(-0.14, 0.68), (-0.12, 0.1), (-0.2, -0.3), (0.2, -0.3), (0.12, 0.1), (0.14, 0.68)], "fffaf0"),
+            (arco(0, -0.56, 0.52, 0.34, 0, 337, 14), "f0a090")] + [(arco(s * 0.2, -0.54, 0.08, 0.1, 0, 300, 5), "8a3f3a") for s in (1, -1)] + [(arco(s * 0.31, 0.14, 0.09, 0.11, 0, 300, 5), "fffaf0") for s in (1, -1)]
+    if k == "medidor":      # a colher medidora cheia de pó
+        return [([(0.3, 0.02), (0.98, 0.3), (0.92, 0.52), (0.3, 0.26)], "8f2a22"), (arco(-0.2, 0.2, 0.58, 0.42, 0, 180, 9), "e2cfa4"), ([(-0.84, 0.22), (-0.62, -0.72), (0.22, -0.72), (0.44, 0.22)], "c8452f"), ([(-0.84, 0.22), (-0.8, 0.05), (0.4, 0.05), (0.44, 0.22)], "8f2a22")]
+    if k == "garrafa":      # a garrafa de leite
+        return [([(-0.42, -0.9), (0.42, -0.9), (0.46, 0.1), (0.2, 0.5), (0.2, 0.75), (-0.2, 0.75), (-0.2, 0.5), (-0.46, 0.1)], "5b7f8c"), ([(-0.32, -0.8), (0.32, -0.8), (0.35, 0.02), (0.2, 0.22), (-0.2, 0.22), (-0.35, 0.02)], "fffdf6"), ([(-0.27, 0.72), (0.27, 0.72), (0.27, 0.96), (-0.27, 0.96)], "c8452f")]
     if k == "ovo":
         o = [(math.sin(t) * (0.66 - 0.13 * math.cos(t)), math.cos(t) * 0.86) for t in (i / 16 * math.tau for i in range(16))]
         return [(o, "fffaf0"), (arco(0, -0.12, 0.34, 0.34, 0, 337, 14), "f2a51f")]
@@ -484,7 +496,28 @@ def mostra_c():
     return {"corpo": p}
 
 
-ITENS = {}
+def whey_com(s):
+    global WHEY_
+    antes, WHEY_ = WHEY_, s
+    p = pote_a("whey")
+    WHEY_ = antes
+    return p
+
+
+def disco(k, r=0.2, lados=1):
+    """O símbolo do produto em um disco esmaltado. Um lado olha para +z."""
+    p = Peca()
+    p.cl(r * 1.13, 0.03, OURO3, 0, 0, 0, (90, 0, 0), n=24)
+    if k == "nobre":
+        p.cl(r * 1.0, 0.036, "20242b", 0, 0, 0, (90, 0, 0), n=24)
+    selo(p, k, 0, 0.02, r, lados, disco=k != "nobre")
+    return {"corpo": p}
+
+
+ITENS = {"t8_a_whey_" + s: (lambda s=s: whey_com(s)) for s in ("medidor", "garrafa")}
+for k in P:
+    ITENS["t1_disco_" + k] = lambda k=k: disco(k)
+    ITENS["t1_bandeira_" + k] = lambda k=k: disco(k, 0.23, 2)
 for e, f in (("a", pote_a), ("b", pote_b), ("c", pote_c)):
     for k in P:
         ITENS["t8_%s_%s" % (e, k)] = lambda f=f, k=k: f(k)

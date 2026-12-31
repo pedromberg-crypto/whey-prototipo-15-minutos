@@ -2,7 +2,7 @@
 
 Pedido do Pedro em 31/12/2026, depois de jogar a fazenda completa. **Só começa depois do lote que liga a prateleira, as ferramentas, a mão livre e a prévia (V1 a V5).**
 
-Situação: **regras fechadas pelo Pedro em 31/12/2026.** T4 e T5 já estão no jogo. Os modelos da etapa 1 estão prontos em `opcoes/`: falta o Pedro escolher.
+Situação: **regras fechadas pelo Pedro em 31/12/2026.** T4 e T5 já estão no jogo. Os modelos da etapa 1 estão em `opcoes/`. Escolhas do Pedro logo abaixo.
 
 ## Modelos para escolher
 
@@ -18,7 +18,20 @@ Situação: **regras fechadas pelo Pedro em 31/12/2026.** T4 e T5 já estão no 
 | `opcoes/T10_vagas.png` | T10. Quadro de vagas | A, prateleira de gente |
 | `opcoes/T10_tela_inicial.png` | T10. Tela inicial | A, três quadros |
 
-São só imagens. A tela da Venda continua na B, uma prateleira por vez com 5 cartões, escolhida e aprovada depois.
+### O que o Pedro escolheu, em 31/12/2026
+
+| Item | Escolha |
+|---|---|
+| T8 | A, com outro símbolo no whey: a gota azul parece água. Opções em `opcoes/T8_simbolo_do_whey.png` |
+| T1 | Nenhum: grandes demais, poluem quando a fábrica cresce. Segunda tentativa, discreta, em `opcoes/T1_segunda_tentativa.png` |
+| T2 | A |
+| T3 | A, com mais espaço entre os elementos: `opcoes/T3_A_com_respiro.png` |
+| T6 | B |
+| T7 | A |
+| T9 | A |
+| T10 | B nas vagas e B na tela inicial |
+
+A tela da Venda continua na B, uma prateleira por vez com 5 cartões, escolhida e aprovada depois.
 
 **A ideia da rodada:** olhar para qualquer máquina, ou para a fábrica inteira, e entender em um segundo o que ela faz, como está e o que falta.
 

@@ -208,6 +208,51 @@ func _mostra() -> void:
 		await _foto("mos_%s_longe" % f)
 
 
+## A segunda tentativa do T1: discreto, em cima do que a máquina já tem.
+func _discreto() -> void:
+	const FILA := [["fabrica/misturador_3", "whey"], ["fabrica/prensa_4", "amendoim"], ["fabrica/refinadora_4", "nobre"]]
+	const MUITAS := [["fabrica/misturador_1", "whey"], ["fabrica/prensa_2", "hiper"], ["fabrica/refinadora_2", "nobre"], ["fabrica/misturador_4", "soja"], ["fabrica/prensa_5", "oleo"], ["fabrica/misturador_5", "ovo"], ["fabrica/prensa_3", "amendoim"], ["fabrica/refinadora_5", "nobre"], ["fabrica/prensa_1", "omega"], ["fabrica/misturador_2", "ovo"], ["fabrica/prensa_4", "colageno"], ["fabrica/refinadora_3", "nobre"]]
+	for f: String in ["a", "b", "c"]:
+		for longe in [false, true]:
+			_novo(Vector2i(1500, 760), true)
+			var fila: Array = MUITAS if longe else FILA
+			for i in fila.size():
+				var o := Vector3(3.5 - i * 3.5, 0, 0) if not longe else Vector3(9.0 - (i % 4) * 6.0, 0, (i / 4) * 8.0)
+				var m := Fazenda3D.por(palco, fila[i][0], o)
+				palco.add_child(Linha3D.criar("esteira", [o + Vector3(-0.45, 0.62, -1.0), o + Vector3(-0.45, 0.62, -4.5 if longe else -9)] as Array[Vector3]))
+				var b := Fazenda3D.por(palco, "linhas/boca_esteira_saida", o + Vector3(-0.45, 0, -0.98))
+				b.rotation_degrees.y = 180
+				var k: String = fila[i][1]
+				match f:
+					"a": Fazenda3D.por(b, "opcoes/t1_disco_" + k, Vector3(-0.47, 1.24, 0.2)).scale = Vector3.ONE * 0.86
+					"b":
+						var l: Node3D = m.find_child("lampada", true, false)
+						var p: Vector3 = l.global_position if l else o + Vector3(1, 2.6, -1)
+						var h := Fazenda3D.por(palco, "opcoes/t1_bandeira_" + k, p + Vector3(0, -0.62, -0.16))
+						h.rotation_degrees.y = 180
+					"c": Fazenda3D.por(b, "opcoes/t8_a_" + k, Vector3(0, 1.43, 0.12)).scale = Vector3.ONE * 1.15
+				for n in 2 if longe else 5:
+					Fazenda3D.por(palco, "opcoes/t8_a_" + k, o + Vector3(-0.45, 0.62, -1.8 - n * 1.2))
+			if longe:
+				_olha(Vector3(-13.0, 6.5, -24.0), Vector3(-0.5, 0.6, 5))
+				c.fov = 19
+			else:
+				_olha(Vector3(-3.0, 2.9, -14.5), Vector3(-0.2, 1.45, 0))
+				c.fov = 17
+			await _foto("dis_%s%s" % [f, "_longe" if longe else ""])
+
+
+## Os símbolos do whey, para escolher.
+func _simbolos() -> void:
+	_novo(Vector2i(700, 700), false)
+	c.size = 0.62
+	for s: String in ["", "_medidor", "_garrafa"]:
+		var n := Fazenda3D.por(palco, "opcoes/t8_a_whey" + s)
+		_olha(Vector3(0, 0.6, 3.2), Vector3(0, 0.19, 0))
+		await _foto("sim%s" % s)
+		n.free()
+
+
 # ------------------------------------------------------------------ T9, a vila
 const TERRA := Color("a9824f")
 ## Cada plano: peça -> [lugar, giro], e os pedaços de caminho [x, z, largura, fundo].
