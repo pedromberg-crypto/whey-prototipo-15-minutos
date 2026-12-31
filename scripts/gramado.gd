@@ -8,6 +8,8 @@ const PONTOS := 4           # do campo, por metro
 const FUNDO := 1.75         # metros: mais longe que isto, a grama não sente a construção
 const OLHA := 0.25          # segundos entre uma conferida e outra
 const SOME := 42.0
+const CHEIO := 9.0          # metros da câmera com todas as plantas. Daí até SOME, vão rareando
+const RALA := 0.55          # menor: rareia mais depressa logo depois do CHEIO
 ## planta: [quantas por m2, menor, maior, só nas manchas acima de]
 const CAMPO := {
 	"media": [2.6, 0.7, 1.15, -1.0], "larga": [0.9, 0.7, 1.1, -0.1], "trevo": [0.7, 0.9, 1.4, 0.0],
@@ -24,6 +26,7 @@ var _materiais := {}
 var _voltas := {}           # construção -> as plantas em volta dela, ou null
 var _antes := {}            # o que estava no chão na conferida passada
 var _espera := 0.0
+var _blocos := []           # [as plantas, o canto do bloco]: longe, só uma parte é desenhada
 
 
 func _init() -> void:
@@ -49,6 +52,26 @@ func _process(dt: float) -> void:
 	if _espera <= 0.0:
 		_espera = OLHA
 		conferir()
+		_rarear()
+
+
+## A parte das plantas que aparece a esta distância. É a conta de planta.gdshader ao contrário, com folga para quem corre.
+static func parte(metros: float) -> float:
+	return pow(clampf((SOME - metros + 3.0) / (SOME - CHEIO), 0.0, 1.0), 1.0 / RALA)
+
+
+## Nos blocos longe, o que o shader já encolheu até sumir nem vai para a placa de vídeo.
+func _rarear() -> void:
+	var c := get_viewport().get_camera_3d()
+	if not c:
+		return
+	var p := Vector2(c.global_position.x, c.global_position.z)
+	for b: Array in _blocos:
+		var mm: MultiMesh = b[0].multimesh
+		var n := ceili(mm.instance_count * parte(p.distance_to(p.clamp(b[1], b[1] + Vector2.ONE * 10.0))))
+		b[0].visible = n > 0
+		if n > 0 and mm.visible_instance_count != n:
+			mm.visible_instance_count = n
 
 
 func _lista() -> Dictionary:
@@ -136,21 +159,26 @@ func _apagar(a: Array) -> void:
 			_pintar(b, comum)
 
 
-func _plantas(pai: Node3D, planta: String, ts: Array[Transform3D]) -> void:
+func _plantas(pai: Node3D, planta: String, ts: Array[Transform3D]) -> MultiMeshInstance3D:
 	if ts.is_empty():
-		return
+		return null
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.use_colors = true      # sem isto, o modo gráfico leve pinta de preto quem tem custom_data
 	mm.mesh = Fazenda3D.malha("gramado/" + planta)
 	mm.instance_count = ts.size()
 	for i in ts.size():
 		mm.set_instance_transform(i, ts[i])
+		mm.set_instance_color(i, Color.WHITE)
+		mm.set_instance_custom_data(i, Color(float(i) / ts.size(), 0, 0))      # a vez de sumir: as últimas somem mais perto
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
-	n.material_override = material("planta", {"some": SOME, "dura": planta in ["torrao", "pedra"]})
+	n.material_override = material("planta", {"some": SOME, "cheio": CHEIO, "rala": RALA, "dura": planta in ["torrao", "pedra"]})
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.visibility_range_end = SOME + 8.0
 	pai.add_child(n)
+	return n
 
 
 static func _em(r: RandomNumberGenerator, p: Vector2, menor: float, maior: float) -> Transform3D:
@@ -174,7 +202,9 @@ func _semear() -> void:
 				var p := canto + Vector2(r.randf(), r.randf()) * 10.0
 				if manchas.get_noise_2d(p.x + salto, p.y) > q[3]:
 					ts.append(_em(r, p, q[1], q[2]))
-			_plantas(self, planta, ts)
+			var n := _plantas(self, planta, ts)
+			if n:
+				_blocos.append([n, canto])
 
 
 func _em_volta(a: Array) -> Node3D:

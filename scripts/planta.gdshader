@@ -4,6 +4,8 @@ render_mode cull_disabled, diffuse_lambert, specular_disabled;
 #include "gramado.gdshaderinc"
 
 uniform float some = 42.0;      // metros da câmera em que a planta termina de sumir
+uniform float cheio = 42.0;     // até aqui aparecem todas; depois, cada uma some na sua vez
+uniform float rala = 1.0;
 uniform bool dura = false;      // pedra e torrão: não balançam e podem ficar na terra
 
 varying vec3 cor;
@@ -13,7 +15,8 @@ void vertex() {
 	float d = longe(o.xz);
 	float ate = terra_ate(o.xz);
 	float k = dura ? step(0.03, d) : smoothstep(ate, ate + 0.12, d) * smoothstep(0.55, 0.75, rua(o.xz)) * mix(1.0, 0.35, perto(d));
-	k *= 1.0 - smoothstep(some * 0.7, some, distance(o, CAMERA_POSITION_WORLD));
+	float ate_onde = mix(some, min(cheio, some), pow(INSTANCE_CUSTOM.r, rala));
+	k *= 1.0 - smoothstep(ate_onde * 0.7, ate_onde, distance(o, CAMERA_POSITION_WORLD));
 	float alto = VERTEX.y;
 	VERTEX *= k;
 	cor = COLOR.rgb;
@@ -21,11 +24,10 @@ void vertex() {
 		cor = pisada(cor_grama(o.xz), d) * mix(0.94, 1.17, clamp(alto / 0.26, 0.0, 1.0)) * (0.95 + 0.1 * sorte(floor(o.xz * 31.0)));
 	}
 	if (!dura) {
-		mat4 volta = inverse(MODEL_MATRIX);
-		vec3 m = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		float v = sin(TIME * 1.7 + o.x * 0.55 + o.z * 0.4) * 0.5 + sin(TIME * 3.1 + o.x * 1.9) * 0.2;
-		m.xz += vec2(v, v * 0.5) * alto * alto * 0.55 * k;
-		VERTEX = (volta * vec4(m, 1.0)).xyz;
+		float y = VERTEX.y * length(MODEL_MATRIX[1].xyz);
+		// a planta só gira e aumenta por igual: a volta da matriz é a transposta dividida pelo tamanho ao quadrado
+		VERTEX += vec3(v, 0.0, v * 0.5) * y * alto * 0.55 * mat3(MODEL_MATRIX) / dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz);
 	}
 }
 
