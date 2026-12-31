@@ -88,7 +88,7 @@ var jogador := CharacterBody3D.new()
 var camera := Camera3D.new()
 var paisagem := Paisagem.new()
 var telas: TelasProto
-var ceu := Ceu.new()
+var ceu := CeuMelhorado.new()
 var alvo := ""                # vaca, venda, fogao ou nada
 var robo := false
 var _ultimo_botao := -1
@@ -125,8 +125,17 @@ var _balanco := 0.0
 var _fardo := 0.0
 
 
+## A hora em que o dia começa. Para testar outra, `-- hora=17`.
+static func _hora_inicial() -> float:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("hora="):
+			return a.get_slice("=", 1).to_float()
+	return 8.5
+
+
 func _ready() -> void:
-	Rede.relogio = func() -> float: return (8.5 + tempo / 60.0 * 0.45) * 60.0      # o dia passa devagar: o teste termina antes da noite
+	var inicio := _hora_inicial()
+	Rede.relogio = func() -> float: return (inicio + tempo / 60.0 * 0.45) * 60.0      # o dia passa devagar: o teste termina antes da noite
 	Partida.jogando = false
 	add_child(ceu)
 	paisagem.ocupado = func() -> Array:      # a vaca na praça: o que está embaixo dela sai
