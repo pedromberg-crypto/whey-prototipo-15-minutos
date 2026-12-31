@@ -139,6 +139,8 @@ var linhas := Linhas.new()
 var milho := Milho.new()
 var exporta := Exporta.new()
 var planta := Maquinas.new()
+var lampadas := Lampadas.new()
+var _lampadas_t := 0.0
 var livre := false            # a fazenda completa: o dinheiro não acaba
 var _ligar_depois := []       # ligações do ponto de partida que não couberam na hora
 var _ligar_em := 0
@@ -284,6 +286,7 @@ func _ready() -> void:
 	exporta.jogo = self
 	add_child(exporta)
 	planta.jogo = self
+	lampadas.jogo = self
 	add_child(planta)
 	add_child(linhas)
 	_mostrar_carga()
@@ -1351,6 +1354,10 @@ func _physics_process(dt: float) -> void:
 		e2.passo(dt)
 		linhas.passo(dt)
 		planta.passo(dt)
+		_lampadas_t += dt
+		if _lampadas_t >= 0.5 and not planta.ligada:
+			lampadas.passo(_lampadas_t)
+			_lampadas_t = 0.0
 		if livre:
 			dinheiro = 1e9
 		if movendo:

@@ -48,6 +48,14 @@ func por_minuto(de: String, para: String) -> float:
 	return s * 60.0 / maxf(minf(_medindo, BALDE_S * (BALDES - 1) + _t), 30.0)      # menos que isso, um lote só pareceria muito
 
 
+## Por minuto, só entre estas duas.
+func entre(de: String, para: String) -> float:
+	var s := 0.0
+	for n: float in _passou.get("%s>%s" % [de.trim_suffix("_b"), para], []):
+		s += n
+	return s * 60.0 / maxf(minf(_medindo, BALDE_S * (BALDES - 1) + _t), 30.0)
+
+
 ## O número desta máquina: {agora, unidade, falta}. falta: por que está parada, ou vazio.
 func numeros(q: String) -> Dictionary:
 	var tipo := Linhas.tipo_de(q)

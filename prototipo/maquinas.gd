@@ -97,7 +97,6 @@ var _balde := 0
 var _balde_t := 0.0
 var _medindo := 0.0
 var _ocupado := false
-static var _luz := {}
 
 
 # ------------------------------------------------------------------ peças
@@ -501,6 +500,7 @@ func passo(dt: float) -> void:
 	_placa_t -= dt
 	if _placa_t <= 0.0:
 		_placa_t = 0.4
+		_acender(0.4)
 		_escrever()
 
 
@@ -1008,7 +1008,6 @@ func _escrever() -> void:
 		var p: Label3D = f.placa
 		var longe := olho.distance_to(p.global_position)
 		var erro := falta(q)
-		_acender(q, "d2452f" if erro else "57c04a" if motivo(q) in ["limite", "bem", "vazio", "cheio"] else "ffc93c")
 		p.visible = longe < 15.0
 		if not p.visible:
 			continue
@@ -1054,13 +1053,40 @@ func _escrever() -> void:
 		p.text = "\n".join(linhas)
 
 
-func _acender(q: String, cor: String) -> void:
-	var l := jogo.linhas.pecas[q].get_node_or_null("lampada") as MeshInstance3D
-	if not l:
-		return
-	if not _luz.has(cor):
-		_luz[cor] = Malhas.material(Color(cor), 1.2)
-	l.material_override = _luz[cor]
+## Quanto ela faz do que poderia, de 0 a 1. Quem só guarda é medido pelo que entrega do que as seguintes pedem.
+func parte(q: String) -> float:
+	if fichas[q].has("media"):
+		return fichas[q].media
+	if not TIPOS[fichas[q].tipo].has("guarda"):
+		return Lampadas._de(agora(q), limite(q))
+	return Lampadas._de(agora(q), _pedem(q))
+
+
+## O que as máquinas seguintes levariam deste depósito por minuto. A que não está esperando por ele já leva tudo o que pede.
+func _pedem(q: String) -> float:
+	var fx := jogo.linhas.fluxo
+	var s := 0.0
+	for d: String in manda_para(q):
+		var leva := fx.entre(q, d)
+		var quer := 0.0
+		var meu: String = fichas[q].tipo
+		match Linhas.tipo_de(d):
+			"misturador" when meu == "deposito": quer = agora(d) if motivo(q) == "vazio" else 0.0      # um ovo para cada pote
+			"misturador": quer = limite(d) * litros_pote() if motivo(d) == "leite" else 0.0
+			"moinho", "extratora": quer = limite(d) if motivo(d) == "milho" else 0.0
+		for o: String in recebe_de(d):      # o que outro igual a este já entrega, este não precisa entregar
+			if o.trim_suffix("_b") != q and Linhas.tipo_de(o.trim_suffix("_b")) == meu:
+				quer -= fx.entre(o, d)
+		s += maxf(leva, quer)
+	return s
+
+
+func _acender(dt: float) -> void:
+	for q: String in fichas:
+		if fichas[q].tipo == "doca":      # carrega de uma vez e viaja: em um minuto cabem poucas viagens, e a conta balança
+			var p := Lampadas._de(agora(q), limite(q))
+			fichas[q].media = lerpf(fichas[q].get("media", p), p, minf(1.0, dt / 60.0))
+		jogo.lampadas.ver(q, jogo.linhas.pecas[q], parte(q), falta(q) != "", dt)
 
 
 func _process(dt: float) -> void:

@@ -1690,41 +1690,24 @@ func _rampas_livres(c: Array[Vector3], ls: Array, pl: Dictionary) -> Array[Vecto
 	return r
 
 
-## Os pontos em que esta esteira vira mesa: os encontros dela, as curvas que não cabem e os vãos curtos entre duas mesas.
+## Os pontos em que esta esteira vira mesa: os encontros dela, as curvas que caem dentro de um encontro e os vãos curtos entre duas mesas.
+## Curva sozinha nunca vira mesa: quem faz caber é linha_3d.gd.
 func _mesas_de(c: Array[Vector3], encontros: Array) -> Array:
 	var y: float = Linha3D.ALTO.esteira
-	var total := _comprido(c)
 	var ms: Array[float] = []
 	for e: Array in encontros:
 		if e[0] == "esteira_mesa":
 			var q := _ate(e[1] + Vector3(0, y, 0), c)
 			if q.d < 0.05 and ms.all(func(m: float) -> bool: return absf(m - q.s) > 0.3):
 				ms.append(q.s)
-	var curvas: Array[float] = []
+	var juntas := ms.filter(func(m: float) -> bool: return encontros.any(func(e: Array) -> bool: return e.size() == 2 and e[0] == "esteira_mesa" and e[1].distance_to(_no_trilho(c, m) - Vector3(0, y, 0)) < 0.3))
 	var s := 0.0
 	for i in range(1, c.size() - 1):
 		s += c[i].distance_to(c[i - 1])
 		var a := (c[i] - c[i - 1]).normalized()
 		var b := (c[i + 1] - c[i]).normalized()
-		if absf(a.y) < 0.01 and absf(b.y) < 0.01 and a.angle_to(b) > 0.7:
-			curvas.append(s)
-	var mudou_ := true
-	while mudou_:
-		mudou_ = false
-		for q in curvas.duplicate():
-			var junto := ms.any(func(m: float) -> bool: return absf(m - q) < 1.0)
-			var outra := curvas.any(func(o: float) -> bool: return o != q and absf(o - q) < 1.0)
-			if junto or outra or total - q < MESA or q < MESA:
-				if ms.all(func(m: float) -> bool: return absf(m - q) > 0.05):
-					ms.append(q)
-				curvas.erase(q)
-				if outra and not junto:
-					for o in curvas.duplicate():
-						if absf(o - q) < 1.0:
-							ms.append(o)
-							curvas.erase(o)
-				mudou_ = true
-				break
+		if absf(a.y) < 0.01 and absf(b.y) < 0.01 and a.angle_to(b) > 0.7 and juntas.any(func(m: float) -> bool: return absf(m - s) < MESA + 0.15) and ms.all(func(m: float) -> bool: return absf(m - s) > 0.05):
+			ms.append(s)
 	ms.sort()
 	for i in range(ms.size() - 1, 0, -1):
 		if ms[i] - ms[i - 1] > 1.0 and ms[i] - ms[i - 1] < 1.5:      # um toco de esteira entre duas mesas não se lê: vira mesa
@@ -1734,7 +1717,7 @@ func _mesas_de(c: Array[Vector3], encontros: Array) -> Array:
 		var p := _no_trilho(c, m) - Vector3(0, y, 0)
 		l.append(p)
 		if encontros.all(func(e: Array) -> bool: return e[1].distance_to(p) > 0.05):
-			encontros.append(["esteira_mesa", p])
+			encontros.append(["esteira_mesa", p, "vizinha"])
 	return l
 
 

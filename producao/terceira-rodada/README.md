@@ -2,7 +2,7 @@
 
 Pedido do Pedro em 31/12/2026, depois de jogar a fazenda completa. **Só começa depois do lote que liga a prateleira, as ferramentas, a mão livre e a prévia (V1 a V5).**
 
-Situação: **regras fechadas pelo Pedro em 31/12/2026.** Falta ele escolher os modelos da etapa 1.
+Situação: **regras fechadas pelo Pedro em 31/12/2026.** T4 e T5 já estão no jogo. Falta ele escolher os modelos da etapa 1.
 
 **A ideia da rodada:** olhar para qualquer máquina, ou para a fábrica inteira, e entender em um segundo o que ela faz, como está e o que falta.
 

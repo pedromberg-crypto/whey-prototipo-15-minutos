@@ -49,6 +49,7 @@ Item novo entra com o teste dele. Se for uma etapa nova, crie também um ponto d
 | `prototipo/linhas.gd` | Canos e esteiras: portas, rotas, desenho, e as linhas que acompanham a máquina que muda de lugar |
 | `prototipo/maquinas.gd` | As construções numeradas (`misturador#3`): níveis, estoque, limite, equipe, habilidades e a conta prevista |
 | `prototipo/completa.gd` | A fazenda completa, com 8 linhas de produção |
+| `prototipo/lampadas.gd` | A cor da lâmpada de cada máquina, em 5 passos, e o elo aberto de quem está sem ligação. Card e mapa usam `cor(q)` |
 | `prototipo/telas.gd` | O que aparece na tela durante o jogo |
 | `prototipo/loja.gd` | A loja: uma prateleira por vez, com até 5 máquinas (`POR_TELA`), e páginas Máquinas e Ferramentas. As fotos vêm de `icones.tscn -- so=loja` |
 | `prototipo/painel_mao.gd` | A lista das 8 ferramentas e o que está na mão |
@@ -68,7 +69,7 @@ Item novo entra com o teste dele. Se for uma etapa nova, crie também um ponto d
 
 **Próximos passos, nesta ordem:**
 
-1. O que o Pedro mandar ajustar depois de jogar.
+1. A terceira rodada: `producao/terceira-rodada/README.md`. T4 e T5 estão no jogo. Os outros esperam a escolha dos modelos.
 2. Na partida normal: compra sem limite, lotes e preços (R4 a R6). A loja já é a nova. Falta a regra.
 3. Envasadora com limite e duas entradas na partida normal. Ver `producao/segunda-rodada/README.md`.
 
