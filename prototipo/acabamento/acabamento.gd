@@ -29,7 +29,8 @@ var _placa := Label.new()
 var _cerca := []                 # [MultiMeshInstance3D, malha de hoje, malha A, malha B]
 var _mats: Array[ShaderMaterial] = []
 var _base := {}
-var _solto := true
+var _so_lote := false
+var _vapor: CPUParticles3D
 
 
 func _ready() -> void:
@@ -38,6 +39,7 @@ func _ready() -> void:
 		args[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	Rede.relogio = func() -> float: return HORAS[hora][1] * 60.0
 	Partida.jogando = false
+	_so_lote = args.has("lote")
 	paisagem.ocupado = func() -> Array: return []
 	paisagem.construido = func() -> Array: return _no_chao()
 	paisagem.quem = func() -> Node3D: return _corpo
@@ -79,7 +81,11 @@ func _ready() -> void:
 	_placa.add_theme_color_override("font_outline_color", Color("0b2422"))
 	_placa.position = Vector2(24, 18)
 	ver(0, 0)
-	if args.has("fotos"):
+	if args.has("lote"):
+		_placa.visible = false
+		await _fotos_lote(args.lote, args.fotos)
+		get_tree().quit()
+	elif args.has("fotos"):
 		_placa.visible = false
 		await _fotos(args.fotos, args.get("quais", "0123"))
 		get_tree().quit()
@@ -95,6 +101,8 @@ func _ready() -> void:
 ## As construções no chão, como o gramado pede: a máquina, o cano e a esteira.
 func _no_chao() -> Array:
 	var l := [Paisagem.no_gramado(Rect2(O.x - 1.0, O.z - 1.0, 2.0, 2.0))]
+	if _so_lote:
+		return [Paisagem.no_gramado(Rect2(O.x - 1.05, O.z - 1.05, 2.1, 2.1))]
 	for p: Array in [[Vector3(0.5, 0, 0.97), Vector3(0.5, 0, 3.4), 0.9], [Vector3(0.5, 0, 3.4), Vector3(-9, 0, 3.4), 0.9], [Vector3(-0.5, 0, -0.97), Vector3(-0.5, 0, -2.9), 0.4], [Vector3(-0.5, 0, -2.9), Vector3(9, 0, -2.9), 0.4]]:
 		var a: Vector3 = O + p[0]
 		var b: Vector3 = O + p[1]
@@ -212,6 +220,7 @@ func _montar_extras() -> void:
 			x.queue_free()
 	# vapor da panela
 	var v := CPUParticles3D.new()
+	_vapor = v
 	v.amount = 26
 	v.lifetime = 2.6
 	v.position = Vector3(0.18, 2.5, -0.12)
@@ -422,6 +431,70 @@ func _fotos(pasta: String, quais: String) -> void:
 					await get_tree().process_frame
 				await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_png("%s/q5_%s_%d_%d.png" % [pasta, v, m, h])
+	print("FOTOS prontas")
+
+
+## Cada máquina sozinha no mesmo lugar: como é hoje, e com o acabamento novo de dia e à noite. lote=fabrica/prensa_1,fabrica/prensa_2
+func _fotos_lote(lista: String, pasta: String) -> void:
+	get_window().size = Vector2i(1000, 1000)
+	for c in _conjuntos:
+		c.visible = false
+	for i in 40:
+		await get_tree().process_frame
+	var vapor := {}
+	for f in DirAccess.get_files_at("res://modelos/fazenda/acabamento"):
+		if f.begins_with("vapor_"):
+			vapor.merge(JSON.parse_string(FileAccess.get_file_as_string("res://modelos/fazenda/acabamento/" + f)))
+	for id: String in lista.split(","):
+		for m: int in [0, 3]:
+			var n: Node3D
+			if m == 0:
+				n = Fazenda3D.por(self, id, O)
+			else:
+				n = (load("res://modelos/fazenda/acabamento/%s.glb" % id) as PackedScene).instantiate()
+				add_child(n)
+				n.position = O
+				for x: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+					x.material_override = _mats[1]
+					if x.name.begins_with("luminaria"):      # a sombra dela caía em cima do letreiro
+						x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for h: int in [0, 2]:
+				if m == 0 and h == 2:
+					continue
+				ver(m, h)
+				for c in _conjuntos:
+					c.visible = false
+				for x in _extras.get_children():      # do teste, só o mato da cerca
+					x.visible = x is MeshInstance3D
+				_mats[1].set_shader_parameter("acesa", 0.9 if h == 0 else 2.6)
+				if m == 3:
+					n.get_node("lampada").material_override = Malhas.material(Color("59c26a"), 1.4)
+				var luzes: Array[Node] = []
+				if m == 3 and vapor.get(id):
+					var v := _vapor.duplicate() as CPUParticles3D
+					v.position = Vector3(vapor[id][0], vapor[id][1] + 0.05, vapor[id][2])
+					v.visible = true
+					n.add_child(v)
+					luzes.append(v)
+				if m == 3 and h == 2:
+					for x: Node in n.find_children("luminaria*", "MeshInstance3D", true, false):
+						var o := OmniLight3D.new()
+						var meio: Vector3 = (x as MeshInstance3D).mesh.get_aabb().get_center()
+						o.position = meio + Vector3(0.25, -0.12, 0)
+						o.light_color = Color("ffc878")
+						o.light_energy = 1.7
+						o.omni_range = 4.0
+						n.add_child(o)
+						luzes.append(o)
+				camera.fov = 46.0
+				camera.look_at_from_position(O + Vector3(4.2, 2.6, 2.9), O + Vector3(0.1, 1.72, 0.0))
+				for i in 16:
+					await get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("%s/lote_%s_%d_%d.png" % [pasta, id.replace("/", "_"), m, h])
+				for o in luzes:
+					o.free()
+			n.free()
 	print("FOTOS prontas")
 
 

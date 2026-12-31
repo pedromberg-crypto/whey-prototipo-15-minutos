@@ -3,7 +3,7 @@ Serve para qualquer .glb do jogo. A forma e as cores não mudam.
 O que vai em cada vértice: UV1 = onde a textura de detalhe cai, no sentido do comprimento da peça. UV2.x = sombra (1 = aberto).
 UV2.y = tipo (0 pintado, 1 madeira, 2 metal) + 0,9 x o quanto é canto, onde o uso gasta.
 Uso: blender -b --factory-startup -P acabamento.py -- [detalhe] [maquina_a maquina_b ...]"""
-import colorsys, os, sys, math, random
+import colorsys, json, os, sys, math, random
 import numpy as np
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
@@ -92,7 +92,9 @@ def medida(g):
     return m, (d, u, w), t
 
 
-def tipo(g, c, metal):
+def tipo(g, c, metal, luz=()):
+    if luz and luz[g[0].material_index]:
+        return 3
     if metal[g[0].material_index]:
         return 2
     h, s, v = colorsys.rgb_to_hsv(*g[0].loops[0][c][:3])
@@ -111,26 +113,51 @@ def direcoes(n):
     return l
 
 
-def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos=False, some=True):
+def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos=False, some=True, gasto=1.0, fixo=None):
     me = ob.data
     metal = ["metal" in m.name for m in me.materials]
+    luz = [cor_de(m.name.split("faz_luz_")[1][:6]) if "faz_luz_" in m.name else None for m in me.materials]
+    fixo = fixo or arvore      # o que esconde faces: só o que não se mexe
     b = bmesh.new()
     b.from_mesh(me)
     b.transform(ob.matrix_world)
     c = b.loops.layers.float_color.active or b.loops.layers.color.active
-    bmesh.ops.remove_doubles(b, verts=b.verts, dist=0.0002)
-    bmesh.ops.dissolve_limit(b, angle_limit=0.01, verts=b.verts, edges=b.edges, delimit={"MATERIAL"}) if some else None
-    # o que ninguém vê: fechado por todos os lados
+    cores = {}      # cada cor é um pedaço: faixa pintada e rótulo não se juntam com o que está do lado
+    for f in b.faces:
+        cores.setdefault((f.material_index, *(round(x, 2) for x in f.loops[0][c][:3])), []).append(f)
+    for fs in cores.values():
+        bmesh.ops.split(b, geom=fs)
+    cores = {}
+    for f in b.faces:
+        cores.setdefault((f.material_index, *(round(x, 2) for x in f.loops[0][c][:3])), set()).update(f.verts)
+    for vs in cores.values():
+        bmesh.ops.remove_doubles(b, verts=[v for v in vs if v.is_valid], dist=0.0002)
     if some:
-        ds = direcoes(26)
+        bmesh.ops.dissolve_limit(b, angle_limit=0.01, verts=b.verts, edges=b.edges, delimit={"MATERIAL"})
+    ds = direcoes(26)
+
+    def abre(f, s):      # quanto se vê deste lado da face
+        n = f.normal * s
+        q = n.to_track_quat("Z", "Y")
+        m, vs = f.calc_center_median(), f.verts[:]
+        ps = [m] + ([m.lerp(v.co, 0.7) for v in vs[::max(1, len(vs) // 4)]] if f.calc_area() > 0.02 else [])
+        return sum(not arvore.ray_cast(p + n * 0.0015, q @ d, 6.0)[0] for p in ps for d in ds) / len(ps)
+    # pedaço do avesso: o jogo desenhava os dois lados e não se notava, mas a luz e a sombra precisam do lado certo
+    for g in ilhas(b):
+        am = g[::max(1, len(g) // 14)]
+        if sum(abre(f, -1) for f in am) > sum(abre(f, 1) for f in am) * 1.25 + 2:
+            bmesh.ops.reverse_faces(b, faces=g)
+    b.normal_update()
+    # o que ninguém vê: fechado pelos dois lados
+    if some:
         fora = []
         for f in b.faces:
             q = f.normal.to_track_quat("Z", "Y")
             p = f.calc_center_median()
             if p.z < 0.012 + chao and f.normal.z < -0.9:
                 fora.append(f); continue
-            pts = [p] + [p.lerp(v.co, 0.85) for v in f.verts]
-            if all(all(arvore.ray_cast(x + f.normal * 0.0012, q @ d)[0] for d in ds) for x in pts):
+            pts = [p] + [p.lerp(v.co, k) for v in f.verts for k in (0.85, 0.2, 0.42, 0.64)]      # vários: um anel no meio e outro na ponta não escondem o cano
+            if all(all(fixo.ray_cast(x + f.normal * s * 0.0012, q @ (d * s))[0] for d in ds) for s in (1, -1) for x in pts):
                 fora.append(f)
         bmesh.ops.delete(b, geom=fora, context="FACES")
     if torto:
@@ -149,7 +176,7 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
         if k < 0.0035:
             continue
         for e in {e for f in g for e in f.edges}:
-            if len(e.link_faces) == 2 and e.calc_face_angle(0) > 0.62 and e.calc_length() > max(0.05, k * 3):
+            if len(e.link_faces) == 2 and e.calc_face_angle(0) > 0.7 and e.calc_length() > max(0.05, k * 3):
                 baldes.setdefault(round(k, 3), set()).add(e)
     for k, es in baldes.items():
         es = [e for e in es if e.is_valid]
@@ -164,7 +191,7 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
     novos = []
     for g in ilhas(b):
         m, (d, u, w), t = medida(g)
-        k = tipo(g, c, metal)
+        k = tipo(g, c, metal, luz)
         so = (R.random(), R.random())
         if pregos and k == 1 and t[0] > 0.8:
             chata, larga = (w, u) if t[2] < t[1] else (u, w)
@@ -187,6 +214,7 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
                         x, y = p.dot(u) * 0.25, p.dot(w)
                 l[uv].uv = (x / 1.1 + so[0], y / 0.62 + so[1])
                 l[u2].uv = (1.0, k + 0.9 * f[quina])
+                l[c] = (*(luz[f.material_index] or l[c])[:3], gasto)
     for p, n in novos:
         q = n.to_track_quat("Z", "Y").to_matrix().to_4x4()
         k = bmesh.ops.create_cone(b, cap_ends=True, segments=6, radius1=0.013, radius2=0.008, depth=0.007)["verts"]
@@ -195,7 +223,14 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
         for f in {f for v in k for f in v.link_faces}:
             f.material_index = 0
             for l in f.loops:
-                l[c] = (0.36, 0.35, 0.34, 1); l[u2].uv = (1, 2.0); l[uv].uv = (p.x, p.z)
+                l[c] = (0.36, 0.35, 0.34, gasto); l[u2].uv = (1, 2.0); l[uv].uv = (p.x, p.z)
+    # face virada para dentro no meio de um pedaço certo (tampa em cone): vira só ela, senão a sombra é medida por dentro
+    b.normal_update()
+    vira = [f for f in b.faces if f.calc_area() > 0.002 and abre(f, -1) > abre(f, 1) * 1.5 + 3]
+    if vira:
+        r = bmesh.ops.split(b, geom=vira)      # o split devolve faces novas: as antigas não valem mais
+        bmesh.ops.reverse_faces(b, faces=[f for f in r["geom"] if isinstance(f, bmesh.types.BMFace)])
+        b.normal_update()
     # sombra nos encaixes: quanto do céu cada canto vê, até 0,7 m
     b.normal_update()
     ds = direcoes(36)
@@ -204,22 +239,32 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
             n = (f.normal * 0.6 + v.normal * 0.4).normalized()
             q = n.to_track_quat("Z", "Y")
             m = f.calc_center_median()      # um pouco para dentro da face: a ponta do cano fica escondida no anel e não vale pela peça toda
-            o = v.co.lerp(m, min(0.45, 0.11 / max((m - v.co).length, 0.001))) + n * 0.006
-            s = peso = 0.0
-            for d in ds:
-                x = q @ d
-                peso += d.z
-                h = arvore.ray_cast(o, x, 0.7)
-                dist = h[3] if h[0] else None
-                if x.z < -0.02:
-                    a = (chao - o.z) / x.z
-                    if 0 <= a < 0.7 and (dist is None or a < dist):
-                        dist = a
-                if dist is not None:
-                    s += d.z * (1 - dist / 0.7)
+            longe = max((m - v.co).length, 0.001)
+            medidas = []      # três distâncias da ponta: um poste ou um anel em cima dela não pode escurecer a face toda
+            for passo in (0.11, 0.2, 0.32) if longe > 0.24 else (0.11,):
+                o = v.co.lerp(m, min(0.45 if passo < 0.12 else 0.8, passo / longe)) + n * 0.006
+                s = peso = 0.0
+                for d in ds:
+                    x = q @ d
+                    peso += d.z
+                    h = arvore.ray_cast(o, x, 0.7)
+                    dist = h[3] if h[0] else None
+                    if x.z < -0.02:
+                        a = (chao - o.z) / x.z
+                        if 0 <= a < 0.7 and (dist is None or a < dist):
+                            dist = a
+                    if dist is not None:
+                        s += d.z * (1 - dist / 0.7)
+                medidas.append(1 - s / peso)
+            vivas = sorted(k for k in medidas if k > 0.12) or medidas
             for l in f.loops:
                 if l.vert is v:
-                    l[u2].uv = (1 - s / peso, l[u2].uv.y)
+                    l[u2].uv = (vivas[len(vivas) // 2], l[u2].uv.y)
+    for f in b.faces:      # face reta: a ponta que ficou escondida atrás de outra peça segue as que se veem
+        v = [l[u2].uv.x for l in f.loops]
+        if len(v) > 3 and f.calc_area() > 0.03 and max(v) > 0.5:
+            for l in f.loops:
+                l[u2].uv.x = max(l[u2].uv.x, max(v) * 0.45)
     perto = {}      # onde duas peças se encostam no mesmo plano, a sombra é uma só
     for f in b.faces:
         for l in f.loops:
@@ -323,11 +368,138 @@ def extras():
     grava("extras_c", {"relogio": p, "ponteiro": (q, (1.022, 1.04, -0.5)), "trepadeira": folhas})
 
 
+# ------------------------------------------------------------------ em lote: um modelo do jogo inteiro, com o acabamento do nível dele
+pontos = {}      # de onde sai o vapor de cada uma
+GASTO = [1.0, 0.8, 0.55, 0.22, 0.06]      # do nível 1, bem usado, ao 5, quase novo
+VAPOR = {"misturador": 0.5, "prensa": 0.8, "refinadora": 1.0}
+
+
+def objeto(p, nome, origem=(0, 0, 0)):
+    """Uma Peca vira um objeto solto na cena."""
+    bmesh.ops.recalc_face_normals(p.b, faces=p.b.faces)
+    p.b.transform(JOGO)
+    me = bpy.data.meshes.new(nome)
+    p.b.to_mesh(me)
+    for m in MATS:
+        me.materials.append(m)
+    o = bpy.data.objects.new(nome, me)
+    o.location = JOGO @ Vector(origem)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def lugar_na_parede(arvore, raio, alto, longe, alvo):
+    """Um pedaço liso da parede do letreiro (+x), do tamanho pedido e livre. Medidas no eixo do Godot: devolve (x, y, z)."""
+    bom = None
+    vistos = [arvore.ray_cast(JOGO @ Vector((3, y * 0.1, z * 0.1)), Vector((-1, 0, 0)))[0] for y in range(2, 12) for z in range(-8, 9)]
+    vistos = [round(v.x, 2) for v in vistos if v]
+    parede = max(set(vistos), key=vistos.count)
+    for iz in range(-16, 17):
+        for iy in range(9, 40):
+            z, y = iz * 0.05, iy * 0.05
+            if not alto[0] <= y <= alto[1] or any(math.hypot(z - a[1], y - a[0]) < a[2] + raio for a in longe):
+                continue
+            xs = []
+            for a, b in [(0, 0)] + [(math.cos(k * 0.785) * r, math.sin(k * 0.785) * r) for k in range(8) for r in (raio, raio * 0.55)]:
+                h = arvore.ray_cast(JOGO @ Vector((3, y + b, z + a)), Vector((-1, 0, 0)))
+                xs.append(h[0].x if h[0] else -9)
+            if max(xs) - min(xs) > 0.05 or abs(max(xs) - parede) > 0.03:
+                continue
+            nota = -abs(z - alvo) - abs(y - (alto[0] + alto[1]) / 2)
+            if bom is None or nota > bom[0]:
+                bom = (nota, max(xs), y, z)
+    return bom and bom[1:]
+
+
+def vivo(nome, nivel, arvore, caixa_letreiro):
+    """O que o acabamento vivo acrescenta em cada nível: relógio do 3 em diante, luminária no 4 e no 5."""
+    novos, longe = [], [caixa_letreiro] if caixa_letreiro else []
+    if nivel >= 3:
+        l = lugar_na_parede(arvore, 0.11, (0.95, 1.2), longe, -0.72) or lugar_na_parede(arvore, 0.11, (0.3, 1.2), longe, -0.72)
+        if l:
+            x, y, z = l
+            r = 0.12
+            longe.append((y, z, r + 0.12))
+            borda = OURO if nivel == 5 else ACO
+            p = Peca()
+            p.cl(r, 0.05, borda, x + 0.02, y, z, (0, 0, 90), n=20); p.cl(r * 0.84, 0.06, CAL, x + 0.025, y, z, (0, 0, 90), n=20)
+            for i in range(7):
+                a = math.radians(-120 + i * 40)
+                p.cx((0.006, 0.028, 0.010), OXI if i > 4 else COURO, x + 0.057, y + math.cos(a) * r * 0.66, z + math.sin(a) * r * 0.66, (math.degrees(a), 0, 0))
+            q = Peca()
+            q.cx((0.008, r * 0.68, 0.015), OXI, 0, r * 0.24, 0); q.cl(0.018, 0.012, COURO, 0, 0, 0, (0, 0, 90), n=8)
+            novos += [objeto(p, "relogio"), objeto(q, "ponteiro", (x + 0.064, y, z))]
+    for _, alvo in enumerate({4: [0.1], 5: [0.6, -0.2]}.get(nivel, [])):
+        l = lugar_na_parede(arvore, 0.07, (0.95, 1.2), longe, alvo)
+        if l:
+            x, y, z = l
+            longe.append((y, z, 0.42))
+            p = Peca()      # luminária de celeiro: braço, prato e lâmpada
+            p.cl(0.05, 0.02, ACO, x + 0.01, y, z, (0, 0, 90), n=10)
+            p.tubo([(x, y, z), (x + 0.08, y + 0.05, z), (x + 0.15, y + 0.03, z)], 0.011, ACO, n=5)
+            p.cl(0.085, 0.05, OXI if nivel == 4 else VERDE, x + 0.15, y, z, rt=0.03, n=12)
+            p.bola((0.05, 0.05, 0.05), CAL, x + 0.15, y - 0.045, z, mat=LUZ, sub=1)
+            novos.append(objeto(p, "luminaria_%d" % (_ + 1)))
+    return novos
+
+
+def lote(de, nivel, saida=None):
+    """de: caminho em modelos/fazenda, sem o .glb."""
+    limpa()
+    R.seed(nivel * 31 + len(de))
+    bpy.ops.import_scene.gltf(filepath=os.path.join(MODELOS, de + ".glb"))
+    obs = [o for o in bpy.data.objects if o.type == "MESH"]
+    bpy.context.view_layer.update()
+
+    def arvore_de(l):
+        vs, fs = [], []
+        for o in l:
+            i = len(vs)
+            vs += [o.matrix_world @ v.co for v in o.data.vertices]
+            fs += [[i + x for x in p.vertices] for p in o.data.polygons]
+        return BVHTree.FromPolygons(vs, fs)
+    corpo = [o for o in obs if o.name == "corpo"]
+    parado = arvore_de(corpo)
+    le = [o.matrix_world @ v.co for o in obs if o.name == "letreiro" for v in o.data.vertices]
+    longe = None
+    if le:
+        ys, zs = [v.z for v in le], [-v.y for v in le]
+        longe = ((min(ys) + max(ys)) / 2, (min(zs) + max(zs)) / 2, 0.16)
+    novos = vivo(de.split("/")[1].rsplit("_", 1)[0], nivel, arvore_de(corpo + [o for o in obs if o.name in ("letreiro", "lampada")]), longe)
+    bpy.context.view_layer.update()
+    tudo = arvore_de(obs + novos)
+    total = 0
+    for o in obs + novos:
+        o.data = o.data.copy()
+        k = dict(corta=(0.4,)) if o.name == "corpo" else dict(some=False)
+        if o.name == "letreiro" or o in novos:
+            k.update(canto=0.0)
+        total += acabar(o, tudo, 0.0, True, gasto=GASTO[nivel - 1] if o.name != "letreiro" else GASTO[nivel - 1] * 0.6, fixo=parado, **k)
+    vs = [o.matrix_world @ v.co for o in corpo for v in o.data.vertices]
+    vs = [v for v in vs if not (v.x > 0.6 and v.y > 0.45)]
+    topo = max(v.z for v in vs)
+    alto = [v for v in vs if v.z > topo - 0.12]
+    m = sum(alto, Vector()) / max(1, len(alto))
+    vai = saida or de
+    os.makedirs(os.path.dirname(os.path.join(SAI, vai)), exist_ok=True)
+    grava_cena(vai)
+    pontos[vai] = [round(m.x, 2), round(m.z, 2), round(-m.y, 2)] if nivel >= 3 and vai.split("/")[1].rsplit("_", 1)[0] in VAPOR else None
+    if topo < 1 or m.length < 1:      # sem isto o vapor saía do meio da máquina, calado
+        raise SystemExit("ERRO: topo não achado em " + vai)
+    print("LOTE", vai, total, [o.name for o in novos], "topo", [round(m.x, 2), round(m.z, 2), round(-m.y, 2)])
+
+
+LOTE_1 = [(("fabrica/envasadora_1" if q == "embaladora" and n == 1 else ("pecas/" if q == "embaladora" else "fabrica/") + "%s_%d" % (q, n)), n)
+          for q in ("misturador", "embaladora", "prensa", "refinadora", "moinho", "encaixotadora", "organizador") for n in range(1, 6)]
+
+
 if __name__ == "__main__":
     os.makedirs(SAI, exist_ok=True)
     F = lambda n: os.path.join(FONTE_, n + ".glb")
     J = lambda n: os.path.join(MODELOS, "lugar", n + ".glb")
     T = {"detalhe": detalhe, "extras": extras}
+    for i in range(7):
+        T["lote1_%d" % i] = lambda i=i: [lote(*x) for x in LOTE_1[i * 5:i * 5 + 5]] and json.dump(pontos, open(os.path.join(SAI, "vapor_%d.json" % i), "w"))
     for l in "ab":
         T["maquina_" + l] = lambda l=l: peca("maquina", F("maquina"), l, corta=(0.4,))
         T["linhas_" + l] = lambda l=l: peca("linhas", F("linhas"), l, canto=0.012)

@@ -55,6 +55,7 @@ Item novo entra com o teste dele. Se for uma etapa nova, crie também um ponto d
 | `prototipo/loja.gd` | A loja: uma prateleira por vez, com até 5 máquinas (`POR_TELA`), e páginas Máquinas e Ferramentas. As fotos vêm de `icones.tscn -- so=loja` |
 | `prototipo/painel_mao.gd` | A lista das 8 ferramentas e o que está na mão |
 | `prototipo/previa_mudar.gd` | A prévia das linhas quando uma construção muda de lugar. A conta é de `linhas.gd` (`comecar`, `avancar`, `aplicar`) |
+| `producao/3d/LICOES.md` | **Ler antes de mexer em modelo ou acabamento:** os erros que já aconteceram e a trava de cada um |
 | `producao/3d/FABRICA.md` | Os modelos: medidas, bocas e partes que se mexem |
 
 - Os nomes `Planta`, `Praca` e outros já existem em `scripts/`, que é a base do jogo. Não repita `class_name`.
