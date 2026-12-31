@@ -3,7 +3,7 @@ extends Node
 
 var j: Prototipo
 var pasta := ""
-var parte := ""              # parte=cresce: só o curral, o segundo misturador e o painel
+var parte := ""              # parte=cresce: o curral, o segundo misturador e o painel. parte=espera: o que fazer enquanto a caminhonete viaja, e a meta de 120
 
 
 func _ready() -> void:
@@ -17,6 +17,10 @@ func _ready() -> void:
 	await _fis(10)
 	if parte == "cresce":
 		await _cresce()
+		get_tree().quit()
+		return
+	if parte == "espera":
+		await _na_espera()
 		get_tree().quit()
 		return
 	j.partir_de("envasadora")
@@ -153,6 +157,83 @@ func _cresce() -> void:
 	print("FIM ", j.fim, " em ", snappedf(j.tempo - t, 0.1), " s saindo ", li.feitos.size())
 	await get_tree().create_timer(3.0).timeout
 	await _foto("c9_fim")
+
+
+## Palete na mão, vacas no curral, melhorias da caminhonete, guardar a linha certa e as peças da segunda meta.
+func _na_espera() -> void:
+	j.partir_de("fabrica")
+	j.telas.fechar()
+	await _fis(20)
+	var li := j.linhas
+	var e := j.e2
+	print("COMEÇO dinheiro ", j.dinheiro, " palete ", e.no_palete.size(), " potes por minuto da caminhonete ", snappedf(e.potes_por_minuto(), 0.1))
+	e.envasar(e.potes_de(12, 12, 0.0, true))
+	var palete: Vector3 = e.alvos().filter(func(a: Array) -> bool: return a[0] == "palete")[0][1]
+	await _ver(palete + Vector3(0.3, 0, 2.6), palete, "e1_palete")
+	var alvo := j.alvo
+	_tecla(KEY_E)
+	await _fis(4)
+	print("PALETE alvo ", alvo, " na caixa ", j.potes, " ferramenta ", j.ferramenta, " vale ", j.valor_na_mao())
+	await _ver(Prototipo.VENDA + Vector3(0, 0, 2.6), Prototipo.VENDA + Vector3(0, 1.1, 0.6), "e2_vende")
+	var antes := j.dinheiro
+	_tecla(KEY_E)
+	await _fis(4)
+	print("VENDA na mão ", j.dinheiro - antes, " sobrou ", j.potes)
+	j.dinheiro = 200000.0
+	for id: String in ["motor", "cliente", "caminhonete2", "caminhonete3"]:
+		print("CAMINHONETE ", id, " ", j.comprar(id), " ", snappedf(e.potes_por_minuto(), 0.1))
+	print("CURRAL ", j.comprar("curral"), " ", li.ligar("cano", "curral", "receptor"), "| leite ", li.taxas().Leite)
+	# as da ordenhadeira vão para o curral, com a corda e a tecla E
+	j.pegar("corda")
+	var c: Node3D = li.pecas.curral
+	j.soltar("vaca")
+	await _mira(c.position + Vector3(0.5, 0, 7.5), c.position + Vector3(0, 1, 0))
+	await _foto("e3_levando")
+	print("PERTO ", j.curral_na_frente(), " comandos ", j.telas._comandos())
+	_tecla(KEY_E)
+	await _fis(6)
+	print("VACAS ", li.vacas, " movendo ", j.movendo, " base ", li.base(), " leite ", li.taxas().Leite, " faltam ", li.faltam(), " próxima vaca ", li.mais_uma("curral").preco)
+	j.pegar("balde")
+	await _ver(c.position + Vector3(1.6, 0, -4.6), c.position + Vector3(1.2, 1.0, -2), "e4_curral")
+	for i in 6:
+		_mouse(MOUSE_BUTTON_LEFT if i % 2 else MOUSE_BUTTON_RIGHT, true)
+		await _fis(8)
+	print("ORDENHA no curral ", j.alvo, " ", snappedf(j.cargas.balde, 0.1), " L")
+	# duas linhas perto uma da outra: sai a que está na mira, e não a mais antiga
+	j.pegar("cano")
+	for l in li.linhas.duplicate():
+		if l.tipo == "cano" and l.para != "":
+			var m: Vector3 = (l.pontos[0] + l.pontos[1]) / 2.0
+			await _mira(m + Vector3(1.5, 0, 1.5), m)
+			print("MIRADA certa ", is_same(li.mirada(), l) or li.mirada(), " diz ", li.comandos()[-1])
+			break
+	print("MISTURADOR ", j.comprar("misturador"), " galinheiro ", j.comprar("galinheiro3"), " ", j.comprar("galinheiro4"))
+	for id: String in ["curral2", "granja", "misturador3"]:
+		print("PEÇA ", id, " ", j.comprar(id), " em ", li.pecas[id].position)
+		await _fis(3)
+	for i in 3:
+		for p: Array in li.faltam():
+			print("LIGAR ", p, " ", li.ligar("cano" if p in Linhas.LIGA.cano else "esteira", p[0], p[1]))
+	while li.mais_uma("curral"):
+		li.comprar_vaca("curral")
+	print("PREÇO no segundo curral ", li.mais_uma("curral2").preco, " taxas ", li.taxas())
+	j.fim = true
+	li.dobrou = false
+	print("META ", li.meta(), " gargalo '", li.gargalo(), "'")
+	j.pegar("balde")
+	await _ver(li.pecas.granja.position + Vector3(6, 0, -5), li.pecas.granja.position + Vector3(0, 1.2, 0), "e5_granja")
+	await _ver(li.pecas.misturador3.position + Vector3(4, 0, 6), li.pecas.misturador3.position + Vector3(0, 1.2, 0), "e6_terceiro")
+	await _ver(li.pecas.curral2.position + Vector3(5, 0, -8), li.pecas.curral2.position + Vector3(0, 1.2, 0), "e7_curral2")
+	Engine.time_scale = 4.0
+	var t := j.tempo
+	while not li.dobrou and j.tempo - t < 60.0:
+		await _fis(1)
+	var bateu := snappedf(j.tempo - t, 0.1)
+	while j.tempo - t < 100.0:
+		await _fis(1)
+	Engine.time_scale = 1.0
+	print("DOBRO ", li.dobrou, " em ", bateu, " s, saindo ", li.feitos.size(), " por minuto. Leite ", int(li.leite), " ovos ", li.ovos, " palete ", e.no_palete.size())
+	await _ver(Vector3(-20, 0.1, -40.5), Vector3(-11, 1.0, -40), "e8_tudo")
 
 
 func _process(_dt: float) -> void:

@@ -8,6 +8,7 @@ var pensa := 1.5
 var loja := 6.0
 var corre := 1.0      # 0 para só andar
 var muda := 0.0       # 1 para levar a vaca para perto da venda no começo
+var ate := 60.0       # ate=120: continua depois da primeira meta
 var foto := ""
 var de := ""          # de=ordenhadeira ou de=envasadora: começa dali
 var _espera := 0.0
@@ -22,6 +23,7 @@ var _bateu := -9.0
 var _vendido := 0.0
 var _vendeu := 0.0
 var _pegou := false
+var _chegou := false
 
 
 func _ready() -> void:
@@ -47,7 +49,7 @@ func _physics_process(dt: float) -> void:
 	var travou := j.tempo - _vendeu > 300.0
 	if travou:
 		print("TRAVOU em ", j.jogador.position.snappedf(0.1), " com ", j.ferramenta, " alvo ", j.alvo)
-	if j.fim or travou or j.tempo > 3600.0:
+	if j.fim and (ate < 100.0 or j.linhas.dobrou) or travou or j.tempo > 3600.0:
 		print("ritmo %.2f pensa %.1f loja %.0f" % [ritmo, pensa, loja])
 		print(j.relatorio())
 		get_tree().quit()
@@ -150,6 +152,9 @@ func _ligar() -> bool:
 			return true
 	if not j.tem.has("fabrica"):
 		return li.base()
+	if not _chegou:
+		_chegou = true
+		print("FABRICA ", Prototipo.relogio(j.tempo), " com ", j.dinheiro)
 	var falta := j.proxima()
 	if falta and not li.faltam() and j.dinheiro >= falta.preco:
 		if Prototipo.lugar_de(falta) and not _ir(falta.onde):
@@ -195,8 +200,18 @@ func _contornar() -> void:
 
 ## Anda até o lugar, olhando para ele. Verdadeiro quando já dá para usar.
 func _ir(onde: String) -> bool:
-	var p: Vector3 = {"vaca": j.vaca_em(Vector3(1.4, 0, 0.6)), "venda": Prototipo.VENDA + Vector3(0, 0, 2.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0, 1.9), "galinheiro": _frente(0), "caminhonete": _frente(-1), "curral": j.linhas.pecas.curral.to_global(Vector3(0, 0, -4.6)) if j.linhas.pecas.has("curral") else Vector3.ZERO}[onde]
-	var olha: Vector3 = {"vaca": j.vaca_em(Prototipo.UBERE), "venda": Prototipo.VENDA + Vector3(0, 1.1, 0.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0.9, 0), "galinheiro": _alvo("galinheiro"), "caminhonete": _alvo("caminhonete"), "curral": j.linhas.pecas.curral.to_global(Vector3(0, 1.1, -2.4)) if j.linhas.pecas.has("curral") else Vector3.ZERO}[onde]
+	if j.linhas.vacas.has(onde):
+		return _ir_ao_curral(j.linhas.pecas[onde], onde)
+	var p: Vector3 = {"vaca": j.vaca_em(Vector3(1.4, 0, 0.6)), "venda": Prototipo.VENDA + Vector3(0, 0, 2.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0, 1.9), "galinheiro": _frente(0), "caminhonete": _frente(-1)}[onde]
+	var olha: Vector3 = {"vaca": j.vaca_em(Prototipo.UBERE), "venda": Prototipo.VENDA + Vector3(0, 1.1, 0.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0.9, 0), "galinheiro": _alvo("galinheiro"), "caminhonete": _alvo("caminhonete")}[onde]
+	return _chegar(p, olha, onde)
+
+
+func _ir_ao_curral(c: Node3D, onde: String) -> bool:
+	return _chegar(c.to_global(Vector3(1.6, 0, -4.6)), c.to_global(Vector3(1.6, 1.1, -2.4)), onde)
+
+
+func _chegar(p: Vector3, olha: Vector3, onde: String) -> bool:
 	var d := p - j.jogador.position
 	d.y = 0.0
 	if d.length() > 0.5:

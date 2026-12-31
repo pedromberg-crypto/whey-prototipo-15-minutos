@@ -26,7 +26,9 @@ const LUGARES_ENVASE := [Vector3(-11.5, 0, -45.6), Vector3(-12.5, 0, -38.0), Vec
 # caminhonete
 const CABE_CAMINHAO := 24
 const VEL := 14.0
+const VEL_2 := 22.0           # com o motor novo
 const FORA_S := 8.0           # segundos na cidade
+const FORA_S_2 := 3.0         # com cliente fixo
 const ROTA := [Vector3(-14, 0, -42), Vector3(-29, 0, -42), Vector3(-34, 0, -37), Vector3(-34, 0, -14), Vector3(-29, 0, -9), Vector3(50, 0, -9), Vector3(82, 0, -9)]
 const RE := 15.0              # os primeiros metros da rota: na volta, ela entra de ré
 const LUGARES_GALINHEIRO := [Vector3(-17, 0, -30), Vector3(-22, 0, -24), Vector3(28, 0, -36)]
@@ -39,6 +41,7 @@ var ovos_usados := 0
 var carga: Array[float] = []  # o valor de cada pote na caminhonete
 var caminhao := ""            # vazio: não tem. parada, indo, fora ou voltando
 var entregas := 0
+var _saidas := 0
 var no_palete: Array[Dictionary] = []
 var carga_auto := 0           # destes potes, quantos ninguém tocou
 var _automatica := false      # esta viagem encheu sozinha
@@ -129,6 +132,12 @@ func comprar(id: String) -> void:
 			create_tween().tween_property(_carro, "scale", Vector3(1.12, 1.15, 1.12), 0.4).set_trans(Tween.TRANS_BACK)
 			_mostrar_palete()
 			jogo.telas.anunciar("CAMINHONETE REFORÇADA", "48 potes por viagem, e enche duas vezes mais rápido")
+		"caminhonete3":
+			create_tween().tween_property(_carro, "scale", Vector3(1.2, 1.28, 1.2), 0.4).set_trans(Tween.TRANS_BACK)
+			_mostrar_palete()
+			jogo.telas.anunciar("CARROCERIA ALTA", "96 potes por viagem, e enche no dobro da velocidade")
+		"motor": jogo.telas.anunciar("MOTOR NOVO", "A viagem fica bem mais curta")
+		"cliente": jogo.telas.anunciar("CLIENTE FIXO", "Ela descarrega e volta na hora")
 		"envasadora": _montar_envase()
 
 
@@ -232,22 +241,35 @@ func envase() -> Node3D:
 	return _envase
 
 
+## Quantas vezes o tamanho da primeira. Vale para a carga, o palete e a pressa de encher.
+func carroceria() -> int:
+	return 4 if jogo.tem.has("caminhonete3") else 2 if jogo.tem.has("caminhonete2") else 1
+
+
+func vel() -> float:
+	return VEL_2 if jogo.tem.has("motor") else VEL
+
+
+func fora_s() -> float:
+	return FORA_S_2 if jogo.tem.has("cliente") else FORA_S
+
+
 ## Os potes que cabem agora: em cada viagem e no palete. A melhoria dobra os dois.
 func cabe_caminhao() -> int:
-	return CABE_CAMINHAO * (2 if jogo.tem.has("caminhonete2") else 1)
+	return CABE_CAMINHAO * carroceria()
 
 
 func vaga_no_palete() -> int:
-	return CABE_PALETE * (2 if jogo.tem.has("caminhonete2") else 1) - no_palete.size()
+	return CABE_PALETE * carroceria() - no_palete.size()
 
 
 func carrega_s() -> float:
-	return CARREGA_S / (2.0 if jogo.tem.has("caminhonete2") else 1.0)
+	return CARREGA_S / carroceria()
 
 
 ## O que ela aguenta, contando encher, ir e voltar.
 func potes_por_minuto() -> float:
-	return 60.0 * cabe_caminhao() / (cabe_caminhao() * carrega_s() + 2.0 * _curva.get_baked_length() / VEL + FORA_S)
+	return 60.0 * cabe_caminhao() / (cabe_caminhao() * carrega_s() + 2.0 * _curva.get_baked_length() / vel() + fora_s())
 
 
 ## Leva os potes para o palete e devolve os que não couberam.
@@ -262,7 +284,7 @@ func envasar(potes: Array[Dictionary]) -> Array[Dictionary]:
 
 func _mostrar_palete() -> void:
 	for i in 8:
-		(_palete.get_node("caixa_%d" % (i + 1)) as Node3D).visible = i * 4 * (2 if jogo.tem.has("caminhonete2") else 1) < no_palete.size()
+		(_palete.get_node("caixa_%d" % (i + 1)) as Node3D).visible = i * 4 * carroceria() < no_palete.size()
 
 
 func ovo_vale() -> float:
@@ -309,6 +331,8 @@ func alvos() -> Array:
 	var a := []
 	if _galinheiro:
 		a.append(["galinheiro", _galinheiro.to_global(Vector3(0.35, 1.0, -1.3))])
+	if _palete:
+		a.append(["palete", _palete.to_global(Vector3(0, 0.9, 0))])
 	if caminhao == "parada":
 		a.append(["caminhonete", _carro.to_global(Vector3(0, 1.1, 1.9))])
 	return a
@@ -339,6 +363,23 @@ func usar(alvo: String) -> void:
 		_pegar_ovos()
 	elif alvo == "caminhonete":
 		_na_caminhonete()
+	elif alvo == "palete":
+		_do_palete()
+
+
+## Os potes que esperam a caminhonete também podem ir na caixa até a venda. É o que fazer enquanto ela viaja.
+func _do_palete() -> void:
+	if jogo.ferramenta != "caixa":
+		jogo.pegar("caixa")
+	var n := mini(no_palete.size(), jogo.cabe_caixa() - jogo.potes)
+	if n <= 0:
+		jogo.telas.avisar("O palete está vazio" if no_palete.is_empty() else "A caixa está cheia. Leve para a venda")
+		return
+	jogo.na_caixa.append_array(no_palete.slice(0, n))
+	no_palete = no_palete.slice(n)
+	jogo.telas.flutuar("+%d potes" % n if n > 1 else "+1 pote", _palete.to_global(Vector3(0, 1.5, 0)), Color("fffdf2"))
+	_mostrar_palete()
+	jogo._mostrar_carga()
 
 
 func _pegar_ovos() -> void:
@@ -420,7 +461,8 @@ func _partir(sozinha := false) -> void:
 	_automatica = sozinha
 	_s = 0.0
 	_carro_corpo.collision_layer = 0
-	jogo.telas.avisar("A caminhonete foi para a cidade. Ela volta com %s" % Dados.dinheiro(valor_da_carga()))
+	_saidas += 1
+	jogo.telas.avisar("A caminhonete foi para a cidade. Ela volta com %s" % Dados.dinheiro(valor_da_carga()) + (". Enquanto isso, dá para vender na mão os potes do palete" if jogo.tem.has("fabrica") and _saidas <= 3 else ""))
 
 
 func _chegar() -> void:
@@ -476,17 +518,17 @@ func passo(dt: float) -> void:
 				_partir(true)
 	match caminhao:
 		"indo":
-			_s += VEL * dt
+			_s += vel() * dt
 			if _s >= _curva.get_baked_length():
 				caminhao = "fora"
-				_fora = FORA_S
+				_fora = fora_s()
 		"fora":
 			_fora -= dt
 			if _fora <= 0.0:
 				caminhao = "voltando"
 				_s = _curva.get_baked_length()
 		"voltando":
-			_s -= VEL * dt
+			_s -= vel() * dt
 			if _s <= 0.0:
 				_s = 0.0
 				_por_na_rota()
@@ -521,7 +563,7 @@ func _process(dt: float) -> void:
 			if caminhao == "voltando" and _s > RE:
 				d = -d
 			_carro.rotation.y = lerp_angle(_carro.rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 7.0))
-			var gira := VEL * dt / 0.34 * (-1.0 if caminhao == "indo" or _s > RE else 1.0)
+			var gira := vel() * dt / 0.34 * (-1.0 if caminhao == "indo" or _s > RE else 1.0)
 			for r: String in ["roda_fe", "roda_fd", "roda_te", "roda_td"]:
 				(_carro.get_node(r) as Node3D).rotation.x += gira
 
