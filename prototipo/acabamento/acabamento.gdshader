@@ -9,6 +9,11 @@ uniform float acesa = 0.9;      // o brilho das lâmpadas
 varying vec3 mundo;
 
 void vertex() {
+	if (1.0 - UV2.y > 3.9 && 1.0 - UV2.y < 4.95 && abs(COLOR.a - 0.5) < 0.1) {      // planta: a ponta balança com o vento
+		vec3 onde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		float v = sin(TIME * 1.5 + onde.x * 0.9 + onde.z * 0.6) + 0.4 * sin(TIME * 3.7 + onde.x * 2.3);
+		VERTEX.x += v * 0.035 * max(VERTEX.y - 0.2, 0.0) * nivel;
+	}
 	mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -18,10 +23,12 @@ void fragment() {
 	float k = 1.0 - UV2.y;      // o Blender guarda a altura da textura ao contrário
 	float tipo = floor(k + 0.04);
 	float canto = clamp((k - tipo) / 0.9, 0.0, 1.0);
-	bool luz = tipo > 2.5;
-	bool metal = tipo > 1.5 && !luz;
+	bool luz = tipo > 2.5 && tipo < 3.5;
+	bool liso = tipo > 3.5 && tipo < 4.5;      // água, planta, ovo, ração
+	bool terra = tipo > 4.5;      // canteiro, terra batida e laje
+	bool metal = tipo > 1.5 && tipo < 2.5;
 	float uso = COLOR.a;      // 1 = bem gasto, 0 = novo
-	bool madeira = tipo > 0.5 && !metal;
+	bool madeira = tipo > 0.5 && tipo < 1.5;
 	vec3 t = texture(detalhe, UV).rgb;
 	vec3 m = texture(detalhe, UV * 0.37 + 0.31).rgb;
 	float aspero = metal ? 0.36 : 0.82;
@@ -29,6 +36,20 @@ void fragment() {
 	if (nivel < 0.5) {
 		c *= mix(0.95, 1.05, m.b);
 		c *= 1.0 + 0.16 * canto;      // o canto macio pega a luz
+	} else if (liso) {
+		aspero = 0.8;
+		uso = 0.0;
+		if (COLOR.a > 0.9) {      // água: reflexo que anda
+			float o = texture(detalhe, mundo.xz * 0.35 + vec2(TIME * 0.018, TIME * 0.011)).b;
+			float p = texture(detalhe, mundo.zx * 0.5 - vec2(TIME * 0.014, 0.0)).b;
+			c = c * mix(0.86, 1.12, o) + vec3(0.30, 0.36, 0.36) * smoothstep(0.62, 0.9, o * p * 1.7);
+			aspero = 0.08;
+		}
+	} else if (terra) {
+		float g = texture(detalhe, mundo.xz * 0.9).b;
+		c *= mix(0.78, 1.14, texture(detalhe, mundo.xz * 0.21).b) * mix(0.88, 1.08, g);
+		c = mix(c, c * 0.62, smoothstep(0.80, 0.92, g) * 0.5 * uso);
+		aspero = 0.95;
 	} else {
 		if (madeira) {
 			c *= mix(0.66, 1.16, t.r) * mix(0.92, 1.06, m.b);
@@ -50,11 +71,11 @@ void fragment() {
 			aspero = mix(0.74, 0.92, m.b);
 		}
 		float pe = 1.0 - smoothstep(0.02, 0.62, mundo.y + (m.b - 0.5) * 0.45);
-		c = mix(c, vec3(0.62, 0.485, 0.35), pe * mix(0.22, 0.55, uso));
+		c = mix(c, vec3(0.62, 0.485, 0.35), pe * mix(0.22, 0.55, uso) * mix(0.45, 1.0, smoothstep(0.02, 0.10, dot(COLOR.rgb, vec3(0.33)))));
 		aspero = mix(aspero, 0.95, pe);
 	}
 	float s = mix(claro, claro * claro, nivel * 0.5 * uso);
-	s = mix(s, 1.0, (1.0 - uso) * 0.42 * nivel);
+	s = mix(s, 1.0, (liso ? 0.72 : (1.0 - uso) * 0.42) * nivel);
 	c *= mix(mix(vec3(0.60, 0.56, 0.62), vec3(0.50, 0.45, 0.50), nivel), vec3(1.0), s);
 	if (luz) {
 		c = COLOR.rgb;
@@ -64,6 +85,6 @@ void fragment() {
 	ROUGHNESS = aspero;
 	METALLIC = liga;
 	SPECULAR = metal ? 0.6 : 0.28;
-	AO = claro;
+	AO = liso ? mix(claro, 1.0, 0.7) : claro;      // ovo na prateleira coberta não pode virar carvão
 	AO_LIGHT_AFFECT = 0.15;
 }

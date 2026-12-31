@@ -1,4 +1,6 @@
 """Compara cada modelo com acabamento com o original dele, por raios vindos de fora. Acusa o que o olho deixa passar:
+TAPA (enfeite novo na frente de letra, visor ou janela), TEXTO (placa tão gasta que a lasca cai na letra),
+VEIO (terra da lavoura com cara de madeira),
 FURO (sumiu uma face), COR (trocou a cor), FORMA (a superfície saiu do lugar), ESCURO (sombra forte onde o lugar é aberto).
 Uso: blender -b --factory-startup -t 1 -P confere_acabamento.py -- fabrica/misturador_2 pecas/embaladora_5"""
 import bpy, math, os, sys
@@ -25,7 +27,8 @@ def abre(caminho):
         for p in me.polygons:
             fs.append([i + v for v in p.vertices])
             c = cor.data[p.loop_start if cor.domain == "CORNER" else p.vertices[0]].color if cor else (1, 1, 1)
-            dados.append((o.name, tuple(c)[:3], sum(uv[l].uv.x for l in p.loop_indices) / len(p.loop_indices) if uv else 1, "luz" in me.materials[p.material_index].name))
+            dados.append((o.name, tuple(c)[:3], sum(uv[l].uv.x for l in p.loop_indices) / len(p.loop_indices) if uv else 1, "luz" in me.materials[p.material_index].name,
+                          int(uv[p.loop_start].uv.y + 0.04) if uv else 0, c[3] if len(c) > 3 else 1))
     return BVHTree.FromPolygons(vs, fs), dados, vs
 
 
@@ -52,16 +55,26 @@ def ceu(arvore, p, n):
     return livre / 24
 
 
+def novo_faces(nome):
+    """O meio e o lado de cada letra do modelo que está aberto."""
+    return [(o.matrix_world @ p.center, (o.matrix_world.to_3x3() @ p.normal).normalized()) for o in bpy.data.objects if o.type == "MESH" and o.name.startswith("letreiro") for p in o.data.polygons]
+
+
 def confere(nome):
     velho, dv, vs = abre(os.path.join(MODELOS, nome + ".glb"))
     novo, dn, _ = abre(os.path.join(MODELOS, "acabamento", nome + ".glb"))
-    erros, total = {}, 0
+    erros, tapa, total = {}, {}, 0
     for o, d in raios(vs):
         h, g = velho.ray_cast(o, d), novo.ray_cast(o, d)
         if not h[0] or abs(h[1].dot(d)) < 0.35:
             continue
         a = dv[h[2]]
-        if g[0] and dn[g[2]][0].startswith(NOVOS):
+        if g[0] and dn[g[2]][0].startswith(NOVOS):      # enfeite não pode tapar letra, visor nem janela
+            tapado = a[0].startswith(("letreiro", "nivel", "ovo")) or max(a[1]) < 0.2
+            if tapado and abs(d.z) < 0.5:
+                k = ("TAPA", dn[g[2]][0], a[0])
+                e = tapa.setdefault(k, [0, Vector()])
+                e[0] += 1; e[1] += h[0]
             continue
         total += 1
         erro = None
@@ -77,6 +90,8 @@ def confere(nome):
                 n = g[1] if g[1].dot(d) < 0 else -g[1]
                 if ceu(velho, h[0], n) > 0.6:
                     erro = "ESCURO"
+            if not erro and "lavoura" in nome and b[4] == 1 and h[0].z < 0.32 and h[1].z > 0.6 and max(abs(h[0].x), abs(h[0].y)) < 2.2:
+                erro = "VEIO"
         if erro:      # na beirada o canto arredondado muda mesmo: só vale erro no meio da face
             q = d.to_track_quat("Z", "Y")
             viz = [velho.ray_cast(o + q @ Vector((x, y, 0)), d) for x, y in ((0.035, 0), (-0.035, 0), (0, 0.035), (0, -0.035))]
@@ -85,7 +100,14 @@ def confere(nome):
             k = (erro, a[0], tuple(round(x, 1) for x in a[1]))
             e = erros.setdefault(k, [0, Vector()])
             e[0] += 1; e[1] += h[0]
+    for i, p in enumerate(novo_faces(nome)):      # a tábua atrás de cada letra não pode ser das que lascam
+        for s in (1, -1):
+            g = novo.ray_cast(p[0] + p[1] * s * 0.002, p[1] * s, 0.08)
+            if g[0] and not dn[g[2]][0].startswith("letreiro") and dn[g[2]][4] == 0 and dn[g[2]][5] > 0.5:
+                e = erros.setdefault(("TEXTO", "placa"), [0, Vector()])
+                e[0] += 1000; e[1] += p[0] * 1000
     ruins = [(k, n, s / n) for k, (n, s) in erros.items() if n > max(25, total * 0.004)]
+    ruins += [(k, n, s / n) for k, (n, s) in tapa.items() if n > 6]
     print("CONFERE", nome, "ok" if not ruins else "RUIM", total)
     for k, n, m in sorted(ruins, key=lambda x: -x[1]):
         print("   ", *k, "%.1f%%" % (100 * n / total), "perto de", tuple(round(x, 2) for x in m))

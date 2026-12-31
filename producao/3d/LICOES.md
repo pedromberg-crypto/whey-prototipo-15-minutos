@@ -4,10 +4,12 @@ Leia antes de mexer em modelo, acabamento ou foto. Erro novo entra aqui no mesmo
 
 ## Como trabalhar
 
-1. **O conferidor roda antes de olhar foto.** `blender -b --factory-startup -t 1 -P producao/3d/blender/confere_acabamento.py -- fabrica/prensa_3` compara o modelo novo com o original por raios e acusa FURO, COR, FORMA e ESCURO. São 35 máquinas em 3 segundos. Lote só é mostrado com tudo "ok".
+1. **O conferidor roda antes de olhar foto.** `blender -b --factory-startup -t 1 -P producao/3d/blender/confere_acabamento.py -- fabrica/prensa_3` compara o modelo novo com o original por raios e acusa FURO, COR, FORMA, ESCURO, TAPA, TEXTO e VEIO. São 40 modelos em poucos segundos. Lote só é mostrado com tudo "ok".
 2. **"Ok" não dispensa olhar.** Toda foto do lote é vista antes de ir para o Pedro. O conferidor não julga se ficou bonito, nem olha os enfeites novos: relógio e luminária são conferidos no olho.
 3. **Defeito igual em duas peças tem uma causa só.** Achar a causa antes de ajustar número. No lote 1, tampo escuro, tina marrom e cilindro sumido eram o mesmo erro.
 4. **Defeito que o conferidor não pegou vira regra nova nele**, não só conserto na peça.
+5. **Regra nova só vale depois de acusar um caso ruim de verdade.** No lote 2, a primeira regra da placa dizia "ok" para uma placa lascada, porque olhava a letra e não a tábua.
+6. **As folhas finais são olhadas de novo, inteiras.** No lote 2, três erros só apareceram nelas: luz do lado errado, soja lisa e pneu marrom.
 
 ## O que já deu errado
 
@@ -23,3 +25,13 @@ Leia antes de mexer em modelo, acabamento ou foto. Erro novo entra aqui no mesmo
 | Sombra da luminária em cima do letreiro | Enfeite novo com sombra perto de texto | Luminária não faz sombra. Texto fica sempre livre |
 | Vapor saindo do meio da máquina | A conta do topo não achou ponto e devolveu zero, sem avisar | Conferir o "topo" que o script escreve: zero é erro |
 | Esteira com quina na boca da máquina | Curva reta na saída | Curva sempre suave. Conferir com foto de perto |
+| Piso grande do curral escuro | Medido só nas pontas, onde há postes | O piso vira quadros de 0,9 m. Acusa ESCURO |
+| Tampa escura em volta de um cano | O ponto medido caía dentro do cano | Ponto dentro de peça sólida não vale |
+| Leira da lavoura com veio de madeira | Marrom era sempre madeira | Peça larga, baixa e rente ao chão é terra. Acusa VEIO |
+| "LAVOURA" virou "LÁVOURA" | A lasca da tinta caiu em cima da letra. A tábua mora no `corpo`, só as letras são `letreiro` | A tábua atrás das letras não lasca. Acusa TEXTO |
+| Relógio em cima do visor do leite e da placa | O lugar livre só olhava se a parede era lisa | Acusa TAPA. Sem lugar livre, o item fica sem relógio |
+| Ovo preto na prateleira coberta | A sombra cortava a cor e também a luz do ambiente | Ovo, planta, água e ração são tipo "liso", com sombra leve |
+| Onda da chapa do silo sumiu | As quinas suaves apagaram a onda | Quina deitada de chapa fica viva |
+| Soja virou bola lisa | Folha com quina suave | Planta fica facetada |
+| Pneu e peça baixa marrons | A poeira do pé vai até 0,6 m e cobria a peça toda | Cor escura pega menos poeira, e peça baixinha tem menos gasto |
+| Luz da noite do lado oposto da luminária | A posição ignorava o giro do item com frente em -z | A luz usa o lugar e o giro da luminária. Conferir a foto da noite |

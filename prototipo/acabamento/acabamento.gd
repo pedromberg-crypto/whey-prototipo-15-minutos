@@ -30,6 +30,8 @@ var _cerca := []                 # [MultiMeshInstance3D, malha de hoje, malha A,
 var _mats: Array[ShaderMaterial] = []
 var _base := {}
 var _so_lote := false
+var _meia := 1.05      # metade do lado do item que vai ser fotografado
+var _o := O
 var _vapor: CPUParticles3D
 
 
@@ -40,6 +42,9 @@ func _ready() -> void:
 	Rede.relogio = func() -> float: return HORAS[hora][1] * 60.0
 	Partida.jogando = false
 	_so_lote = args.has("lote")
+	if args.has("meia"):      # item grande fica mais para a frente, longe da casa
+		_meia = float(args.meia)
+		_o = O + Vector3(1.0, 0, 0.7) * maxf(0.0, _meia - 1.05)
 	paisagem.ocupado = func() -> Array: return []
 	paisagem.construido = func() -> Array: return _no_chao()
 	paisagem.quem = func() -> Node3D: return _corpo
@@ -83,7 +88,7 @@ func _ready() -> void:
 	ver(0, 0)
 	if args.has("lote"):
 		_placa.visible = false
-		await _fotos_lote(args.lote, args.fotos)
+		await _fotos_lote(args.lote, args.fotos, args)
 		get_tree().quit()
 	elif args.has("fotos"):
 		_placa.visible = false
@@ -102,7 +107,7 @@ func _ready() -> void:
 func _no_chao() -> Array:
 	var l := [Paisagem.no_gramado(Rect2(O.x - 1.0, O.z - 1.0, 2.0, 2.0))]
 	if _so_lote:
-		return [Paisagem.no_gramado(Rect2(O.x - 1.05, O.z - 1.05, 2.1, 2.1))]
+		return [Paisagem.no_gramado(Rect2(_o.x - _meia, _o.z - _meia, _meia * 2.0, _meia * 2.0))]
 	for p: Array in [[Vector3(0.5, 0, 0.97), Vector3(0.5, 0, 3.4), 0.9], [Vector3(0.5, 0, 3.4), Vector3(-9, 0, 3.4), 0.9], [Vector3(-0.5, 0, -0.97), Vector3(-0.5, 0, -2.9), 0.4], [Vector3(-0.5, 0, -2.9), Vector3(9, 0, -2.9), 0.4]]:
 		var a: Vector3 = O + p[0]
 		var b: Vector3 = O + p[1]
@@ -435,7 +440,10 @@ func _fotos(pasta: String, quais: String) -> void:
 
 
 ## Cada máquina sozinha no mesmo lugar: como é hoje, e com o acabamento novo de dia e à noite. lote=fabrica/prensa_1,fabrica/prensa_2
-func _fotos_lote(lista: String, pasta: String) -> void:
+func _fotos_lote(lista: String, pasta: String, args: Dictionary) -> void:
+	var gira := deg_to_rad(float(args.get("gira", "0")))      # vira a frente do item para a câmera
+	var alto := float(args.get("alto", "3.44"))
+	var modos: Array = [0] if args.has("so_hoje") else [0, 3]
 	get_window().size = Vector2i(1000, 1000)
 	for c in _conjuntos:
 		c.visible = false
@@ -445,19 +453,36 @@ func _fotos_lote(lista: String, pasta: String) -> void:
 	for f in DirAccess.get_files_at("res://modelos/fazenda/acabamento"):
 		if f.begins_with("vapor_"):
 			vapor.merge(JSON.parse_string(FileAccess.get_file_as_string("res://modelos/fazenda/acabamento/" + f)))
+	var acesas := {}
+	for f in DirAccess.get_files_at("res://modelos/fazenda/acabamento"):
+		if f.begins_with("luz_"):
+			acesas.merge(JSON.parse_string(FileAccess.get_file_as_string("res://modelos/fazenda/acabamento/" + f)))
+	var planta := "milho"
+	if args.has("planta"):
+		planta = args.planta
 	for id: String in lista.split(","):
-		for m: int in [0, 3]:
+		for m: int in modos:
 			var n: Node3D
 			if m == 0:
-				n = Fazenda3D.por(self, id, O)
+				n = Fazenda3D.por(self, id, _o)
 			else:
 				n = (load("res://modelos/fazenda/acabamento/%s.glb" % id) as PackedScene).instantiate()
 				add_child(n)
-				n.position = O
+				n.position = _o
 				for x: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 					x.material_override = _mats[1]
 					if x.name.begins_with("luminaria"):      # a sombra dela caía em cima do letreiro
 						x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.rotation.y = gira
+			if "lavoura" in id:      # a lavoura nunca aparece sem planta
+				var pe: Node3D
+				if m == 0:
+					pe = Fazenda3D.por(n, "fabrica/plantas_" + planta)
+				else:
+					pe = (load("res://modelos/fazenda/acabamento/fabrica/plantas_%s.glb" % planta) as PackedScene).instantiate()
+					n.add_child(pe)
+					for x: MeshInstance3D in pe.find_children("*", "MeshInstance3D", true, false):
+						x.material_override = _mats[1]
 			for h: int in [0, 2]:
 				if m == 0 and h == 2:
 					continue
@@ -467,7 +492,7 @@ func _fotos_lote(lista: String, pasta: String) -> void:
 				for x in _extras.get_children():      # do teste, só o mato da cerca
 					x.visible = x is MeshInstance3D
 				_mats[1].set_shader_parameter("acesa", 0.9 if h == 0 else 2.6)
-				if m == 3:
+				if m == 3 and n.has_node("lampada"):
 					n.get_node("lampada").material_override = Malhas.material(Color("59c26a"), 1.4)
 				var luzes: Array[Node] = []
 				if m == 3 and vapor.get(id):
@@ -479,15 +504,25 @@ func _fotos_lote(lista: String, pasta: String) -> void:
 				if m == 3 and h == 2:
 					for x: Node in n.find_children("luminaria*", "MeshInstance3D", true, false):
 						var o := OmniLight3D.new()
-						var meio: Vector3 = (x as MeshInstance3D).mesh.get_aabb().get_center()
-						o.position = meio + Vector3(0.25, -0.12, 0)
+						var meio: Vector3 = (x as MeshInstance3D).transform * (x as MeshInstance3D).mesh.get_aabb().get_center()
+						o.position = meio + Vector3(0.25, -0.12, 0).rotated(Vector3.UP, -gira)      # um palmo à frente, para o lado da frente do item
 						o.light_color = Color("ffc878")
 						o.light_energy = 1.7
 						o.omni_range = 4.0
 						n.add_child(o)
 						luzes.append(o)
+				if m == 3 and h == 2:
+					for p: Array in acesas.get(id, []):
+						var o := OmniLight3D.new()
+						o.position = Vector3(p[0], p[1] - 0.15, p[2])
+						o.light_color = Color("ffc878")
+						o.light_energy = 1.5 if _meia < 3.0 else 3.5
+						o.omni_range = maxf(4.0, _meia * 1.3)
+						n.add_child(o)
+						luzes.append(o)
 				camera.fov = 46.0
-				camera.look_at_from_position(O + Vector3(4.2, 2.6, 2.9), O + Vector3(0.1, 1.72, 0.0))
+				var longe := maxf(_meia / 1.05 * (0.86 if _meia < 1.5 else 0.7), alto / 3.44)
+				camera.look_at_from_position(_o + Vector3(4.2, 0, 2.9) * longe + Vector3(0, alto * 0.5 + 0.88 * longe, 0), _o + Vector3(0.1, alto * 0.5, 0.0))
 				for i in 16:
 					await get_tree().process_frame
 				await RenderingServer.frame_post_draw
