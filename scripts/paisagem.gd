@@ -79,7 +79,7 @@ static func no_gramado(r: Rect2) -> Array:
 
 ## Tudo que tira a grama: as construções, a casa e a praça.
 func _no_chao() -> Array:
-	return construido.call() + [no_gramado(casa_em(patente).grow(-0.3)), [Transform2D(0.0, Vector2(Praca.CENTRO.x, Praca.CENTRO.z)), Vector2(-Praca.RAIOS[patente], 0)]]
+	return construido.call() + [no_gramado(casa_em(patente).grow(-0.3)), [Transform2D(0.0, Vector2(Praca.CENTRO.x, Praca.CENTRO.z)), Vector2(-Praca.RAIOS[patente], 0)]].slice(0, 1 if praca and not praca.visible else 2)
 
 
 func _multi(malha: Mesh, cor: Color, ts: Array[Transform3D]) -> MultiMeshInstance3D:

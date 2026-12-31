@@ -127,6 +127,8 @@ var e2 := Etapa2.new()
 var linhas := Linhas.new()
 var milho := Milho.new()
 var exporta := Exporta.new()
+var planta := Maquinas.new()
+var livre := false            # a fazenda completa: o dinheiro não acaba
 var _ligar_depois := []       # ligações do ponto de partida que não couberam na hora
 var _ligar_em := 0
 var pega_ja := ""             # a ferramenta que vai para a mão assim que a tela fechar
@@ -256,6 +258,8 @@ func _ready() -> void:
 	add_child(milho)
 	exporta.jogo = self
 	add_child(exporta)
+	planta.jogo = self
+	add_child(planta)
 	add_child(linhas)
 	_mostrar_carga()
 
@@ -798,8 +802,9 @@ func _corpos_levados() -> Array[StaticBody3D]:
 	match levando:
 		"vaca": return [_curral_corpo]
 		"galinheiro": return [e2.corpo_do_galinheiro(), Galinha.chao(e2.casa_das_galinhas())]
-		"granja": return [linhas.corpos.granja, Galinha.chao(linhas.pecas.granja)]
 		"envasadora": return e2.corpos_do_envase()
+	if Linhas.tipo_de(levando) == "granja":
+		return [linhas.corpos[levando], Galinha.chao(linhas.pecas[levando])]
 	return [linhas.corpos[levando]]
 
 
@@ -817,6 +822,9 @@ func por_vaca() -> bool:
 	if pondo:
 		return _construir()
 	_parar_vaca()
+	if levando != "vaca" and Maquinas.e_copia(levando):
+		_levar_linhas(levando, _volta)
+		return true
 	if levando != "vaca":
 		telas.avisar("Pronto: agora fica aqui")
 		linhas.mudou(levando)
@@ -825,6 +833,18 @@ func por_vaca() -> bool:
 	telas.avisar("Pronto: a vaca agora fica aqui" + (". Com este capim, o pote vale %d%% a mais" % roundi(c * 100.0) if c > 0.005 else ""))
 	linhas.mudou("vaca")
 	return true
+
+
+## As linhas acompanham a construção que mudou de lugar. Sem caminho ou sem dinheiro, ela volta para onde estava.
+func _levar_linhas(q: String, volta: Transform3D) -> void:
+	var erro: String = await linhas.acompanhar(q)
+	if erro:
+		linhas.pecas[q].transform = volta
+		linhas.redesenhar()
+		telas.avisar(erro + ". Voltou para o lugar")
+	else:
+		var custou := linhas.custo_da_mudanca
+		telas.avisar("Pronto, com as ligações junto" + ("" if livre or absf(custou) < 1.0 else ": custou %s" % Dados.dinheiro(custou) if custou > 0.0 else ": voltaram %s" % Dados.dinheiro(-custou)))
 
 
 func quantas_vacas() -> int:
@@ -893,7 +913,7 @@ func _ocupa(qual: String) -> Array:
 
 ## Onde a mira toca o chão, preso ao esquadro. O giro é do mundo: virar a câmera não vira a peça.
 func _levar_vaca() -> void:
-	var perto: float = {"vaca": VACA_LONGE, "galinheiro": GALINHEIRO_LONGE, "envasadora": 4.6, "curral": 7.0, "curral2": 7.0, "conteiner": 7.0, "lavoura": 6.6, "lavoura2": 6.6, "granja": 5.6}.get(levando, 3.6)
+	var perto: float = {"vaca": VACA_LONGE, "galinheiro": GALINHEIRO_LONGE, "envasadora": 4.6, "curral": 7.0, "curral2": 7.0, "conteiner": 7.0, "lavoura": 6.6, "lavoura2": 6.6, "granja": 5.6, "curral#": 9.0, "granja#": 5.6, "lavoura#": 6.6}.get(Linhas.tipo_de(levando) + "#" if "#" in levando else levando, 3.6)
 	var frente := -jogador.global_basis.z
 	var longe := perto if robo else clampf((linhas.mira() - jogador.position).dot(frente), perto, perto + 6.0)
 	var p := Esquadro.encaixar(jogador.position + frente * longe)
@@ -917,7 +937,7 @@ func _lugar_livre() -> bool:
 	for q: Vector3 in [VENDA + Vector3(0, 0, 2.4), FOGAO + Vector3(-0.3, 0, 1.9)] + e2.frentes(levando != "galinheiro"):
 		if Vector2(meio.x - q.x, meio.z - q.z).length() < 2.3 + largo / 2.0:
 			return false
-	if levando in ["galinheiro", "granja"] and not linhas.cerca_cabe(_levado().global_transform, levando):
+	if Linhas.tipo_de(levando) in ["galinheiro", "granja"] and not linhas.cerca_cabe(_levado().global_transform, levando):
 		return false
 	var folga := 1.0 if linhas.pecas.has(levando) or pondo and pondo not in ["galinheiro", "envasadora"] else 0.0
 	return vago(t, Vector3(o[1].x, 1.4, o[1].y + folga))
@@ -964,6 +984,8 @@ static func lugar_de(c: Dictionary) -> String:
 func melhoria_aqui() -> Dictionary:
 	if not loja_aberta or movendo or alvo == "":
 		return {}
+	if Maquinas.e_copia(alvo):
+		return planta.melhoria(alvo)
 	if linhas.vacas.has(alvo):
 		return linhas.mais_uma(alvo)
 	for c: Dictionary in COMPRAS:
@@ -988,6 +1010,9 @@ func _segurar(dt: float) -> void:
 
 
 func comprar(id: String) -> bool:
+	if id == "nivel":
+		planta.mudar_nivel(alvo, planta.fichas[alvo].nivel + 1)
+		return true
 	if id == "mais_vaca":
 		return linhas.comprar_vaca(alvo if linhas.vacas.has(alvo) else "curral")
 	var c: Dictionary = COMPRAS.filter(func(x: Dictionary) -> bool: return x.id == id)[0]
@@ -1118,6 +1143,24 @@ func partir_de(id: String) -> void:
 	_mostrar_carga()
 
 
+## A fazenda completa, para ver os números ao vivo. Parte da ordenhadeira, que deixa a casa, a cozinha e a venda prontas.
+func partir_completa() -> void:
+	partir_de("ordenhadeira")
+	livre = true
+	dinheiro = 1e9
+	paisagem.praca.position.y = -300.0
+	paisagem.praca.visible = false      # as linhas ocupam o meio do terreno
+	tem["receptor"] = true      # libera o cano e a esteira
+	tem["deposito"] = true
+	preparando = true
+	await Completa.montar(self)
+	preparando = false
+	linhas.redesenhar()
+	pegar("corda")
+	jogador.position = Vector3(-4.4, 0.1, -27)
+	jogador.rotation.y = PI
+
+
 func escolher(id: String) -> void:
 	ingrediente = id
 	diamantes -= 5
@@ -1157,6 +1200,9 @@ func _physics_process(dt: float) -> void:
 		exporta.passo(dt)      # separa os potes da encomenda antes da caminhonete
 		e2.passo(dt)
 		linhas.passo(dt)
+		planta.passo(dt)
+		if livre:
+			dinheiro = 1e9
 		if movendo:
 			cabe_aqui = curral_na_frente() != "" or _lugar_livre()
 		_desde_clique += dt
@@ -1380,6 +1426,12 @@ func _unhandled_input(e: InputEvent) -> void:
 			por_vaca()
 		elif e.physical_keycode == KEY_E:
 			usar()
+		elif e.physical_keycode == KEY_K and planta.ligada:
+			telas.arvore()
+		elif e.physical_keycode == KEY_G and Maquinas.e_copia(alvo):
+			planta.mudar_nivel(alvo, planta.fichas[alvo].nivel - 1)
+		elif e.physical_keycode in [KEY_Q, KEY_F] and Linhas.tipo_de(alvo) == "curral" and Maquinas.e_copia(alvo) and not linhas.tipo_na_mao():
+			planta.mudar_vacas(alvo, planta.fichas[alvo].vacas + (2 if e.physical_keycode == KEY_F else -2))
 		elif e.physical_keycode == KEY_Q and alvo == "fogao":
 			if not por_na_mistura(true, false):
 				telas.avisar("Sem leite para pôr, ou a panela está cheia")
