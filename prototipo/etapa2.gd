@@ -1,7 +1,7 @@
 class_name Etapa2
 extends Node3D
 ## Segunda etapa: a fazenda trabalha sozinha. Pasto, galinheiro, mexedor, segunda vaca e caminhonete.
-## Depois dela, o galinheiro 2 e a envasadora. Termina quando a caminhonete enche e vende sem ninguém pôr a mão.
+## Depois dela, o galinheiro 2 e a envasadora. Termina quando uma carga vai da vaca até a cidade sem ninguém pôr a mão (linhas.gd).
 
 # pasto: o leite da vaca no capim faz um pote mais caro
 const CAPIM_DE := 12.0        # metros da venda ou da cozinha: até aqui o chão é batido
@@ -38,6 +38,7 @@ var carga: Array[float] = []  # o valor de cada pote na caminhonete
 var caminhao := ""            # vazio: não tem. parada, indo, fora ou voltando
 var entregas := 0
 var no_palete: Array[Dictionary] = []
+var carga_auto := 0           # destes potes, quantos ninguém tocou
 var _automatica := false      # esta viagem encheu sozinha
 var _carrega := 0.0
 var _alavanca := 0.0
@@ -332,7 +333,7 @@ func fazer_potes(n: int, capim: float) -> Array[Dictionary]:
 	var feitos: Array[Dictionary] = []
 	for i in n:
 		var com := i < ovos_panela
-		feitos.append({"ovo": com, "valor": roundf(Prototipo.WHEY * (1.0 + capim) * (ovo_vale() if com else 1.0))})
+		feitos.append({"ovo": com, "auto": jogo.linhas.sem_mao(), "valor": roundf(Prototipo.WHEY * (1.0 + capim) * (ovo_vale() if com else 1.0))})
 	ovos_usados += mini(ovos_panela, n)
 	ovos_panela -= mini(ovos_panela, n)      # ovo que sobrou espera a próxima panela
 	return feitos
@@ -387,8 +388,12 @@ func _chegar() -> void:
 		jogo.relatorio()
 		jogo.telas.anunciar("PRIMEIRA ENTREGA!", "Tem novidade na venda")
 	if _automatica and not jogo.fim:
-		jogo.anotar("automatica", "Entrega sem pôr a mão")
-		jogo.terminar()
+		if carga_auto >= CABE_CAMINHAO / 2:      # os do começo ainda podem ser de antes de ligar tudo
+			jogo.anotar("fabrica", "A fábrica rodou sozinha")
+			jogo.terminar()
+		elif jogo.diario.all(func(d: Dictionary) -> bool: return d.id != "automatica"):
+			jogo.anotar("automatica", "A envasadora encheu a primeira carga")
+	carga_auto = 0
 
 
 # ------------------------------------------------------------------ passo
@@ -405,7 +410,9 @@ func passo(dt: float) -> void:
 		_carrega += dt
 		if _carrega >= CARREGA_S:
 			_carrega = 0.0
-			carga.append(no_palete.pop_front().valor)
+			var p: Dictionary = no_palete.pop_front()
+			carga.append(p.valor)
+			carga_auto += int(p.auto)
 			_mostrar_palete()
 			_mostrar_carga()
 			if carga.size() >= CABE_CAMINHAO:

@@ -21,6 +21,7 @@ var _batidas := 0
 var _bateu := -9.0
 var _vendido := 0.0
 var _vendeu := 0.0
+var _pegou := false
 
 
 func _ready() -> void:
@@ -55,6 +56,8 @@ func _physics_process(dt: float) -> void:
 		return
 	if muda > 0.0:
 		_mudar_vaca()
+		return
+	if _ligar():
 		return
 	var leva := "carrinho" if j.tem.has("carrinho") else "balde"
 	var tem_leite: float = j.cargas[leva]
@@ -118,6 +121,38 @@ func _physics_process(dt: float) -> void:
 			else:
 				j.usar()
 				_espera = 0.4
+
+
+## Vai até a saída, anda até a entrada e liga, como quem arrasta. Com tudo ligado, só olha.
+func _ligar() -> bool:
+	var li := j.linhas
+	if li.ligadas() == 4:
+		return true
+	for tipo: String in Linhas.LIGA:
+		for par: Array in Linhas.LIGA[tipo]:
+			var a := li.porta(tipo, par[0], true)
+			var b := li.porta(tipo, par[1], false)
+			if not a or not b or li.ligada(par[0], par[1]) or j.dinheiro < (a.pos.distance_to(b.pos) * 1.5 + 8.0) * Linhas.PRECO_METRO:
+				continue
+			if not (tipo == "cano" and li.pecas.has("receptor") or tipo == "esteira" and li.pecas.has("deposito")):
+				continue
+			var vai: Vector3 = b.pos if _pegou else a.pos
+			var d := vai - j.jogador.position
+			d.y = 0.0
+			if d.length() > 2.5:
+				j.jogador.rotation.y = atan2(-d.x, -d.z)
+				j.quer_andar = Vector2(0, -1)
+				_contornar()
+				return true
+			if _pegou:
+				var erro := li.ligar(tipo, par[0], par[1])
+				print("LIGA ", par, " ", Prototipo.relogio(j.tempo), " ", erro if erro else "ok")
+				if erro:
+					get_tree().quit()
+			_pegou = not _pegou
+			_espera = pensa
+			return true
+	return false
 
 
 func _mudar_vaca() -> void:

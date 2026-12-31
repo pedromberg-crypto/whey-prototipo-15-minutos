@@ -120,7 +120,7 @@ func _montar_rodape() -> void:
 		v.add_child(barra)
 		_vagas.append({"painel": p, "carga": carga, "barra": barra})
 	var geral := _faixa_escura(_rodape)
-	for t: Array in [["W A S D", "Andar"], ["Shift", "Correr"], ["Espaço", "Pular"], ["1 a 5", "Trocar ferramenta"], ["Esc", "Pausa"]]:
+	for t: Array in [["W A S D", "Andar"], ["Shift", "Correr"], ["Espaço", "Pular"], ["Números", "Trocar ferramenta"], ["Esc", "Pausa"]]:
 		_comando(geral.get_child(0), t[0], t[1], 13)
 
 
@@ -156,11 +156,14 @@ func _atualizar_rodape() -> void:
 			v.era = [livre, na_mao]
 			v.painel.add_theme_stylebox_override("panel", Estilo.caixa(Estilo.CARTAO if na_mao else Estilo.PAPEL, 10, 7, Estilo.OURO if na_mao else Estilo.MADEIRA, 4))
 			v.painel.modulate.a = 1.0 if na_mao else 0.9 if livre else 0.68
-		v.barra.visible = livre and f.id != "corda"
+		v.painel.visible = livre or not f.id in Linhas.LIGA      # os dois só aparecem na etapa deles
+		v.barra.visible = livre and f.id not in ["corda", "cano", "esteira"]
 		if not livre:
 			v.carga.text = "Compre na venda"
 		elif f.id == "corda":
 			v.carga.text = "Muda de lugar"
+		elif f.id in Linhas.LIGA:
+			v.carga.text = "%s por metro" % Dados.dinheiro(Linhas.PRECO_METRO)
 		elif f.id == "cesta":
 			v.carga.text = "%d de %d ovos" % [jogo.e2.ovos_cesta, jogo.e2.cabe_cesta()]
 			v.barra.value = float(jogo.e2.ovos_cesta) / jogo.e2.cabe_cesta()
@@ -222,7 +225,10 @@ func _process(dt: float) -> void:
 	_dinheiro.text = Dados.dinheiro(floorf(jogo.dinheiro))
 	_relogio.text = Prototipo.relogio(jogo.tempo)
 	var prox := jogo.proxima()
-	if jogo.loja_aberta and prox.is_empty():
+	if jogo.loja_aberta and prox.is_empty() and jogo.linhas.ligadas() < 4:
+		_meta.text = "Ligue canos e esteiras: %d de 4" % jogo.linhas.ligadas()
+		_meta_barra.value = jogo.linhas.ligadas() / 4.0
+	elif jogo.loja_aberta and prox.is_empty():
 		_meta.text = {"parada": "Caminhonete: %d de %d potes" % [jogo.e2.carga.size(), Etapa2.CABE_CAMINHAO], "indo": "A caminhonete está indo", "fora": "A caminhonete está na cidade", "voltando": "A caminhonete está voltando"}[jogo.e2.caminhao]
 		_meta_barra.value = jogo.e2.carga.size() / float(Etapa2.CABE_CAMINHAO)
 	elif not jogo.loja_aberta:
@@ -248,13 +254,15 @@ func _process(dt: float) -> void:
 ## O que dá para fazer agora: [tecla, ação]. Muda com o que está na frente e com o que está na mão.
 func _comandos() -> Array:
 	const ALTERNA := "Mouse: esquerdo, direito"
-	if jogo.movendo and jogo.levando == "galinheiro":
-		return [["E", "Pôr o galinheiro aqui"] if jogo.cabe_aqui else ["", "Aqui não cabe"], ["R", "Girar"], ["Botão direito", "Devolver ao lugar"]]
+	if jogo.movendo and jogo.levando != "vaca":
+		return [["E", "Pôr aqui"] if jogo.cabe_aqui else ["", "Aqui não cabe"], ["R", "Girar"], ["Botão direito", "Devolver ao lugar"]]
 	if jogo.movendo:
 		var c := roundi(jogo.e2.capim_em(jogo.vaca_em()) * 100.0)
 		return [["E", "Pôr aqui" + (": pote +%d%% com este capim" % c if jogo.tem.has("ordenhadeira") else "")] if jogo.cabe_aqui else ["", "Aqui não cabe"], ["R", "Girar"], ["Botão direito", "Devolver ao lugar"]]
 	var f := jogo.ferramenta
 	var cs := []
+	if jogo.linhas.tipo_na_mao() and jogo.alvo not in ["venda", "porta"]:
+		return jogo.linhas.comandos()
 	match jogo.alvo:
 		"porta":
 			return [["E", "Sair de casa" if jogo.paisagem.dentro else "Entrar em casa"]]
@@ -304,6 +312,17 @@ func _comandos() -> Array:
 			if jogo.e2.ovos_cesta >= jogo.e2.cabe_cesta():
 				return [["", "Cesta cheia: leve até a cozinha"], ["4", "Mudar de lugar"]]
 			return [["E", "Pegar %d %s" % [jogo.e2.ovos_ninho, "ovo" if jogo.e2.ovos_ninho == 1 else "ovos"]], ["4", "Mudar de lugar"]] if jogo.e2.ovos_ninho > 0 else [["", "Espere: sai um ovo a cada %s segundos" % str(jogo.e2.ovo_s()).trim_suffix(".0").replace(".", ",")], ["4", "Mudar de lugar"]]
+		"receptor", "deposito":
+			if f == "corda":
+				return [["E", "Levar para outro lugar"]]
+			var li := jogo.linhas
+			if jogo.alvo == "receptor":
+				cs.append(["E", "Pôr %s" % Prototipo.litros(floorf(li.cabe_da_mao()))] if li.cabe_da_mao() >= 1.0 else ["", "%d de %d L" % [int(li.leite), int(Linhas.CABE_LEITE)]])
+				cs.append(["6", "Cano"])
+			else:
+				cs.append(["E", "Pôr %d ovos" % jogo.e2.ovos_cesta] if jogo.e2.ovos_cesta > 0 and li.ovos < Linhas.CABE_OVOS else ["", "%d de %d ovos" % [li.ovos, Linhas.CABE_OVOS]])
+				cs.append(["7", "Esteira"])
+			return cs + [["4", "Mudar de lugar"]]
 		"caminhonete":
 			if f == "caixa" and jogo.potes > 0:
 				return [["E", "Pôr %d %s. Tem %d de %d" % [jogo.potes, "pote" if jogo.potes == 1 else "potes", jogo.e2.carga.size(), Etapa2.CABE_CAMINHAO]]]
@@ -569,7 +588,7 @@ func escolha() -> void:
 func final() -> void:
 	if jogo.robo:
 		return
-	anunciar("A FAZENDA VENDE SOZINHA!", "Esta carga encheu sem você pôr a mão")
+	anunciar("A FÁBRICA RODA SOZINHA!", "Esta carga foi da vaca até a cidade sem você pôr a mão")
 	await get_tree().create_timer(2.4).timeout
 	resultado()
 
