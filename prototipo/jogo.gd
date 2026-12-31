@@ -1215,9 +1215,10 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Clicar fora da janela não pausa: só o Esc. O mouse se solta, e um clique no jogo prende de novo.
 func _notification(o: int) -> void:
 	if o == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not robo and not parado:
-		telas.pausa()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 ## Anota a cada 2 segundos o estado do mouse, para descobrir um travamento que só acontece com quem joga.
