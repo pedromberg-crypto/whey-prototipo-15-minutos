@@ -116,16 +116,69 @@ func por(tipo: String, onde: Vector3, nivel := 1, giro := 0.0) -> String:
 	return q
 
 
+static func modelo(tipo: String, nivel: int) -> String:
+	if nivel == 1 and tipo in ["granja", "envase"]:
+		return "inicio/galinheiro" if tipo == "granja" else "fabrica/envasadora_1"
+	var m: String = TIPOS[tipo].modelo
+	return m % nivel if "%" in m else m
+
+
+static func largura(tipo: String, nivel: int) -> float:
+	return {"curral": CURRAL_M[nivel - 1] + 0.4, "lavoura": 5.6, "granja": 4.4, "tanque": 4.4}.get(tipo, 2.4)
+
+
+## Quantas deste tipo estão na fazenda, com as que já vieram montadas.
+func quantas(tipo: String) -> int:
+	return fichas.values().filter(func(f: Dictionary) -> bool: return f.tipo == tipo).size()
+
+
+## A de menor nível deste tipo. Vazio: nenhuma.
+func a_menor(tipo: String, fora := []) -> String:
+	var achou := ""
+	for q: String in fichas:
+		if fichas[q].tipo == tipo and q not in fora and (achou == "" or fichas[q].nivel < fichas[achou].nivel):
+			achou = q
+	return achou
+
+
+## O que uma deste tipo faz neste nível, para a loja.
+static func faz(tipo: String, nivel: int) -> String:
+	var x: Dictionary = TIPOS[tipo]
+	match tipo:
+		"curral": return "cabem %d %s" % [x.taxa[nivel - 1], "vaca" if nivel == 1 else "vacas"]
+		"doca": return "%d potes por viagem" % x.taxa[nivel - 1]
+		"extratora": return "%d potes por minuto" % x.taxa[nivel - 1]
+	return "guarda %s %s" % [_n(x.taxa[nivel - 1]), x.un] if x.has("guarda") else "%s %s por minuto" % [_n(x.taxa[nivel - 1]), x.un]
+
+
+## Quanto o nível seguinte dá a mais, em %.
+static func ganho(tipo: String, nivel: int) -> int:
+	var t: Array = TIPOS[tipo].taxa
+	return roundi(((doca_por_minuto(nivel + 1) / doca_por_minuto(nivel) if tipo == "doca" else float(t[nivel]) / t[nivel - 1]) - 1.0) * 100.0)
+
+
+## Sobe a de menor nível deste tipo. Se ela não puder crescer onde está, tenta a seguinte. Devolve o que dizer.
+func melhorar_a_menor(tipo: String) -> String:
+	var fora := []
+	while fora.size() < quantas(tipo):
+		var q := a_menor(tipo, fora)
+		var era: int = fichas[q].nivel
+		await mudar_nivel(q, era + 1)
+		if fichas[q].nivel > era:
+			return "%s: a de menor nível subiu para o nível %d" % [TIPOS[tipo].nome, era + 1]
+		fora.append(q)
+	return "Nenhuma pode crescer onde está. Mude de lugar antes"
+
+
 ## Põe na fazenda o modelo do nível de agora, no lugar do antigo.
 func _vestir(q: String, t: Transform3D) -> void:
 	var f: Dictionary = fichas[q]
 	var li := jogo.linhas
 	var velho: Node3D = li.pecas.get(q)
-	var nome: String = "inicio/galinheiro" if f.tipo == "granja" and f.nivel == 1 else "fabrica/envasadora_1" if f.tipo == "envase" and f.nivel == 1 else (TIPOS[f.tipo].modelo % f.nivel if "%" in TIPOS[f.tipo].modelo else TIPOS[f.tipo].modelo)
-	var n := Fazenda3D.por(li, nome)
+	var n := Fazenda3D.por(li, modelo(f.tipo, f.nivel))
 	n.transform = t
 	li.pecas[q] = n
-	Linhas.largo[q] = {"curral": CURRAL_M[f.nivel - 1] + 0.4, "lavoura": 5.6, "granja": 4.4, "tanque": 4.4}.get(f.tipo, 2.4)
+	Linhas.largo[q] = largura(f.tipo, f.nivel)
 	var l: float = Linhas.largo[q] - 0.4
 	li.corpos[q] = Formas.parede(n, Vector3(l, 1.2 if f.tipo == "doca" else 2.6, l), Vector3(0, 0.6 if f.tipo == "doca" else 1.3, 0))
 	if f.tipo == "granja":

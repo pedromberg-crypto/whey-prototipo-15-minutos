@@ -1,25 +1,27 @@
 # Resultado dos testes
 
-- **Versão:** 5b1360c da branch etapa-2, com mudanças ainda não guardadas
-- **Quando:** 31/12/2026 12:44
+- **Versão:** 49af52e da branch etapa-2, com mudanças ainda não guardadas
+- **Quando:** 31/12/2026 13:10
 - **Máquina:** 16 núcleos, 8 testes ao mesmo tempo
-- **Resultado:** 14 de 14 passaram
+- **Resultado:** 16 de 16 passaram
 
 | Teste | Resultado | Segundos | Observação |
 |---|---|---|---|
-| regras-fazenda-completa | passou | 19 |  |
-| regras-fabrica | passou | 4 |  |
-| regras-cento | passou | 6 |  |
-| regras-exporta | passou | 9 |  |
-| robo-ordenhadeira | passou | 67 |  |
+| regras-fazenda-completa | passou | 20 |  |
+| regras-fabrica | passou | 5 |  |
+| regras-cento | passou | 5 |  |
+| regras-exporta | passou | 8 |  |
+| robo-ordenhadeira | passou | 71 |  |
 | robo-fabrica | passou | 32 |  |
-| robo-exporta | passou | 22 |  |
-| janela-mouse | passou | 7 |  |
-| janela-junta | passou | 31 |  |
-| janela-cresce | passou | 17 |  |
-| janela-espera | passou | 21 |  |
-| janela-exporta | passou | 40 |  |
+| robo-exporta | passou | 20 |  |
+| janela-mouse | passou | 6 |  |
+| janela-junta | passou | 27 |  |
+| janela-cresce | passou | 14 |  |
+| janela-espera | passou | 22 |  |
+| janela-exporta | passou | 44 |  |
 | janela-milho | passou | 51 |  |
+| janela-loja | passou | 17 |  |
+| janela-loja-completa | passou | 16 |  |
 | janela-fazenda-completa | passou | 29 |  |
 
 ## Números
@@ -74,9 +76,24 @@ DOBRO true em 19.1 s, saindo 132 por minuto. Leite 16 ovos 2 palete 36
 PRONTO true
 [janela-milho]
 PRONTO true em 37 s, vale 21708 taxas { "Leite": 181.863561245748, "Ovos": 189.469185129179, "Misturador": 195.0, "Caminhonete": 193.170731707317 }
+[janela-loja]
+a conta da prévia aos poucos: 21 imagens, no máximo 10.161 ms em cada uma
+PRÉVIA deposito em (-10.0, 0.0, -21.5) cabe true A esteira do depósito até o misturador não tem caminho daqui
+PRÉVIA receptor em (-2.0, 0.0, -19.5) cabe true custo 800.0 ["Leite +7 m $ 0 ", "Leite +19 m $ 0 ", "Leite +1 m $ 0 ", "Leite +7 m $ 920 ", "Leite -3 m $ 320 ", "Leite -11 m $ -440 "]
+a conta da prévia levou até 84.077 ms
+PRÉVIA deposito em (-7.0, 0.0, -29.5) cabe false custo -1520.0 ["Ovos +3 m $ 0 ", "Ovos +9 m $ 0 ", "Ovos -5 m $ -200 ", "Ovos -2 m $ -240 ", "Ovos -27 m $ -1080 "]
+PRÉVIA deposito em (-6.0, 0.0, -25.5) cabe true custo -1160.0 ["Ovos +1 m $ 0 ", "Ovos +14 m $ 0 ", "Ovos -12 m $ -200 ", "Ovos +11 m $ 120 ", "Ovos -27 m $ -1080 "]
+PRÉVIA deposito em (-12.0, 0.0, -29.5) cabe false custo -1800.0 ["Ovos -10 m $ 0 ", "Ovos +10 m $ 0 ", "Ovos -4 m $ -200 ", "Ovos -7 m $ -480 ", "Ovos -18 m $ -1120 "]
+PRÉVIA deposito em (-9.0, 0.0, -33.5) cabe true custo -1440.0 ["Ovos -3 m $ 0 ", "Ovos +3 m $ 0 ", "Ovos -3 m $ -200 ", "Ovos -7 m $ -480 ", "Ovos -11 m $ -760 "]
+a conta da prévia levou até 549.218 ms
+[janela-loja-completa]
+PRÉVIA misturador#5 em (-33.0, 0.0, 3.0) cabe true custo 0.0 ["Leite +1 m $ 0 ", "Ovos -2 m $ 0 ", "Whey +2 m $ 0 "]
+PRÉVIA misturador#5 em (-37.0, 0.0, 3.0) cabe true custo 0.0 ["Leite -3 m $ 0 ", "Ovos +2 m $ 0 ", "Whey +3 m $ 0 "]
+PRÉVIA misturador#5 em (-34.0, 0.0, 2.0) cabe true custo 0.0 ["Leite +1 m $ 0 ", "Ovos +0 m $ 0 ", "Whey +0 m $ 0 "]
+a conta da prévia levou até 56.127 ms
 [janela-fazenda-completa]
 CAMINHÕES bateram {  }
-MUDOU (-31.3, 0.0, 9.5) para (-30.5, 0.0, 10.0) linhas 64 64 falta '' aviso Pronto, com as ligações junto
-COM A ESTEIRA NA MÃO, ms por quadro 13.6013333333333
-SEM, ms por quadro 11.4137666666667
+MUDOU (-31.3, 0.0, 9.5) para (-30.5, 0.0, 10.0) linhas 64 64 falta '' aviso Pronto: agora fica aqui, com as ligações junto
+COM A ESTEIRA NA MÃO, ms por quadro 14.1594
+SEM, ms por quadro 11.50465
 ```

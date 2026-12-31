@@ -1,6 +1,6 @@
 class_name Vitrine
-extends TextureRect
-## Um modelo do jogo girando sozinho, para a loja. Também monta as peças para as fotos de icones.tscn.
+extends RefCounted
+## Monta as peças para a foto de icones.tscn e para o fantasma do que se vai construir.
 
 const MODELO := {"panela": "inicio/panela_pequena", "ordenhadeira": "inicio/ordenhadeira",
 	"galinheiro": "inicio/galinheiro", "vaca2": "fabrica/ordenhadeira_2",
@@ -13,25 +13,7 @@ const PLACA := {"mao": ["mao", 0], "motor": ["motor", 0], "cliente": ["cliente",
 	"galinheiro2": ["vazia_mostarda", 1, "fabrica/galinheiro_2"], "galinheiro3": ["vazia_mostarda", 2, "fabrica/galinheiro_3"], "galinheiro4": ["vazia_mostarda", 3, "fabrica/galinheiro_4"],
 	"prensa2": ["vazia_mato", 0, "fabrica/prensa_2"], "doca2": ["vazia_azul", 0, "fabrica/conteiner"]}
 
-var _vista := SubViewport.new()
-var _gira := Node3D.new()
-var _camera := Camera3D.new()
-var _placa := false           # a placa só balança: atrás ela não tem nada
-var _t := 0.0
-
-
-func _init() -> void:
-	expand_mode = EXPAND_IGNORE_SIZE
-	stretch_mode = STRETCH_KEEP_ASPECT_CENTERED
-	mouse_filter = MOUSE_FILTER_IGNORE
-	_vista.size = Vector2i(1100, 820)
-	palco(_vista, _camera)
-	_vista.add_child(_gira)
-	add_child(_vista)
-	texture = _vista.get_texture()
-
-
-## Luz e câmera iguais para a loja e para os ícones.
+## Luz e câmera das fotos.
 static func palco(v: SubViewport, c: Camera3D) -> void:
 	v.transparent_bg = true
 	v.own_world_3d = true
@@ -54,29 +36,6 @@ static func palco(v: SubViewport, c: Camera3D) -> void:
 	c.current = true
 
 
-func mostrar(id: String) -> void:
-	for f in _gira.get_children():
-		_gira.remove_child(f)
-		f.queue_free()
-	var n := Node3D.new()
-	_gira.add_child(n)
-	montar(n, id)
-	var t := tamanho(n)
-	n.position = -t.get_center()
-	_placa = PLACA.has(id)
-	_t = 0.0
-	_gira.rotation.y = 0.0
-	var largo := Vector2(t.size.x, t.size.z).length()
-	_camera.size = maxf(t.size.y * 0.94 + largo * 0.34, largo * 0.76) * 1.06
-	_camera.look_at_from_position(Vector3(0.75, 0.45, 1.0).normalized() * 30.0, Vector3.ZERO)
-	create_tween().tween_property(_gira, "scale", Vector3.ONE, 0.28).from(Vector3.ONE * 0.86).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-
-func _process(dt: float) -> void:
-	_t += dt
-	_gira.rotation.y = 0.6 + sin(_t * 0.9) * 0.42 if _placa else _t * 0.45
-
-
 static func tamanho(n: Node3D) -> AABB:
 	var t := AABB()
 	var primeiro := true
@@ -92,6 +51,14 @@ static func tamanho(n: Node3D) -> AABB:
 static func montar(n: Node3D, id: String) -> void:
 	if PLACA.has(id):
 		_montar_placa(n, PLACA[id])
+		return
+	if Maquinas.e_copia(id):
+		var tipo := id.trim_suffix("#")
+		Fazenda3D.por(n, Maquinas.modelo(tipo, 1))
+		match tipo:
+			"granja": Fazenda3D.por(n, "inicio/cercado")
+			"lavoura": Fazenda3D.por(n, "fabrica/plantas_milho")
+			"doca": Fazenda3D.por(n, "pecas/caminhao_1", Vector3(0, 0, -5.4)).rotation.y = PI / 2.0
 		return
 	match id:
 		"balde", "balde_vazio":

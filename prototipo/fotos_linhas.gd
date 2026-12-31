@@ -16,6 +16,14 @@ func _ready() -> void:
 	j.direto = true
 	add_child(j)
 	await _fis(10)
+	if parte in ["loja", "loja_completa"]:
+		j.direto = false      # aqui o que se compra passa pela mão, como no jogo
+		if parte == "loja":
+			await _loja()
+		else:
+			await _loja_completa()
+		get_tree().quit()
+		return
 	if parte == "completa":
 		await _completa()
 		get_tree().quit()
@@ -98,7 +106,7 @@ func _ready() -> void:
 	print("ESTEIRA ", li.ligar("esteira", "galinheiro", "deposito"), "|", li.ligar("esteira", "deposito", "panela"), " ligadas ", li.ligadas())
 	li.leite = 150.0
 	li.ovos = 30
-	j.pegar("balde")
+	j.pegar("leite")
 	await _ver(Vector3(-5, 0.1, -31), Vector3(-7, 0.6, -40), "l5_tudo")
 	await _ver(Vector3(-6.8, 0.1, -40.5), Vector3(-6.7, 1.1, -44), "l6_panela")
 	await _ver(Vector3(-13, 0.1, -39.5), Vector3(-8, 0.8, -43.5), "l7_lado")
@@ -149,7 +157,7 @@ func _cresce() -> void:
 	j.pegar("cano")
 	await _ver(Vector3(-8, 0.1, -31), Vector3(-14, 0.8, -37), "c3_misturador")
 	print("LIGAR ", li.ligar("cano", "curral", "receptor"), "|", li.ligar("cano", "receptor", "misturador"), "|", li.ligar("cano", "misturador", "envasadora"), "|", li.ligar("esteira", "deposito", "misturador"), "| faltam ", li.faltam())
-	j.pegar("balde")
+	j.pegar("leite")
 	j.jogador.position = li.pecas.curral.position + Vector3(1.5, 0.1, -4.6)
 	await _mira(j.jogador.position, li.pecas.curral.position + Vector3(0.5, 1.0, -2))
 	print("MIRA ", j.alvo, " ", j.melhoria_aqui())
@@ -220,7 +228,7 @@ func _junta() -> void:
 				await _foto("n_%s_%s" % [tipo, "soma" if soma else "divide"])
 	fx.prefere.clear()
 	# os números de cada máquina, e o efeito da escolha
-	j.pegar("balde")
+	j.pegar("leite")
 	for quem: String in ["", "misturador3"]:
 		fx.prefere["receptor"] = quem
 		for q: String in li.vacas:
@@ -246,7 +254,7 @@ func _exporta() -> void:
 	await _fis(20)
 	var li := j.linhas
 	var x := j.exporta
-	j.pegar("cesta")
+	j.pegar("ovos")
 	await get_tree().create_timer(0.6).timeout
 	await _foto("y1_nomes")
 	await get_tree().create_timer(3.0).timeout
@@ -283,7 +291,7 @@ func _exporta() -> void:
 	await _ver(c.to_global(Vector3(5, 0, 9)), c.global_position + Vector3(0, 1.6, 0), "x4_parada")
 	print("ANTES DE LIGAR aceita ", x.aceitar(0), " meta '", j.telas._diz_meta(), "'")
 	print("LIGAR ", li.ligar("esteira", "envasadora", "conteiner"))
-	j.pegar("balde")
+	j.pegar("leite")
 	j.telas.encomendas()
 	await get_tree().create_timer(0.3).timeout
 	await _foto("x5_encomendas")
@@ -349,7 +357,7 @@ func _milho() -> void:
 		for p: Array in Linhas.LIGA[tipo]:
 			if not li.ligada(p[0], p[1]) and li.porta(tipo, p[0], true) and li.porta(tipo, p[1], false):
 				print("LIGAR ", p, " ", li.ligar(tipo, p[0], p[1]))
-	j.pegar("balde")
+	j.pegar("leite")
 	var silo: Vector3 = li.pecas.silo.position
 	await _ver(silo + Vector3(2.6, 0, -1.5), silo + Vector3(0, 1.1, 0), "m2_silo")
 	var antes := m.primeiro
@@ -424,12 +432,12 @@ func _na_espera() -> void:
 	_tecla(KEY_E)
 	await _fis(6)
 	print("VACAS ", li.vacas, " movendo ", j.movendo, " base ", li.base(), " leite ", li.taxas().Leite, " faltam ", li.faltam(), " próxima vaca ", li.mais_uma("curral").preco)
-	j.pegar("balde")
+	j.pegar("leite")
 	await _ver(c.position + Vector3(1.6, 0, -4.6), c.position + Vector3(1.2, 1.0, -2), "e4_curral")
 	for i in 6:
 		_mouse(MOUSE_BUTTON_LEFT if i % 2 else MOUSE_BUTTON_RIGHT, true)
 		await _fis(8)
-	print("ORDENHA no curral ", j.alvo, " ", snappedf(j.cargas.balde, 0.1), " L")
+	print("ORDENHA no curral ", j.alvo, " ", snappedf(j.cargas.leite, 0.1), " L")
 	# duas linhas perto uma da outra: sai a que está na mira, e não a mais antiga
 	j.pegar("cano")
 	for l in li.linhas.duplicate():
@@ -457,7 +465,7 @@ func _na_espera() -> void:
 	j.fim = true
 	li.dobrou = false
 	print("META ", li.meta(), " gargalo '", li.gargalo(), "'")
-	j.pegar("balde")
+	j.pegar("leite")
 	await _ver(li.pecas.granja.position + Vector3(6, 0, -5), li.pecas.granja.position + Vector3(0, 1.2, 0), "e5_granja")
 	await _ver(li.pecas.misturador3.position + Vector3(4, 0, 6), li.pecas.misturador3.position + Vector3(0, 1.2, 0), "e6_terceiro")
 	await _ver(li.pecas.curral2.position + Vector3(5, 0, -8), li.pecas.curral2.position + Vector3(0, 1.2, 0), "e7_curral2")
@@ -630,3 +638,271 @@ func _completa() -> void:
 	pl.trocar_skill("reguladas")
 	j.telas.fechar()
 	print("COMPLETA pronta")
+
+
+# ------------------------------------------------------------------ a loja, as teclas e a mudança com as linhas junto
+
+func _confere(o_que: String, certo: bool, extra: Variant = "") -> void:
+	print("ok    " if certo else "RUIM  ", o_que, " ", extra)
+
+
+func _aperta(k: Key) -> void:
+	_tecla(k)
+	await _fis(3)
+
+
+## Clica com o mouse em um ponto da tela.
+func _clica_em(p: Vector2) -> void:
+	for aperta: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = aperta
+		e.position = get_viewport().get_screen_transform() * p
+		e.global_position = e.position
+		Input.parse_input_event(e)
+		await _fis(2)
+
+
+## A etiqueta com este texto, na loja aberta.
+func _etiqueta(de: String, t: String) -> Vector2:
+	var perto := INF
+	var achou := Vector2.ZERO
+	var c: Vector2 = j.telas.loja._alvos[de].n.get_global_rect().get_center()
+	for l: Label in j.telas.loja.find_children("*", "Label", true, false):
+		if l.text == t and l.get_parent().get_parent() is PanelContainer and l.get_global_rect().get_center().distance_to(c) < perto:
+			perto = l.get_global_rect().get_center().distance_to(c)
+			achou = l.get_global_rect().get_center()
+	return achou
+
+
+## As 8 teclas: cada uma põe na mão o que promete.
+func _teclas(prefixo: String) -> void:
+	for i in Prototipo.FERRAMENTAS.size():
+		var id: String = Prototipo.FERRAMENTAS[i].id
+		j.pegar("mao_livre" if id != "mao_livre" else "corda")
+		await _aperta((KEY_1 + i) as Key)
+		_confere("tecla %d" % (i + 1), j.ferramenta == id, j.nome_de(id))
+		if i < 4:
+			await _foto("%s_tecla%d" % [prefixo, i + 1])
+
+
+## Leva a peça na mão até este lugar e espera a conta das linhas.
+func _leva_ate(p: Vector3) -> void:
+	await _mira(p + Vector3(0, 0, 6.5), p)
+	await _fis(30)
+
+
+func _pecas_da_loja(n: int) -> void:
+	for q: String in j.telas.loja._alvos:
+		_confere("na tela: " + q, j.telas.loja._alvos[q].n.size.x > 10.0)
+	_confere("quantas máquinas e tábuas", j.telas.loja._alvos.size() == n, j.telas.loja._alvos.size())
+
+
+## Partida normal.
+func _loja() -> void:
+	var li := j.linhas
+	j.loja_aberta = true
+	j.telas.fechar()
+	j.dinheiro = 30.0
+	j.telas.abrir_loja()
+	_confere("abre na próxima compra", j.telas.loja.pagina == 1 and j.telas.loja.sel == "v" + j.proxima().id, j.telas.loja.sel)
+	await _foto("q0_comeco_ferramentas")
+	await _aperta(KEY_TAB)
+	await _foto("q0_comeco")
+	_pecas_da_loja(7)
+	j.telas.fechar()
+	j.partir_de("cento")
+	await _fis(20)
+	j.telas.fechar()
+	j.dinheiro = 60000.0
+	j.telas.abrir_loja()
+	await _foto("q1_maquinas")
+	_pecas_da_loja(13)
+	# constrói pelo teclado
+	j.telas.loja._escolher("clavoura")
+	var antes := j.dinheiro
+	await _aperta(KEY_E)
+	_confere("E constrói a lavoura", j.guardados == ["lavoura"] and antes - j.dinheiro == 8000.0, antes - j.dinheiro)
+	await _foto("q2_guardada")
+	# melhora com o mouse, na etiqueta creme
+	j.telas.loja._escolher("cmisturador")
+	await _fis(2)
+	antes = j.dinheiro
+	await _clica_em(_etiqueta("cmisturador", Dados.dinheiro(12000.0)))
+	_confere("a etiqueta creme melhora", j.tem.has("turbo") and antes - j.dinheiro == 12000.0, antes - j.dinheiro)
+	await _foto("q3_melhorou")
+	_confere("sem mais unidades, a dourada some", j.telas.loja.maquina("misturador").mais.is_empty() and j.telas.loja.maquina("curral").mais.is_empty() and j.telas.loja.maquina("galinheiro").mais.is_empty())
+	await _aperta(KEY_TAB)
+	await _foto("q4_ferramentas")
+	for id: String in ["caixa3", "caixa4", "cesta3", "cesta4"]:
+		antes = j.dinheiro
+		j.telas.loja._escolher("fpotes" if id.begins_with("caixa") else "fovos")
+		await _aperta(KEY_E)
+		_confere("ferramenta " + id, j.tem.has(id) and antes - j.dinheiro == Prototipo.compra(id).preco, antes - j.dinheiro)
+	await _foto("q5_ferramentas_cheias")
+	_confere("cabem 48 e 48", j.cabe_caixa() == 48 and j.e2.cabe_cesta() == 48)
+	await _aperta(KEY_ESCAPE)
+	_confere("Esc fecha", not j.parado)
+	await _fis(4)
+	_confere("martelo na mão", j.ferramenta == "martelo", j.ferramenta)
+	# põe no lugar
+	await _mira(Vector3(26, 0, -10), Vector3(26, 0, -17))
+	await _clica()
+	await _fis(6)
+	await _foto("q6_construindo")
+	await _clica()
+	await _fis(4)
+	_confere("lavoura no lugar", li.pecas.has("lavoura") and j.guardados.is_empty(), li.pecas.lavoura.position if li.pecas.has("lavoura") else "")
+	# as teclas, com a mão cheia
+	j.cargas.leite = 45.0
+	j.na_caixa.append_array(j.e2.potes_de(40, 20, 0.0, false))
+	j.e2.ovos_cesta = 41
+	j._mostrar_carga()
+	await _mira(Vector3(2, 0, -12), Vector3(-2, 1.2, -30))
+	await _teclas("q7")
+	await _sem_caminho("deposito", Vector3(-10, 0, -22), "q9d")
+	await _muda("receptor", [Vector3(-2, 0, -20), Vector3(2, 0, -28)], "q8")
+	await _muda("deposito", [Vector3(-7, 0, -30), Vector3(-6, 0, -26), Vector3(-12, 0, -30), Vector3(-9, 0, -34)], "q9")
+
+
+## Muda uma peça ligada: a prévia, sem dinheiro, com dinheiro, e de volta.
+func _muda(q: String, lugares: Array, nome: String) -> void:
+	var li := j.linhas
+	var ligadas := li.ligadas()
+	var era: Transform3D = li.pecas[q].transform
+	j.pegar("martelo")
+	j.soltar(q)
+	j._giro = era.basis.get_euler().y
+	var pior := 0
+	var r := {}
+	var antes := j.dinheiro - j.vendido
+	for p: Vector3 in lugares:
+		await _leva_ate(p)
+		var t := Time.get_ticks_usec()
+		j._mudanca_de = ""
+		r = j.mudanca()
+		pior = maxi(pior, Time.get_ticks_usec() - t)
+		print("PRÉVIA ", q, " em ", li.pecas[q].position, " cabe ", j.cabe_aqui, " custo ", r.custo, " ", r.linhas.map(func(x: Dictionary) -> String: return "%s %+d m $ %d %s" % [x.nome, roundi(x.metros), x.preco, x.motivo]))
+		if j.cabe_aqui and r.erro == "" and r.custo > 0.0:
+			break
+	_confere("andar com a peça na mão não mexe no dinheiro", is_equal_approx(j.dinheiro - j.vendido, antes), j.dinheiro - j.vendido - antes)
+	print("a conta da prévia levou até ", pior / 1000.0, " ms")
+	_confere("achou lugar com caminho", j.cabe_aqui and r.erro == "" and r.linhas.size() > 0, li.pecas[q].position)
+	_confere("as linhas continuam no jogo enquanto a peça anda", li.ligadas() == ligadas)
+	await _foto(nome + "a_previa")
+	var tinha := j.dinheiro
+	var vendeu := j.vendido      # os potes continuam sendo vendidos enquanto isso
+	if r.custo > 0.0 and not j.livre:
+		j.dinheiro = r.custo - 1.0
+		await _fis(12)
+		await _foto(nome + "b_sem_dinheiro")
+		_confere("sem dinheiro não solta", not j.por_vaca() and j.movendo)
+		j.dinheiro = tinha
+		vendeu = j.vendido
+		await _fis(12)
+	j._mudanca_de = ""      # manda soltar com a conta ainda no começo: solta sozinho quando ela acaba
+	await _aperta(KEY_E)
+	for i in 120:
+		if not j.movendo:
+			break
+		await get_tree().process_frame
+	_confere("soltou com as linhas junto", not j.movendo and li.ligadas() == ligadas and li.pecas[q].position != era.origin, li.pecas[q].position)
+	_confere("pagou só a diferença", j.livre or is_equal_approx(tinha + j.vendido - vendeu - j.dinheiro, r.custo), "%s, e vendeu %s" % [tinha + j.vendido - vendeu - j.dinheiro, j.vendido - vendeu])
+	await _ver(li.pecas[q].position + Vector3(5, 0, 7), li.pecas[q].position, nome + "c_mudou")
+	j.soltar(q)      # e desistir não muda nada
+	await _leva_ate(li.pecas[q].position + Vector3(2, 0, 2))
+	j.devolver_vaca()
+	await _fis(3)
+	_confere("desistir devolve tudo", li.ligadas() == ligadas and li.linhas.all(func(l: Dictionary) -> bool: return l.nos.all(func(n: Node3D) -> bool: return is_instance_valid(n) and n.visible)))
+
+
+## Onde uma linha não passa: avisa, e não solta.
+func _sem_caminho(q: String, p: Vector3, nome: String) -> void:
+	j.pegar("martelo")
+	j.soltar(q)
+	await _leva_ate(p)
+	j._mudanca_de = ""      # quanto a conta toma de cada imagem
+	var pior := 0
+	var imagens := 0
+	while imagens < 400 and (imagens == 0 or not j._mudanca.fim):
+		await get_tree().process_frame
+		j._conta_em = -1
+		var t := Time.get_ticks_usec()
+		j.mudanca(true)
+		pior = maxi(pior, Time.get_ticks_usec() - t)
+		imagens += 1
+	print("a conta da prévia aos poucos: ", imagens, " imagens, no máximo ", pior / 1000.0, " ms em cada uma")
+	var r := j.mudanca()
+	print("PRÉVIA ", q, " em ", j.linhas.pecas[q].position, " cabe ", j.cabe_aqui, " ", r.erro)
+	await _foto(nome + "_sem_caminho")
+	_confere("cabe, mas falta caminho", j.cabe_aqui)
+	_confere("sem caminho não solta", r.erro != "" and not j.por_vaca() and j.movendo, r.erro)
+	j.devolver_vaca()
+	await _fis(3)
+
+
+## A fazenda completa: todas as máquinas, quantas quiser, sem preço.
+func _loja_completa() -> void:
+	j.telas.fechar()
+	await j.partir_completa()
+	await _fis(20)
+	var li := j.linhas
+	var pl := j.planta
+	j.telas.abrir_loja()
+	await _foto("r1_maquinas")
+	_pecas_da_loja(16)
+	for tipo: String in Maquinas.TIPOS:
+		var x: Dictionary = j.telas.loja.maquina(tipo)
+		_confere("%s: conta as montadas" % x.nome, x.tem == pl.quantas(tipo) and x.tem > 0 and x.mais.pode, "%d, nível %d, %s" % [x.tem, x.nivel, x.faz])
+	j.telas.loja._escolher("ctanque")
+	await _foto("r2_baixo")
+	for tipo: String in ["refinadora", "doca", "curral"]:
+		var n := pl.quantas(tipo)
+		j.telas.loja._escolher("c" + tipo)
+		await _aperta(KEY_E)
+		await _aperta(KEY_E)
+		_confere("duas de " + tipo, j.guardados.count(tipo + "#") == 2, j.guardados.size())
+	var q := pl.a_menor("misturador")
+	var era: int = pl.fichas[q].nivel
+	j.telas.loja._escolher("cmisturador")
+	await _aperta(KEY_R)
+	_confere("R sobe a de menor nível", pl.fichas[q].nivel == era + 1, q)
+	q = pl.a_menor("curral")
+	era = pl.fichas[q].nivel
+	j.telas.loja._escolher("ccurral")
+	await _aperta(KEY_R)
+	await _fis(20)
+	_confere("curral cresce", pl.fichas[q].nivel == era + 1 or j.telas.loja.recado != "", j.telas.loja.recado)
+	await _foto("r3_depois")
+	await _aperta(KEY_TAB)
+	await _foto("r4_ferramentas")
+	for f: String in ["leite", "potes", "ovos"]:
+		j.telas.loja._escolher("f" + f)
+		for i in 3:
+			await _aperta(KEY_E)
+		_confere("tudo aberto: " + f, j.nivel_de(f) == 3, j.nome_de(f))
+	await _aperta(KEY_ESCAPE)
+	await _fis(4)
+	var lugares := [Vector3(-44, 0, 6), Vector3(-44, 0, 12), Vector3(-44, 0, -4), Vector3(-44, 0, -20), Vector3(-27, 0, -24), Vector3(-10, 0, -24)]
+	for i in 6:
+		var id := j.escolhido()
+		var tipo := id.trim_suffix("#")
+		var n := pl.quantas(tipo)
+		j.pegar("martelo")
+		var pos := false
+		for p: Vector3 in lugares + [Vector3(4, 0, 2), Vector3(4, 0, 12), Vector3(4, 0, -6), Vector3(5, 0, 24), Vector3(24, 0, 2), Vector3(24, 0, -4), Vector3(44, 0, 6), Vector3(44, 0, -4), Vector3(2, 0, 36), Vector3(-28, 0, -20), Vector3(24, 0, 40), Vector3(24, 0, 12), Vector3(-38, 0, 24), Vector3(-6, 0, -30)]:
+			await _mira(p + Vector3(0, 0, 9 if tipo == "curral" else 5), p)
+			j.puxar()
+			await _fis(3)
+			if j.cabe_aqui:
+				if i == 0:
+					await _foto("r5_construindo")
+				await _clica()
+				await _fis(3)
+				pos = true
+				break
+			j.devolver_vaca()
+		_confere("construiu " + id, pos and pl.quantas(tipo) == n + 1, pl.fichas.keys()[-1])
+	await _teclas("r6")
+	var m: String = pl.faixas[0].pecas[4]      # o misturador da linha 1
+	await _muda(m, [li.pecas[m].position + Vector3(2, 0, 0), li.pecas[m].position + Vector3(-2, 0, 0), li.pecas[m].position + Vector3(1, 0, -1)], "r7")

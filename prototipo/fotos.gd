@@ -65,9 +65,9 @@ func _ready() -> void:
 	j.dinheiro = 5000.0
 	for c in ["carrinho", "banco", "panela", "panelao"]:
 		j.comprar(c)
-	j.cargas.balde = 4.0
-	j.pegar("carrinho")
-	print("CARRINHO na mão ", j.ferramenta, " com ", j.leite, " L, balde ", j.cargas.balde, " L")
+	j.cargas.leite = 4.0
+	j.pegar("leite")
+	print("CARRINHO na mão ", j.ferramenta, " com ", j.leite, " de ", j.cabe_em("leite"))
 	j.leite = 30.0
 	j._mostrar_carga()
 	await get_tree().create_timer(3.2).timeout
@@ -85,13 +85,13 @@ func _ready() -> void:
 	j.mexer(1.0)
 	print("BALCAO ", j.potes_balcao, " caixa ", j.potes)
 	await _foto("10_whey", 12)
-	_tecla(KEY_2, true)
+	_tecla(KEY_3, true)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_tecla(KEY_E, true)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	print("CAIXA ", j.ferramenta, " potes ", j.potes, " balcao ", j.potes_balcao, " carrinho ", j.cargas.carrinho)
+	print("CAIXA ", j.ferramenta, " potes ", j.potes, " balcao ", j.potes_balcao, " leite ", j.cargas.leite)
 	await _foto("10b_caixa", 12)
 	await _corda()
 	await _em(j.vaca_em(Vector3(3.6, 0.1, 4.0)), j.vaca_em(Vector3(0.6, 0.6, 0.3)), "")
@@ -119,7 +119,7 @@ func _ready() -> void:
 	_tecla(KEY_T, false)
 	j.telas.abrir_loja()
 	await _foto("27_novidades")
-	j.telas.abrir_loja("itens")
+	j.telas.abrir_loja("caixa3")
 	await _foto("14_loja")
 	for c in ["carrinho2", "cesta2", "caixa2", "vaca2", "caminhonete"]:
 		print("COMPRA ", c, " ", j.comprar(c))
@@ -128,7 +128,7 @@ func _ready() -> void:
 	j.jogador.position = j.e2.frentes()[0] + Vector3(0, 0.1, 0)
 	_olhar(j.e2.alvos()[0][1])
 	await _fis(6)
-	await _apertar(KEY_5)
+	await _apertar(KEY_4)
 	await _apertar(KEY_E)
 	print("OVOS cesta ", j.e2.ovos_cesta, " alvo ", j.alvo)
 	await _foto("15_ovos", 8)
@@ -137,18 +137,18 @@ func _ready() -> void:
 	await _foto("16_galinheiro", 8)
 	j.jogador.position = Prototipo.FOGAO + Vector3(-0.3, 0.1, 1.9)
 	_olhar(Prototipo.FOGAO + Vector3(-0.2, 1.0, 0))
-	j.pegar("carrinho")
+	j.pegar("leite")
 	j.leite = 30.0
-	j.capim.carrinho = 0.4
+	j.capim.leite = 0.4
 	await _fis(6)
 	j.leite = 60.0
 	j.e2.ovos_cesta = 4
 	await _foto("28_ambos", 6)
 	await _apertar(KEY_F)
 	print("SO OVOS panela ", j.na_panela, " L, ovos ", j.e2.ovos_panela)
-	j.pegar("cesta")
+	j.pegar("ovos")
 	await _apertar(KEY_Q)
-	print("SO LEITE com a cesta na mão: panela ", j.na_panela, " L, ovos ", j.e2.ovos_panela, " carrinho ", j.cargas.carrinho)
+	print("SO LEITE com a cesta na mão: panela ", j.na_panela, " L, ovos ", j.e2.ovos_panela, " leite ", j.cargas.leite)
 	print("PANELA ", j.na_panela, " L, ovos ", j.e2.ovos_panela)
 	await _foto("17_mexedor", 8)
 	var t := j.tempo

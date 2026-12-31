@@ -27,10 +27,12 @@ $testes = @(
 	@("janela-espera", "janela", "parte=espera", 240, ""),
 	@("janela-exporta", "janela", "parte=exporta", 240, ""),
 	@("janela-milho", "janela", "parte=milho", 240, ""),
+	@("janela-loja", "janela", "parte=loja", 240, "desistir devolve"),
+	@("janela-loja-completa", "janela", "parte=loja_completa", 240, "desistir devolve"),
 	@("janela-fazenda-completa", "janela", "parte=completa", 300, "COMPLETA pronta")
 ) | ForEach-Object { [pscustomobject]@{ nome = $_[0]; tipo = $_[1]; args = $_[2]; limite = $_[3]; pede = $_[4]; p = $null; inicio = $null; seg = 0; erro = "" } } | Where-Object { $_.nome -like "*$So*" }
 
-function Read-Registro($n) { if (Test-Path "$saida\$n.log") { [IO.File]::ReadAllText("$saida\$n.log") } else { "" } }
+function Read-Registro($n) { if (Test-Path "$saida\$n.log") { (New-Object IO.StreamReader ([IO.File]::Open("$saida\$n.log", "Open", "Read", "ReadWrite"))).ReadToEnd() } else { "" } }
 
 function Start-Teste($t) {
 	$fim = switch ($t.tipo) {
@@ -70,6 +72,7 @@ else {
 				elseif ($t.p.ExitCode -ne 0) { $t.erro = "saiu com o código $($t.p.ExitCode)" }
 				elseif ($t.pede -and $l -notmatch $t.pede) { $t.erro = "não chegou ao fim" }
 			} elseif ($t.seg -gt $t.limite) { $t.p.Kill(); $t.erro = "passou de $($t.limite) s" }
+			elseif ($t.seg % 3 -eq 2 -and (Read-Registro $t.nome) -match "Parse Error") { $t.p.Kill(); $t.erro = "o código não compila" }      # sem o script, a janela ficaria aberta até o limite
 			else { continue }
 			$rodando = @($rodando | Where-Object { $_ -ne $t })
 			Write-Host ("{0,-6} {1} ({2} s) {3}" -f $(if ($t.erro) { "FALHOU" } else { "ok" }), $t.nome, $t.seg, $t.erro)
@@ -83,7 +86,7 @@ $r = @("# Resultado dos testes", "", "- **Versão:** $(git rev-parse --short HEA
 $r += $testes | ForEach-Object { "| $($_.nome) | $(if ($_.erro) { '**falhou**' } else { 'passou' }) | $($_.seg) | $($_.erro -replace '\|', '/') |" }
 $r += @("", "## Números", "", '```')
 foreach ($t in $testes) {
-	$ls = @((Read-Registro $t.nome) -split "`r?`n" | Where-Object { $_ -match "^(Tempo|Vendido|Potes|ok    Linha|RUI|CAMINH|COM A ESTEIRA|SEM,|MUDOU|DOBRO|PRONTO)" })
+	$ls = @((Read-Registro $t.nome) -split "`r?`n" | Where-Object { $_ -match "^(Tempo|Vendido|Potes|ok    Linha|RUI|PRÉVIA|a conta da|CAMINH|COM A ESTEIRA|SEM,|MUDOU|DOBRO|PRONTO)" })
 	if ($ls) { $r += "[$($t.nome)]"; $r += $ls }
 }
 $r += '```'

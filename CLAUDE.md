@@ -17,10 +17,10 @@ Leia antes de mexer. Vale desde 31/12/2026.
 
 ## Testar
 
-`.\TESTAR.bat` roda 14 testes em paralelo e escreve `producao/testes/resultado.md`. Registros e fotos ficam em `producao/testes/saida/`, fora do Git.
+`.\TESTAR.bat` roda 16 testes em paralelo, em cerca de 1 min 15 s, e escreve `producao/testes/resultado.md`. Registros e fotos ficam em `producao/testes/saida/`, fora do Git.
 
 - Só uma parte: `.\TESTAR.bat -So janela` ou `-So regras-fazenda`.
-- Mais testes ao mesmo tempo: `.\TESTAR.bat -Juntos 12 -Janelas 3`. As janelas usam a placa de vídeo; com muitas, os tempos por quadro deixam de valer.
+- Mais testes ao mesmo tempo: `.\TESTAR.bat -Juntos 12 -Janelas 5`. O normal é 8 e 4. As janelas usam a placa de vídeo; com muitas, os tempos por quadro deixam de valer.
 - Os testes `janela-*` abrem o jogo de verdade por um tempo. Olhe as fotos de `saida/fotos`: teste que passa não garante que ficou bonito.
 - Enquanto as janelas do teste estiverem abertas, não clique nelas nem minimize: minimizada, a janela pode não desenhar, e o teste trava.
 
@@ -49,7 +49,10 @@ Item novo entra com o teste dele. Se for uma etapa nova, crie também um ponto d
 | `prototipo/linhas.gd` | Canos e esteiras: portas, rotas, desenho, e as linhas que acompanham a máquina que muda de lugar |
 | `prototipo/maquinas.gd` | As construções numeradas (`misturador#3`): níveis, estoque, limite, equipe, habilidades e a conta prevista |
 | `prototipo/completa.gd` | A fazenda completa, com 8 linhas de produção |
-| `prototipo/telas.gd` | Tudo o que aparece na tela |
+| `prototipo/telas.gd` | O que aparece na tela durante o jogo |
+| `prototipo/loja.gd` | A loja, "A prateleira": páginas Máquinas e Ferramentas. As fotos vêm de `icones.tscn -- so=loja` |
+| `prototipo/painel_mao.gd` | A lista das 8 ferramentas e o que está na mão |
+| `prototipo/previa_mudar.gd` | A prévia das linhas quando uma construção muda de lugar. A conta é de `linhas.gd` (`comecar`, `avancar`, `aplicar`) |
 | `producao/3d/FABRICA.md` | Os modelos: medidas, bocas e partes que se mexem |
 
 - Os nomes `Planta`, `Praca` e outros já existem em `scripts/`, que é a base do jogo. Não repita `class_name`.
@@ -58,14 +61,15 @@ Item novo entra com o teste dele. Se for uma etapa nova, crie também um ponto d
 
 ## Onde estamos
 
-**Pronto, esperando o Pedro jogar:** a fazenda completa (botão na tela inicial), com dinheiro livre. Tem 8 linhas, níveis 1 a 5 em todas as máquinas, refinadora, encaixotadora, organizador de ovos, soja, amendoim, peixes, equipe (tecla J) e 12 habilidades (tecla K). Na partida normal nada disso entrou ainda.
+**Pronto, esperando o Pedro jogar:**
+
+- A fazenda completa (botão na tela inicial), com dinheiro livre: 8 linhas, níveis 1 a 5 em todas as máquinas, refinadora, encaixotadora, organizador de ovos, soja, amendoim, peixes, equipe (tecla J) e 12 habilidades (tecla K). Na partida normal nada disso entrou ainda.
+- O pente fino 1 inteiro, V1 a V5, na partida normal e na fazenda completa: a loja "A prateleira", as ferramentas de 4 níveis, a mão livre com as 8 teclas e a prévia de mudar construção com as linhas junto. Ver `producao/pente-fino-1/LIGAR.md`.
 
 **Próximos passos, nesta ordem:**
 
-1. ~~Juntar a `pente-fino-visual` (V2 a V5) e a `main` (sons).~~ Feito em 31/12/2026. Os modelos escolhidos no V2, V4 e V5 estão prontos, mas não ligados: ver `producao/pente-fino-1/LIGAR.md`.
-2. O que o Pedro mandar ajustar depois de jogar a fazenda completa.
-3. Ligar no jogo V2, V4 e V5, junto com as regras deles, R1 a R3: linhas que acompanham na partida normal, mão livre, caixa e cesta com 4 níveis. `Linhas.acompanhar` já faz o R1 na fazenda completa. Ver `producao/pente-fino-1/README.md`.
-4. Catálogo único, compra sem limite, lotes e preços (R4 a R6), com a loja **B, A prateleira**. O modelo está em `prototipo/opcoes_loja/loja_b.gd`. Só depois dos ajustes do item 2.
-5. Envasadora com limite e duas entradas na partida normal. Ver `producao/segunda-rodada/README.md`.
+1. O que o Pedro mandar ajustar depois de jogar.
+2. Na partida normal: compra sem limite, lotes e preços (R4 a R6). A loja já é a nova. Falta a regra.
+3. Envasadora com limite e duas entradas na partida normal. Ver `producao/segunda-rodada/README.md`.
 
-**Espera decisão do Pedro:** a cerca deve segurar o jogador? Como dividir diamantes e conquistas? O equilíbrio da etapa de exportação. Quando juntar na `main`.
+**Espera decisão do Pedro:** os preços propostos das ferramentas (potes 24 por $ 2.500 e 48 por $ 8.000, ovos 24 por $ 2.000 e 48 por $ 6.000). A cerca deve segurar o jogador? Como dividir diamantes e conquistas? O equilíbrio da etapa de exportação. Quando juntar na `main`.

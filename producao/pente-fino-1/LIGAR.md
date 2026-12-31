@@ -1,6 +1,16 @@
 # Como ligar no jogo o que o Pedro escolheu
 
-O Visual não mexeu em `telas.gd`, `jogo.gd`, `linhas.gd`, `etapa2.gd` nem `fluxo.gd`. Falta a Regra ligar o que está aqui.
+**Tudo ligado em 31/12/2026**, na partida normal e na fazenda completa. Este arquivo fica como guia de como cada parte funciona.
+
+| Item | Onde está | Partida normal | Fazenda completa |
+|---|---|---|---|
+| V1, loja | `prototipo/loja.gd` | Compras, preços e ordem de sempre | Os 16 tipos, sem limite e sem preço |
+| V2, ferramentas | `FAMILIAS` em `jogo.gd` | 4 níveis. Os 4 preços novos são proposta | 4 níveis, sem preço |
+| V3, melhorias | `vitrine.gd` | Sim | Sim |
+| V4, mão livre | `painel_mao.gd`, `mira.gd` | Teclas 1 a 8 | Teclas 1 a 8 |
+| V5, mudar | `previa_mudar.gd` e `linhas.gd` | Paga ou recebe só a diferença | Sem custo |
+
+A conta do V5 anda aos poucos, `CONTA_US` de cada imagem, para o jogo não travar: `comecar`, `avancar` e, ao soltar, `aplicar`. O teste é `.\TESTAR.bat -So loja`.
 
 ## Ferramentas (V2)
 
@@ -29,14 +39,14 @@ painel.atualizar(lugares, na_mao)      # pode chamar todo quadro: só redesenha 
 ```
 
 `lugares` leva só as famílias que o jogador já tem, na ordem das teclas:
-`{"tecla": 2, "id": "leite", "nome": "Carrinho de 60 L", "icone": "leite_60", "carga": "24 de 60 L"}`.
+`{"tecla": 2, "id": "leite", "nome": "Pipa de 60 L", "icone": "leite_60", "carga": "24 de 60 L"}`.
 A mão livre é `{"tecla": 1, "id": "mao_livre", "nome": "Mão livre", "icone": "mao_livre"}`: com ela na mão, a foto grande some.
 
 Na mira, `_mira.mao = true` quando a mão está livre e o alvo se usa com a mão. A mãozinha aparece e some sozinha.
 
 ## Mudar uma construção com as linhas junto (V5)
 
-`prototipo/previa_mudar.gd` (`PreviaMudar`) desenha as linhas, as etiquetas e a conta. A Regra calcula o caminho e o preço.
+`prototipo/previa_mudar.gd` (`PreviaMudar`) desenha as linhas, as etiquetas e a conta. `linhas.gd` calcula o caminho e o preço.
 Os sinais estão em `prototipo/sinal_mudar.gd`.
 
 ```gdscript
@@ -54,4 +64,4 @@ Cada item de `linhas`:
 - `motivo` vazio quer dizer que passa. Sem caminho, traz o porquê ("O palete está no caminho"), e `pontos` vai só até onde a linha chega.
 
 Esconda os modelos das linhas antigas enquanto a prévia aparece, e devolva se o jogador desistir.
-Refazer 3 linhas levou cerca de 16 ms neste PC. Por isso a prévia só refaz quando o caminho muda, no máximo 16 vezes por segundo. Prenda a posição à grade antes de calcular.
+Prenda a posição à grade antes de calcular.
