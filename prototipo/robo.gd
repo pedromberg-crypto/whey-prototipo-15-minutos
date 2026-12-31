@@ -58,29 +58,32 @@ func _physics_process(dt: float) -> void:
 	var onde := "vaca"
 	var com := leva
 	var sozinha := j.tem.has("mexedor")
-	if j.na_panela > 0.0 and e.cabem_ovos() > 0:
+	var falta := j.proxima()
+	if j.na_panela > 0.0 and e.ovos_para(j.na_panela) > 0:
 		onde = "fogao"
 		com = "cesta"
 	elif j.na_panela > 0.0 and not sozinha:
 		onde = "fogao"
-	elif j.tem.has("galinheiro") and e.ovos_cesta < 3 and e.ovos_ninho >= 3:
+	elif j.tem.has("galinheiro") and e.ovos_cesta < roundi(j.cabe_panela() / 10.0) and e.ovos_ninho >= mini(6, e.cabe_cesta() - e.ovos_cesta):
 		onde = "galinheiro"
 		com = "cesta"
-	elif j.tem.has("panela") and tem_leite >= 10.0 and (cheio or j.potes > 0 or j.potes_balcao > 0) and j.potes_balcao < 4 and j.na_panela <= 0.0:
+	elif j.tem.has("panela") and tem_leite >= 10.0 and (cheio or j.potes > 0 or j.potes_balcao > 0) and j.por_na_panela() >= minf(tem_leite, 30.0) and j.na_panela <= 0.0:
 		onde = "fogao"
-	elif j.potes_balcao > 0 and j.potes < Prototipo.CABE_CAIXA and (not sozinha or j.na_panela <= 0.0 or cheio):
+	elif j.potes_balcao > 0 and j.potes < j.cabe_caixa() and (not sozinha or j.na_panela <= 0.0 or cheio):
 		onde = "fogao"
 		com = "caixa"
 	elif e.carga.size() >= 6 and e.caminhao == "parada" and not j.tem.has("envasadora"):
 		onde = "caminhonete"
 		com = "caixa"
-	elif j.potes > 0 and (j.potes >= 6 or not j.tem.has("ordenhadeira")):
+	elif j.potes > 0 and (j.potes >= j.cabe_caixa() - 2 or not j.tem.has("ordenhadeira")):
 		onde = "caminhonete" if e.caminhao == "parada" else "venda"
 		com = "caixa"
 	elif cheio and not j.tem.has("panela"):
 		onde = "venda"
-	elif j.loja_aberta and j.proxima() and j.dinheiro >= j.proxima().preco:
-		j.comprar(j.proxima().id)
+	elif j.loja_aberta and falta and j.dinheiro >= falta.preco:
+		if Prototipo.lugar_de(falta) and not _ir(falta.onde):
+			return
+		j.comprar(falta.id)
 		_espera = loja
 		return
 	elif cheio:

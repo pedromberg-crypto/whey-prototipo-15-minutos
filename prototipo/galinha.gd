@@ -18,6 +18,12 @@ func _ready() -> void:
 	_vai = casa
 
 
+func mudar(para: Vector3) -> void:
+	casa = para
+	position = para
+	_vai = para
+
+
 func _process(dt: float) -> void:
 	_t += dt
 	var cabeca: Node3D = _m.get_node("cabeca")

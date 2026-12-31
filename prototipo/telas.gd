@@ -160,17 +160,21 @@ func _atualizar_rodape() -> void:
 		if not livre:
 			v.carga.text = "Compre na venda"
 		elif f.id == "corda":
-			v.carga.text = "Muda a vaca de lugar"
+			v.carga.text = "Muda de lugar"
 		elif f.id == "cesta":
-			v.carga.text = "%d de %d ovos" % [jogo.e2.ovos_cesta, Etapa2.CABE_CESTA]
-			v.barra.value = float(jogo.e2.ovos_cesta) / Etapa2.CABE_CESTA
+			v.carga.text = "%d de %d ovos" % [jogo.e2.ovos_cesta, jogo.e2.cabe_cesta()]
+			v.barra.value = float(jogo.e2.ovos_cesta) / jogo.e2.cabe_cesta()
 		elif f.id == "caixa":
-			v.carga.text = "%d de %d potes" % [jogo.potes, Prototipo.CABE_CAIXA]
-			v.barra.value = float(jogo.potes) / Prototipo.CABE_CAIXA
+			v.carga.text = "%d de %d potes" % [jogo.potes, jogo.cabe_caixa()]
+			v.barra.value = float(jogo.potes) / jogo.cabe_caixa()
 		else:
 			v.carga.text = "%s de %s" % [Prototipo.litros(snappedf(jogo.cargas[f.id], 0.1)), Prototipo.litros(jogo.cabe_em(f.id))]
 			v.barra.value = jogo.cargas[f.id] / jogo.cabe_em(f.id)
 	var cs := _comandos()
+	var m := jogo.melhoria_aqui()
+	if m:
+		var falta: float = m.preco - jogo.dinheiro
+		cs.append(["Segure T", "%s: %s" % [m.nome, Dados.dinheiro(m.preco)]] if falta <= 0.0 else ["", "%s: faltam %s" % [m.nome, Dados.dinheiro(ceilf(falta))]])
 	if str(cs) != _acao_era:
 		_acao_era = str(cs)
 		for c in _acao_linha.get_children():
@@ -225,7 +229,7 @@ func _process(dt: float) -> void:
 		_meta.text = "Venda 20 L de leite: %d de 20" % int(jogo.vendido)
 		_meta_barra.value = jogo.vendido / Prototipo.META_LOJA
 	else:
-		_meta.text = "Próxima: %s, %s" % [prox.nome, Dados.dinheiro(prox.preco)]
+		_meta.text = "Próxima: %s, %s%s" % [prox.nome, Dados.dinheiro(prox.preco), "\nÉ %s, segurando T" % Prototipo.lugar_de(prox) if Prototipo.lugar_de(prox) else ""]
 		_meta_barra.value = jogo.dinheiro / prox.preco
 	_atualizar_rodape()
 	var clicando := jogo.alvo == "fogao" and jogo.na_panela > 0.0 or jogo.alvo == "vaca" and jogo.cabe() > 0.0 and not jogo.cheio()
@@ -235,8 +239,8 @@ func _process(dt: float) -> void:
 	_ritmo_nome.text = "RITMO MÁXIMO!" if jogo.ritmo > 0.85 else "Ritmo +%d%%" % roundi(jogo.ritmo * Prototipo.RITMO_BONUS * 100.0)
 	_mira.visible = not jogo.parado
 	_mapa.visible = not jogo.parado
-	_mexer.visible = jogo.alvo == "fogao" and jogo.na_panela > 0.0 and not jogo.parado
-	_mexer.value = jogo.mexido
+	_mexer.visible = (jogo.segurando > 0.0 or jogo.alvo == "fogao" and jogo.na_panela > 0.0) and not jogo.parado
+	_mexer.value = jogo.segurando / Prototipo.SEGURAR_S if jogo.segurando > 0.0 else jogo.mexido
 	_aviso_t -= dt
 	_aviso.visible = _aviso_t > 0.0 and not jogo.parado
 
@@ -244,6 +248,8 @@ func _process(dt: float) -> void:
 ## O que dá para fazer agora: [tecla, ação]. Muda com o que está na frente e com o que está na mão.
 func _comandos() -> Array:
 	const ALTERNA := "Mouse: esquerdo, direito"
+	if jogo.movendo and jogo.levando == "galinheiro":
+		return [["E", "Pôr o galinheiro aqui"] if jogo.cabe_aqui else ["", "Aqui não cabe"], ["R", "Girar"], ["Botão direito", "Devolver ao lugar"]]
 	if jogo.movendo:
 		var c := roundi(jogo.e2.capim_em(jogo.vaca_em()) * 100.0)
 		return [["E", "Pôr aqui" + (": pote +%d%% com este capim" % c if jogo.tem.has("ordenhadeira") else "")] if jogo.cabe_aqui else ["", "Aqui não cabe"], ["R", "Girar"], ["Botão direito", "Devolver ao lugar"]]
@@ -255,12 +261,12 @@ func _comandos() -> Array:
 		"vaca":
 			if f == "corda":
 				return [["E", "Levar a vaca para outro lugar"], ["1", "Balde"]]
-			if f in ["caixa", "cesta"]:
+			if f in ["caixa", "cesta"] and not jogo.tem.has("ordenhadeira"):
 				return [["1", "Pegar o balde"], ["4", "Mudar a vaca de lugar"]]
 			if jogo.cheio():
 				return [["", "Cheio! É só andar até a %s: o leite vai com você" % ("cozinha" if jogo.tem.has("panela") else "venda")]]
 			if jogo.tem.has("ordenhadeira"):
-				return [["E", "Pegar %s do latão" % Prototipo.litros(floorf(jogo.tanque))], [ALTERNA, "Ordenhar na mão"], ["4", "Mudar a vaca"]]
+				return [["E", "Pegar %s do latão" % Prototipo.litros(floorf(jogo.tanque))], [ALTERNA, "Ordenhar"], ["4", "Mudar de lugar: capim +%d%%, até +%d%%" % [roundi(jogo.e2.capim_em(jogo.vaca_em()) * 100.0), roundi(Etapa2.CAPIM_BONUS * 100.0)]]]
 			return [[ALTERNA, "Ordenhar: quanto mais rápido, mais leite"], ["4", "Mudar a vaca de lugar"]]
 		"venda":
 			if jogo.carregado():
@@ -274,29 +280,30 @@ func _comandos() -> Array:
 		"fogao":
 			if not jogo.tem.has("panela"):
 				return [["", "O fogão está sem panela. A venda tem"]]
-			if f == "cesta" and jogo.e2.cabem_ovos() > 0:
-				cs.append(["E", "Pôr %d %s na panela" % [jogo.e2.cabem_ovos(), "ovo" if jogo.e2.cabem_ovos() == 1 else "ovos"]])
-			elif jogo.na_panela > 0.0 and jogo.e2.cabem_ovos() > 0:
-				cs.append(["5", "Pôr ovos"])
+			var l := jogo.por_na_panela()
+			var ovos := jogo.e2.ovos_para(jogo.na_panela + l) if jogo.na_panela + l > 0.0 else jogo.e2.ovos_que_cabem()
+			var diz_ovos := "%d %s" % [ovos, "ovo" if ovos == 1 else "ovos"]
+			if jogo.potes_balcao > 0 and f == "caixa" and jogo.potes < jogo.cabe_caixa():
+				cs.append(["E", "Pegar os potes"])
+			elif l > 0.0 and ovos > 0:
+				cs = [["E", "Pôr %s e %s" % [Prototipo.litros(l), diz_ovos]], ["Q", "Só leite"], ["F", "Só ovos"]]
+			elif l > 0.0:
+				cs.append(["E", "Pôr %s" % Prototipo.litros(l)])
+			elif ovos > 0:
+				cs.append(["E", "Pôr %s" % diz_ovos])
+			elif jogo.potes_balcao > 0 and jogo.potes < jogo.cabe_caixa():
+				cs.append(["E", "Pegar os potes"])
 			if jogo.na_panela > 0.0:
-				cs.append([ALTERNA, "Acelerar o mexedor" if jogo.tem.has("mexedor") else "Mexer: quanto mais rápido, antes fica pronto"])
-			if jogo.mexido <= 0.0 and jogo.por_na_panela() > 0.0:
-				cs.append(["E", "Pôr %s na panela" % Prototipo.litros(jogo.por_na_panela())])
-			if jogo.na_panela > 0.0:
-				return cs
-			if jogo.potes_balcao > 0:
-				cs.append(["E", "Pegar os potes"] if f == "caixa" else ["2", "Pegar a caixa para levar o whey"])
-			elif f == "caixa" and jogo.potes > 0:
+				cs.append([ALTERNA, "Acelerar" if jogo.tem.has("mexedor") else "Mexer: quanto mais rápido, antes fica pronto"])
+			if cs.is_empty() and jogo.potes > 0:
 				cs.append(["", "Leve os potes para a venda" + (" ou para a caminhonete" if jogo.tem.has("caminhonete") else "")])
-			if cs.is_empty():
-				cs = _outras_cargas(Prototipo.LITROS_POTE, false)
-			return cs if cs else [["", "Traga 10 L de leite"]]
+			return cs if cs else [["", "Traga 10 L de leite para cada pote"]]
 		"galinheiro":
-			if f != "cesta":
-				return [["5", "Pegar a cesta"]]
-			if jogo.e2.ovos_cesta >= Etapa2.CABE_CESTA:
-				return [["", "Cesta cheia: leve até a cozinha"]]
-			return [["E", "Pegar %d %s" % [jogo.e2.ovos_ninho, "ovo" if jogo.e2.ovos_ninho == 1 else "ovos"]]] if jogo.e2.ovos_ninho > 0 else [["", "Espere: sai um ovo a cada %d segundos" % jogo.e2.ovo_s()]]
+			if f == "corda":
+				return [["E", "Levar o galinheiro para outro lugar"]]
+			if jogo.e2.ovos_cesta >= jogo.e2.cabe_cesta():
+				return [["", "Cesta cheia: leve até a cozinha"], ["4", "Mudar de lugar"]]
+			return [["E", "Pegar %d %s" % [jogo.e2.ovos_ninho, "ovo" if jogo.e2.ovos_ninho == 1 else "ovos"]], ["4", "Mudar de lugar"]] if jogo.e2.ovos_ninho > 0 else [["", "Espere: sai um ovo a cada %s segundos" % str(jogo.e2.ovo_s()).trim_suffix(".0").replace(".", ",")], ["4", "Mudar de lugar"]]
 		"caminhonete":
 			if f == "caixa" and jogo.potes > 0:
 				return [["E", "Pôr %d %s. Tem %d de %d" % [jogo.potes, "pote" if jogo.potes == 1 else "potes", jogo.e2.carga.size(), Etapa2.CABE_CAMINHAO]]]
@@ -453,20 +460,32 @@ func apresentar_loja() -> void:
 	_botao(v, "Ver a loja", Estilo.VERDE, abrir_loja, 22)
 
 
-func abrir_loja() -> void:
+func abrir_loja(aba := "") -> void:
 	if jogo.robo:
 		return
+	var prox := jogo.proxima()
+	if aba == "":      # abre onde está a próxima compra
+		aba = "itens" if prox.get("onde", "") == "itens" else "novidades"
 	var v := _abrir("loja", "Venda", 860)
 	v.add_theme_constant_override("separation", 9)
 	Estilo.texto(v, "Você tem %s" % Dados.dinheiro(floorf(jogo.dinheiro)), 22, Estilo.VERDE, true)
 	var ja := Prototipo.COMPRAS.filter(func(c: Dictionary) -> bool: return jogo.tem.has(c.id))
 	if ja:
 		Estilo.texto(v, "Você já tem: " + ", ".join(ja.map(func(c: Dictionary) -> String: return c.nome)), 16, Estilo.TINTA_2, false, true)
+	var abas := HBoxContainer.new()
+	abas.add_theme_constant_override("separation", 8)
+	v.add_child(abas)
+	for q: Array in [["novidades", "Novidades"], ["itens", "Melhorias de itens"]]:
+		var pode := Prototipo.COMPRAS.filter(func(c: Dictionary) -> bool: return _na_aba(c, q[0]) and not jogo.tem.has(c.id) and jogo.liberado(c) and jogo.dinheiro >= c.preco).size()
+		var b := _botao(abas, q[1] + (" (%d)" % pode if pode else ""), Estilo.MADEIRA if q[0] == aba else Color("b39a78"), func() -> void: abrir_loja(q[0]), 19)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var vazia := true
 	var mostra := Prototipo.COMPRAS if jogo.tem.has("ordenhadeira") else Prototipo.COMPRAS.slice(0, Prototipo.PRIMEIRAS)
 	for c: Dictionary in mostra:
 		var tem: bool = jogo.tem.has(c.id)
-		if tem:
+		if tem or not _na_aba(c, aba):
 			continue
+		vazia = false
 		var livre := jogo.liberado(c)
 		var p := PanelContainer.new()
 		p.add_theme_stylebox_override("panel", Estilo.caixa(Estilo.CARTAO, 10, 8, Estilo.BEIRA, 2))
@@ -490,6 +509,11 @@ func abrir_loja() -> void:
 			b.disabled = not livre or jogo.dinheiro < c.preco
 			b.add_theme_stylebox_override("disabled", Estilo.caixa(Color("c9bda6"), 10, 10))
 			b.add_theme_color_override("font_disabled_color", Color("7a6e5c"))
+	if vazia:
+		Estilo.texto(v, "Nada novo aqui por enquanto.", 18, Estilo.TINTA_2)
+	var nas_maquinas := mostra.filter(func(c: Dictionary) -> bool: return Prototipo.lugar_de(c) != "" and not jogo.tem.has(c.id) and jogo.liberado(c))
+	if nas_maquinas:
+		Estilo.texto(v, "Na própria máquina, segurando T: " + ". ".join(nas_maquinas.map(func(c: Dictionary) -> String: return "%s, %s, %s" % [c.nome, Dados.dinheiro(c.preco), Prototipo.lugar_de(c)])), 17, Estilo.AZUL, true, true)
 	Estilo.texto(v, "Mais para a frente", 18, Estilo.TINTA_2, true)
 	var g := HFlowContainer.new()
 	g.add_theme_constant_override("h_separation", 8)
@@ -497,6 +521,10 @@ func abrir_loja() -> void:
 	v.add_child(g)
 	for f: String in Prototipo.FUTURO:
 		Estilo.etiqueta(g, f, 16, Color("cfc3ab"), Color("6f6350"))
+
+
+static func _na_aba(c: Dictionary, aba: String) -> bool:
+	return c.get("onde", "novidades") == aba
 
 
 ## Depois da ordenhadeira: os 5 diamantes pagam o primeiro ingrediente. Por enquanto, só o ovo.
@@ -517,7 +545,7 @@ func escolha() -> void:
 		var b := _botao(h, i[1] if i[0] == "ovo" else i[1] + " (em breve)", Estilo.AZUL, func() -> void:
 			jogo.escolher(i[0])
 			fechar()
-			anunciar("A FAZENDA TRABALHA SOZINHA", "Longe da venda tem capim: ali o leite faz um pote mais caro"), 18)
+			anunciar("A FAZENDA TRABALHA SOZINHA", "Com a corda, leve a vaca para o capim: o pote vale até 40% a mais"), 18)
 		b.custom_minimum_size.x = 210
 		b.disabled = i[0] != "ovo"
 		b.add_theme_stylebox_override("disabled", Estilo.caixa(Color("c9bda6"), 10, 10))
@@ -534,19 +562,19 @@ func final() -> void:
 
 
 func resultado() -> void:
-	var v := _abrir("resultado", "Fim do teste", 700, false)
+	var v := _abrir("resultado", "Fim do teste", 860, false)
 	Estilo.texto(v, "Você chegou em %s. O alvo do desenho é %s." % [Prototipo.relogio(jogo.tempo), Prototipo.relogio(Prototipo.COMPRAS[-1].alvo * 60.0)], 22, Estilo.VERDE, true)
 	var g := GridContainer.new()
-	g.columns = 3
+	g.columns = 6      # duas compras por linha: a lista cresceu e os botões saíam da tela
 	g.add_theme_constant_override("h_separation", 34)
 	v.add_child(g)
-	for t: String in ["Compra", "Você", "Alvo"]:
+	for t: String in ["Compra", "Você", "Alvo", "Compra", "Você", "Alvo"]:
 		Estilo.texto(g, t, 16, Estilo.CINZA, true)
 	g.add_theme_constant_override("v_separation", 1)
 	for c: Dictionary in Prototipo.COMPRAS:
 		var d: Array = jogo.diario.filter(func(x: Dictionary) -> bool: return x.id == c.id)
 		Estilo.texto(g, c.nome, 18, Estilo.TINTA)
-		Estilo.texto(g, Prototipo.relogio(d[0].t), 18, Estilo.TINTA, true)
+		Estilo.texto(g, Prototipo.relogio(d[0].t) if d else "não", 18, Estilo.TINTA, true)
 		Estilo.texto(g, Prototipo.relogio(c.alvo * 60.0), 18, Estilo.TINTA_2)
 	Estilo.texto(v, "Cliques: %d. Viagens: %d. Andou %d m. Potes: %d, %d com ovo." % [jogo.apertadas, jogo.viagens, jogo.metros, jogo.potes_feitos, jogo.e2.ovos_usados], 17, Estilo.TINTA_2, false, true)
 	if jogo.ocioso > 0.0:

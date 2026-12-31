@@ -25,7 +25,9 @@ const MEXER_GRANDE := 48.0
 const ANDA := 5.0
 const CORRE := 9.0
 const PESO := 0.84            # parte da velocidade que sobra com carga na mão
-const CABE_CAIXA := 6         # potes na caixa, e também no balcão da cozinha
+const CABE_CAIXA := 6         # potes na caixa e no balcão da cozinha. As melhorias dobram os dois
+const SEGURAR_S := 0.6        # segurar a tecla T para melhorar uma máquina: ninguém gasta sem querer
+const GALINHEIRO_LONGE := 5.2
 const VACA_LONGE := 3.4       # a que distância a vaca vai na corda
 const OCIOSO := 10.0          # segundos sem mexer em nada para contar como parado no relatório
 const TERRENO := 46.0         # até onde a vaca pode ir, para cada lado do centro
@@ -36,24 +38,29 @@ const FERRAMENTAS := [
 	{"id": "carrinho", "nome": "Carrinho", "pede": "carrinho"},
 	{"id": "corda", "nome": "Corda", "pede": ""},
 	{"id": "cesta", "nome": "Cesta de ovos", "pede": "galinheiro"}]
-const AUTO_LPS := 1.0         # ordenhadeira, por vaca
+const AUTO_LPS := 2.0         # ordenhadeira, por vaca
 const TANQUE_L := 60.0
 
-## Na ordem em que a loja mostra. alvo: o minuto que o desenho pede.
+## Na ordem em que a tela sugere. alvo: o minuto que o desenho pede.
+## onde: "itens" é a aba do que se leva na mão. "fogao" e "galinheiro" se compram na própria máquina. Sem isso, é a aba Novidades.
 const COMPRAS := [
-	{"id": "mao", "nome": "Mão firme", "preco": 15.0, "pede": [], "diz": "Cada clique tira o dobro de leite", "alvo": 1.5},
-	{"id": "balde", "nome": "Balde de 10 L", "preco": 15.0, "pede": [], "diz": "Cabe o dobro em cada viagem", "alvo": 1.5},
-	{"id": "carrinho", "nome": "Carrinho com latões", "preco": 60.0, "pede": ["balde"], "diz": "Leva 30 L de uma vez. Tecla 3", "alvo": 3.25},
-	{"id": "banco", "nome": "Banquinho de ordenha", "preco": 50.0, "pede": ["mao"], "diz": "Sentado, cada clique tira o dobro de novo", "alvo": 4.25},
+	{"id": "mao", "onde": "itens", "nome": "Mão firme", "preco": 15.0, "pede": [], "diz": "Cada clique tira o dobro de leite", "alvo": 1.5},
+	{"id": "balde", "onde": "itens", "nome": "Balde de 10 L", "preco": 15.0, "pede": [], "diz": "Cabe o dobro em cada viagem", "alvo": 1.5},
+	{"id": "carrinho", "onde": "itens", "nome": "Carrinho com latões", "preco": 60.0, "pede": ["balde"], "diz": "Leva 30 L de uma vez", "alvo": 3.25},
+	{"id": "banco", "onde": "itens", "nome": "Banquinho de ordenha", "preco": 50.0, "pede": ["mao"], "diz": "Sentado, cada clique tira o dobro de novo", "alvo": 4.25},
 	{"id": "panela", "nome": "Panela da cozinha", "preco": 150.0, "pede": ["carrinho"], "diz": "Faz whey: 10 L viram um pote de $ 50", "alvo": 6.25},
-	{"id": "panelao", "nome": "Panela grande", "preco": 150.0, "pede": ["panela"], "diz": "Faz 3 potes de uma vez", "alvo": 7.75},
+	{"id": "panelao", "onde": "fogao", "nome": "Panela grande", "preco": 150.0, "pede": ["panela"], "diz": "Faz 3 potes de uma vez", "alvo": 7.75},
 	{"id": "ordenhadeira", "nome": "Ordenhadeira", "preco": 1200.0, "pede": ["banco", "panelao"], "diz": "A vaca produz sozinha, e você ainda ordenha na mão", "alvo": 10.0},
-	{"id": "galinheiro", "nome": "Galinheiro", "preco": 1200.0, "pede": ["ordenhadeira"], "diz": "Pote com ovo vale 60% a mais", "alvo": 12.5},
-	{"id": "mexedor", "nome": "Mexedor", "preco": 2000.0, "pede": ["galinheiro"], "diz": "A panela mexe sozinha", "alvo": 15.5},
-	{"id": "vaca2", "nome": "Segunda vaca", "preco": 2500.0, "pede": ["mexedor"], "diz": "Vem com a ordenhadeira dupla: o dobro de leite", "alvo": 18.0},
-	{"id": "caminhonete", "nome": "Caminhonete", "preco": 4500.0, "pede": ["vaca2"], "diz": "Leva 24 potes e vende na cidade sem você", "alvo": 22.0},
-	{"id": "galinheiro2", "nome": "Galinheiro 2", "preco": 2500.0, "pede": ["caminhonete"], "diz": "Pote com ovo vale o dobro do comum", "alvo": 24.5},
-	{"id": "envasadora", "nome": "Envasadora", "preco": 5000.0, "pede": ["galinheiro2"], "diz": "Os potes vão sozinhos para a caminhonete", "alvo": 28.0}]
+	{"id": "galinheiro", "nome": "Galinheiro", "preco": 1200.0, "pede": ["ordenhadeira"], "diz": "Pote com ovo vale 60% a mais", "alvo": 12.0},
+	{"id": "mexedor", "onde": "fogao", "nome": "Mexedor", "preco": 2000.0, "pede": ["galinheiro"], "diz": "A panela mexe sozinha", "alvo": 14.5},
+	{"id": "misturador2", "onde": "fogao", "nome": "Misturador nível 2", "preco": 2000.0, "pede": ["mexedor"], "diz": "Faz 6 potes de uma vez", "alvo": 16.5},
+	{"id": "carrinho2", "onde": "itens", "nome": "Carrinho de 60 L", "preco": 800.0, "pede": ["misturador2"], "diz": "Uma panela cheia em cada viagem", "alvo": 17.0},
+	{"id": "cesta2", "onde": "itens", "nome": "Cesta de 12 ovos", "preco": 500.0, "pede": ["misturador2"], "diz": "Ovos para duas panelas", "alvo": 17.5},
+	{"id": "caixa2", "onde": "itens", "nome": "Caixa de 12 potes", "preco": 500.0, "pede": ["misturador2"], "diz": "O dobro de whey em cada venda", "alvo": 18.0},
+	{"id": "vaca2", "nome": "Segunda vaca", "preco": 2000.0, "pede": ["misturador2"], "diz": "Vem com a ordenhadeira dupla: o dobro de leite", "alvo": 19.5},
+	{"id": "galinheiro2", "onde": "galinheiro", "nome": "Galinheiro nível 2", "preco": 2000.0, "pede": ["vaca2"], "diz": "O dobro de ovos, e o pote com ovo vale o dobro", "alvo": 20.5},
+	{"id": "caminhonete", "nome": "Caminhonete", "preco": 3000.0, "pede": ["vaca2"], "diz": "Leva 24 potes e vende na cidade sem você", "alvo": 22.0},
+	{"id": "envasadora", "nome": "Envasadora", "preco": 4000.0, "pede": ["caminhonete", "galinheiro2"], "diz": "Os potes vão sozinhos para a caminhonete", "alvo": 23.5}]
 const PRIMEIRAS := 7          # quantas compras são da primeira etapa
 const FUTURO := ["Tanque de peixes", "Lavoura", "Galpão e extratora", "Quadro de vagas", "Refinadora", "Encaixotadora"]
 const INGREDIENTES := [
@@ -110,7 +117,9 @@ var alvo := ""                # vaca, venda, fogao ou nada
 var robo := false
 var _ultimo_botao := -1
 var ritmo := 0.0              # 0 a 1: quão rápido os botões estão se alternando
-var movendo := false          # a vaca está na corda, procurando lugar
+var movendo := false          # a vaca ou o galinheiro está sendo levado, procurando lugar
+var levando := "vaca"
+var segurando := 0.0          # 0 a SEGURAR_S: quanto a tecla de melhorar já foi segurada
 var cabe_aqui := false
 var _desde_clique := 9.0
 var _colher := 0.0
@@ -153,7 +162,7 @@ func _ready() -> void:
 			return []
 		var m := _curral.to_global(_curral_meio)
 		var l := _curral_largo + 1.0
-		return [Rect2(m.x - l / 2.0, m.z - l / 2.0, l, l)]
+		return [Rect2(m.x - l / 2.0, m.z - l / 2.0, l, l)] + e2.no_chao()
 	paisagem.quem = func() -> Node3D: return jogador
 	add_child(paisagem)
 	var piso := StaticBody3D.new()
@@ -236,9 +245,11 @@ func _montar_jogador() -> void:
 	_caixa.position = Vector3(0, -0.55, -1.1)
 	_laco = Formas.laco(camera)
 	_laco.position = Vector3(0.42, -0.42, -0.85)
-	for i in CABE_CAIXA:
-		_potes_mao.append(_dois_potes(_caixa, Vector3(-0.21 + 0.21 * (i % 3), 0.2, -0.1 + 0.21 * floorf(i / 3.0)), 0.75))
-		_potes_balcao.append(_dois_potes(_fogao, Vector3(-1.66 + 0.21 * (i % 3), 1.01, 0.14 - 0.24 * floorf(i / 3.0)), 0.6))
+	for i in CABE_CAIXA * 2:      # os 6 de cima aparecem com as melhorias
+		var fila := float(i / 3 % 2)
+		var alto := float(i / 6)
+		_potes_mao.append(_dois_potes(_caixa, Vector3(-0.21 + 0.21 * (i % 3), 0.2 + 0.31 * alto, -0.1 + 0.21 * fila), 0.75))
+		_potes_balcao.append(_dois_potes(_fogao, Vector3(-1.66 + 0.21 * (i % 3), 1.01 + 0.25 * alto, 0.14 - 0.24 * fila), 0.6))
 
 
 ## O pote comum e o de ovo no mesmo lugar: aparece um ou nenhum.
@@ -262,7 +273,19 @@ func _mostrar_potes(nos: Array[Node3D], quais: Array[Dictionary]) -> void:
 # ------------------------------------------------------------------ regras
 
 func cabe_em(f: String) -> float:
-	return 30.0 if f == "carrinho" else 0.0 if f != "balde" else 10.0 if tem.has("balde") else 5.0
+	return (60.0 if tem.has("carrinho2") else 30.0) if f == "carrinho" else 0.0 if f != "balde" else 10.0 if tem.has("balde") else 5.0
+
+
+func cabe_caixa() -> int:
+	return CABE_CAIXA * (2 if tem.has("caixa2") else 1)
+
+
+func cabe_balcao() -> int:
+	return CABE_CAIXA * (2 if tem.has("misturador2") else 1)
+
+
+func cabe_tanque() -> float:
+	return TANQUE_L * (2.0 if tem.has("vaca2") else 1.0)
 
 
 func cabe() -> float:
@@ -330,7 +353,7 @@ func vaca_em(local := Vector3.ZERO) -> Vector3:
 
 
 func cabe_panela() -> float:
-	return 30.0 if tem.has("panelao") else 10.0 if tem.has("panela") else 0.0
+	return 60.0 if tem.has("misturador2") else 30.0 if tem.has("panelao") else 10.0 if tem.has("panela") else 0.0
 
 
 func carregado() -> bool:
@@ -415,10 +438,15 @@ func usar() -> void:
 		"porta": paisagem.passar_porta(jogador, Rede.nome)
 		"vaca":
 			if ferramenta == "corda":
-				soltar_vaca()
+				soltar("vaca")
 			else:
 				_na_maquina()
-		"galinheiro", "caminhonete": e2.usar(alvo)
+		"galinheiro":
+			if ferramenta == "corda":
+				soltar("galinheiro")
+			else:
+				e2.usar(alvo)
+		"caminhonete": e2.usar(alvo)
 
 
 ## A venda compra só o que está na mão.
@@ -472,49 +500,80 @@ func _na_venda() -> void:
 		anotar("loja", "A venda apresentou a loja")
 		telas.apresentar_loja()
 	elif loja_aberta and proxima() and dinheiro >= proxima().preco:
-		telas.avisar("Já dá para comprar: %s. Aperte E" % proxima().nome)
+		telas.avisar("Já dá para melhorar: %s, %s" % [proxima().nome, lugar_de(proxima())] if lugar_de(proxima()) else "Já dá para comprar: %s. Aperte E" % proxima().nome)
 
 
+## E na cozinha: com a caixa na mão, pega os potes. Senão, põe o leite e os ovos que você trouxe, estejam onde estiverem.
 func _no_fogao() -> void:
 	if not tem.has("panela"):
 		telas.avisar("Falta uma panela. A venda tem" if loja_aberta else "O fogão está sem panela")
-	elif ferramenta == "cesta":
-		e2.por_ovos()
-	elif ferramenta == "caixa":
-		var n := mini(potes_balcao, CABE_CAIXA - potes)
-		if n <= 0:
-			n = 0
-			telas.avisar("A caixa está cheia. Leve até a venda" if potes_balcao else "Nenhum pote pronto no balcão")
-		na_caixa.append_array(no_balcao.slice(0, n))
-		no_balcao = no_balcao.slice(n)
-		_mostrar_carga()
-	elif mexido > 0.0:
-		telas.avisar("Alterne os botões do mouse para mexer")
-	elif leite < LITROS_POTE:
-		telas.avisar("Precisa de 10 L de leite na mão para um pote")
-	elif por_na_panela() <= 0.0:
-		telas.avisar("A panela está cheia: mexa" if na_panela > 0.0 else "Balcão cheio. Leve os potes na caixa: tecla 2")
-	else:
-		var l := por_na_panela()
-		_misturar("panela", na_panela, l, capim.get(ferramenta, 0.0))
-		na_panela += l
-		leite -= l
+	elif ferramenta == "caixa" and _pegar_potes():
+		pass
+	elif not por_na_mistura(true, true) and not _pegar_potes():
+		if na_panela > 0.0:
+			telas.avisar("O misturador está trabalhando" if tem.has("mexedor") else "Alterne os botões do mouse para mexer")
+		elif potes_balcao >= cabe_balcao():
+			telas.avisar("Balcão e caixa cheios. Leve os potes para vender")
+		else:
+			telas.avisar("Precisa de 10 L de leite para cada pote")
+
+
+func _pegar_potes() -> bool:
+	var n := mini(potes_balcao, cabe_caixa() - potes)
+	if n <= 0:
+		return false
+	na_caixa.append_array(no_balcao.slice(0, n))
+	no_balcao = no_balcao.slice(n)
+	if ferramenta != "caixa":
+		pegar("caixa")
+	_mostrar_carga()
+	return true
+
+
+## Põe na panela só o leite, só os ovos ou os dois. Com os dois, vai um ovo para cada pote de leite.
+func por_na_mistura(com_leite: bool, com_ovos: bool) -> bool:
+	if not tem.has("panela"):
+		return false
+	var l := por_na_panela() if com_leite else 0.0
+	var ovos := (e2.ovos_para(na_panela + l) if com_leite else e2.ovos_que_cabem()) if com_ovos else 0
+	if com_leite and com_ovos and l <= 0.0 and na_panela <= 0.0:
+		ovos = e2.ovos_que_cabem()      # sem leite nenhum: os ovos esperam na panela
+	if l <= 0.0 and ovos <= 0:
+		return false
+	if l > 0.0:
+		mexido *= na_panela / (na_panela + l)      # leite novo no meio: falta mexer a parte dele
+		var falta := l
+		for f: String in _vasilhas():
+			var sai := minf(cargas[f], falta)
+			if sai > 0.0:
+				_misturar("panela", na_panela, sai, capim.get(f, 0.0))
+				na_panela += sai
+				cargas[f] -= sai
+				falta -= sai
+		na_panela = roundf(na_panela)
 		ritmo = 0.0
-		_mostrar_carga()
+	if ovos > 0:
+		e2.por_ovos(ovos)
+	_mostrar_carga()
+	return true
 
 
-## Litros que vão da mão para a panela: só potes inteiros, e só o que o balcão ainda aguenta.
+## De onde sai o leite: primeiro o que está na mão.
+func _vasilhas() -> Array:
+	return ["balde", "carrinho"] if ferramenta == "balde" else ["carrinho", "balde"]
+
+
+## Litros que iriam agora para a panela: só potes inteiros, e só o que o balcão ainda aguenta.
 func por_na_panela() -> float:
-	var espaco := minf(cabe_panela(), (CABE_CAIXA - potes_balcao) * LITROS_POTE) - na_panela
-	return maxf(0.0, floorf(minf(leite, espaco) / LITROS_POTE) * LITROS_POTE)
+	var espaco := minf(cabe_panela(), (cabe_balcao() - potes_balcao) * LITROS_POTE) - na_panela
+	return maxf(0.0, floorf((minf(cargas.balde + cargas.carrinho, espaco) + 0.001) / LITROS_POTE) * LITROS_POTE)
 
 
 func _na_maquina() -> void:
 	if not tem.has("ordenhadeira"):
 		return
 	if cabe() <= 0.0:
-		telas.avisar("Pegue o balde ou o carrinho para levar o leite")
-		return
+		pegar("carrinho")
 	if tanque < 1.0:
 		return
 	var l := minf(floorf(tanque), cabe() - leite)
@@ -540,23 +599,41 @@ func mexer(parte: float) -> void:
 		telas.flutuar("+%d %s de %s" % [n, "pote" if n == 1 else "potes", Dados.dinheiro(feitos[0].valor)], FOGAO + Vector3(0, 1.7, 0.6), Color("fffdf2"), 1.4)
 		if potes_feitos == n:
 			anotar("whey", "Primeiro whey")
-			telas.anunciar("PRIMEIRO WHEY!", "O pote vale $ 50. Pegue com a caixa: tecla 2")
+			telas.anunciar("PRIMEIRO WHEY!", "O pote vale $ 50. Aperte E para pegar e leve à venda")
 		_mostrar_carga()
 
 
-# ------------------------------------------------------------------ mudar a vaca de lugar
+# ------------------------------------------------------------------ mudar a vaca e o galinheiro de lugar
 
-## Tira a vaca do lugar. Ela anda na frente do jogador até ele escolher onde pôr. Nunca é vendida.
 func soltar_vaca() -> void:
+	soltar("vaca")
+
+
+## Tira a vaca ou o galinheiro do lugar. Vai na frente do jogador até ele escolher onde pôr. Nunca é vendido.
+func soltar(qual: String) -> void:
 	if movendo:
 		return
 	movendo = true
-	_volta = _curral.transform
-	_giro_vaca = angle_difference(jogador.rotation.y, _curral.rotation.y)
-	_curral_corpo.collision_layer = 0
-	_curral_marca.visible = true
-	_anima.play("Armature|Walk")
+	levando = qual
+	_volta = _levado().transform
+	_giro_vaca = angle_difference(jogador.rotation.y, _levado().rotation.y)
+	_corpo_levado().collision_layer = 0
+	_marca().visible = true
+	if qual == "vaca":
+		_anima.play("Armature|Walk")
 	_levar_vaca()
+
+
+func _levado() -> Node3D:
+	return _curral if levando == "vaca" else e2.casa_das_galinhas()
+
+
+func _corpo_levado() -> StaticBody3D:
+	return _curral_corpo if levando == "vaca" else e2.corpo_do_galinheiro()
+
+
+func _marca() -> MeshInstance3D:
+	return _curral_marca if levando == "vaca" else e2.marca_do_galinheiro()
 
 
 func por_vaca() -> bool:
@@ -567,6 +644,9 @@ func por_vaca() -> bool:
 		telas.avisar("Aqui não cabe. Procure um lugar livre")
 		return false
 	_parar_vaca()
+	if levando == "galinheiro":
+		telas.avisar("Pronto: o galinheiro agora fica aqui")
+		return true
 	var c := e2.capim_em(_curral.position)
 	telas.avisar("Pronto: a vaca agora fica aqui" + (". Com este capim, o pote vale %d%% a mais" % roundi(c * 100.0) if c > 0.005 else ""))
 	return true
@@ -574,14 +654,20 @@ func por_vaca() -> bool:
 
 func devolver_vaca() -> void:
 	if movendo:
-		_curral.transform = _volta
+		_levado().transform = _volta
 		_parar_vaca()
 
 
 func _parar_vaca() -> void:
 	movendo = false
-	_curral_corpo.collision_layer = 1
-	_curral_marca.visible = false
+	_corpo_levado().collision_layer = 1
+	_marca().visible = false
+	if levando == "galinheiro":
+		e2.galinhas_em_casa()
+		var g := _levado().to_local(jogador.position)
+		if absf(g.x) < 2.3 and absf(g.z) < 1.8:
+			jogador.position = _levado().to_global(Vector3(0.35, 0.1, -2.9))
+		return
 	_anima.play("Armature|Idle")
 	# se o jogador ficou dentro dela, sai para o lado
 	var p := _curral.to_local(jogador.position)
@@ -590,21 +676,23 @@ func _parar_vaca() -> void:
 
 
 func _levar_vaca() -> void:
-	var p := jogador.position - jogador.global_basis.z * VACA_LONGE
-	_curral.position = Vector3(p.x, 0, p.z)
-	_curral.rotation.y = jogador.rotation.y + _giro_vaca
+	var p := jogador.position - jogador.global_basis.z * (VACA_LONGE if levando == "vaca" else GALINHEIRO_LONGE)
+	_levado().position = Vector3(p.x, 0, p.z)
+	_levado().rotation.y = jogador.rotation.y + _giro_vaca
 
 
 ## Dentro da cerca, sem encostar em nada e sem tapar a frente da venda e do fogão.
 func _lugar_livre() -> bool:
-	var p := _curral.position
+	var p := _levado().position
 	if absf(p.x) > TERRENO or absf(p.z) > TERRENO:
 		return false
-	var meio := _curral.to_global(_curral_meio)
-	for q: Vector3 in [VENDA + Vector3(0, 0, 2.4), FOGAO + Vector3(-0.3, 0, 1.9)] + e2.frentes():
-		if Vector2(meio.x - q.x, meio.z - q.z).length() < 2.3 + _curral_largo / 2.0:
+	var vaca := levando == "vaca"
+	var meio := _curral.to_global(_curral_meio) if vaca else p
+	var largo := _curral_largo if vaca else 4.2
+	for q: Vector3 in [VENDA + Vector3(0, 0, 2.4), FOGAO + Vector3(-0.3, 0, 1.9)] + e2.frentes(vaca):
+		if Vector2(meio.x - q.x, meio.z - q.z).length() < 2.3 + largo / 2.0:
 			return false
-	return vago(_curral.global_transform.translated_local(_curral_meio), Vector3(_curral_largo, 1.4, 3.4))
+	return vago(_levado().global_transform.translated_local(_curral_meio if vaca else Vector3.ZERO), Vector3(largo, 1.4, 3.4 if vaca else 4.0))
 
 
 ## Uma caixa deste tamanho cabe aqui, sem encostar em construção nem na vaca parada?
@@ -616,7 +704,7 @@ func vago(onde: Transform3D, tam: Vector3) -> bool:
 	c.transform = Transform3D(onde.basis.orthonormalized(), onde.origin + Vector3(0, 0.9, 0))
 	c.collision_mask = 1 | 16
 	if movendo:
-		c.exclude = [_curral_corpo.get_rid()]
+		c.exclude = [_corpo_levado().get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(c, 1).is_empty()
 
 
@@ -630,6 +718,36 @@ func proxima() -> Dictionary:
 		if not tem.has(c.id) and liberado(c):
 			return c
 	return {}
+
+
+## Onde se compra: vazio é na venda.
+static func lugar_de(c: Dictionary) -> String:
+	return {"fogao": "na cozinha", "galinheiro": "no galinheiro"}.get(c.get("onde", ""), "")
+
+
+## A próxima melhoria da máquina que está na frente do jogador.
+func melhoria_aqui() -> Dictionary:
+	if not loja_aberta or movendo or alvo == "":
+		return {}
+	for c: Dictionary in COMPRAS:
+		if c.get("onde", "") == alvo and not tem.has(c.id) and liberado(c):
+			return c
+	return {}
+
+
+## A tecla T precisa ficar apertada um instante.
+func _segurar(dt: float) -> void:
+	var c := melhoria_aqui()
+	var aperta := not robo and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_physical_key_pressed(KEY_T)
+	if segurando < 0.0 and aperta:      # já comprou: solte a tecla antes da próxima
+		return
+	if not aperta or c.is_empty() or dinheiro < c.preco:
+		segurando = 0.0
+		return
+	segurando += dt
+	if segurando >= SEGURAR_S:
+		comprar(c.id)
+		segurando = -1.0
 
 
 func comprar(id: String) -> bool:
@@ -650,9 +768,17 @@ func comprar(id: String) -> bool:
 			if _panela:
 				_panela.queue_free()
 			_panela = Formas.panela(_fogao, id == "panelao")
-			telas.anunciar("PANELA NOVA" if id == "panela" else "PANELA GRANDE", "Leve o leite até a cozinha. A caixa de whey é a tecla 2" if id == "panela" else "3 potes de uma vez")
+			telas.anunciar("PANELA NOVA" if id == "panela" else "PANELA GRANDE", "Leve o leite até a cozinha e aperte E" if id == "panela" else "3 potes de uma vez")
 		"ordenhadeira":
 			_ligar_maquina()
+			e2.comprar(id)
+		"carrinho2":
+			_carrinho.scale = Vector3(1.2, 1.2, 1.15)
+			telas.anunciar("CARRINHO DE 60 L", "Uma panela cheia em cada viagem")
+		"cesta2": telas.anunciar("CESTA DE 12 OVOS", "Ovos para duas panelas")
+		"caixa2": telas.anunciar("CAIXA DE 12 POTES", "O dobro de whey em cada venda")
+		"misturador2":
+			_panela.scale = Vector3.ONE * 1.22
 			e2.comprar(id)
 		_: e2.comprar(id)
 	_mostrar_carga()
@@ -702,8 +828,9 @@ func _physics_process(dt: float) -> void:
 			if not robo:
 				_contar_parado(dt)
 		_mirar()
+		_segurar(dt)
 		if tem.has("ordenhadeira"):
-			tanque = minf(TANQUE_L, tanque + AUTO_LPS * (Etapa2.VACAS_2 if tem.has("vaca2") else 1.0) * dt)
+			tanque = minf(cabe_tanque(), tanque + AUTO_LPS * (Etapa2.VACAS_2 if tem.has("vaca2") else 1.0) * dt)
 		e2.passo(dt)
 		if movendo:
 			cabe_aqui = _lugar_livre()
@@ -810,7 +937,7 @@ func _process(dt: float) -> void:
 	if not parado:
 		if movendo:
 			_levar_vaca()
-			_curral_marca.material_override = Malhas.material(Color(0.25, 0.8, 0.3, 0.55) if cabe_aqui else Color(0.9, 0.2, 0.15, 0.55), 0.0, true)
+			_marca().material_override = Malhas.material(Color(0.25, 0.8, 0.3, 0.55) if cabe_aqui else Color(0.9, 0.2, 0.15, 0.55), 0.0, true)
 		_andar(dt)      # a cada imagem, e não 60 vezes por segundo: em tela de 120 Hz o passo tremia
 	_vigiar(dt)
 	ceu.atualizar(Partida.hora())
@@ -848,7 +975,7 @@ func _process(dt: float) -> void:
 		colher.visible = not tem.has("mexedor")
 		colher.rotation.y = lerpf(colher.rotation.y, _colher, minf(1.0, dt * 14.0))
 	if _maquina:
-		_maquina.get_node("roda").rotation.z -= dt * 9.0 * float(tanque < TANQUE_L)
+		_maquina.get_node("roda").rotation.z -= dt * 9.0 * float(tanque < cabe_tanque())
 	var ir := destino()
 	_seta.visible = ir != Vector3.ZERO and not parado and not movendo
 	_seta.scale = Vector3.ONE * clampf(camera.global_position.distance_to(ir) / 7.0, 1.0, 5.0)
@@ -877,7 +1004,7 @@ func _mostrar_carga() -> void:
 	Formas.encher(_balde, cargas.balde / cabe_em("balde"))
 	Formas.encher(_balde_chao.get_child(0), fmod(leite, 10.0) / 10.0 if ferramenta == "carrinho" else cargas.balde / cabe_em("balde"))
 	for i in 3:
-		(_carrinho.get_node("tampa_%d" % i) as MeshInstance3D).material_override = Malhas.material(Formas.LEITE if cargas.carrinho >= (i + 1) * 10.0 - 0.01 else Formas.ESCURO)
+		(_carrinho.get_node("tampa_%d" % i) as MeshInstance3D).material_override = Malhas.material(Formas.LEITE if cargas.carrinho >= (i + 1) * cabe_em("carrinho") / 3.0 - 0.01 else Formas.ESCURO)
 	_mostrar_potes(_potes_mao, na_caixa)
 	_mostrar_potes(_potes_balcao, no_balcao)
 
@@ -897,6 +1024,12 @@ func _unhandled_input(e: InputEvent) -> void:
 			por_vaca()
 		elif e.physical_keycode == KEY_E:
 			usar()
+		elif e.physical_keycode == KEY_Q and alvo == "fogao":
+			if not por_na_mistura(true, false):
+				telas.avisar("Sem leite para pôr, ou a panela está cheia")
+		elif e.physical_keycode == KEY_F and alvo == "fogao":
+			if not por_na_mistura(false, true):
+				telas.avisar("Sem ovos para pôr, ou já tem um para cada pote")
 		elif e.physical_keycode == KEY_B:
 			if alvo == "venda" and loja_aberta:
 				telas.abrir_loja()
@@ -942,7 +1075,7 @@ func relatorio() -> String:
 	for d in diario:
 		var a: Array = COMPRAS.filter(func(c: Dictionary) -> bool: return c.id == d.id)
 		t += "%s  %s%s\n" % [relogio(d.t), d.nome, "   (alvo %s)" % relogio(a[0].alvo * 60.0) if a else ""]
-	t += "\nTempo: %s\nParado: %s\nJogando: %s\nVendido: %s\nCliques: %d\nViagens: %d\nAndou: %d m\nPotes: %d\nCom ovo: %d\nEntregas: %d\nVaca em: %d, %d (capim +%d%%)\n" % [relogio(tempo), relogio(ocioso), relogio(tempo - ocioso), Dados.dinheiro(vendido), apertadas, viagens, metros, potes_feitos, e2.ovos_usados, e2.entregas, roundi(vaca_em().x), roundi(vaca_em().z), roundi(e2.capim_em(vaca_em()) * 100.0)]
+	t += "\nTempo: %s\nParado: %s\nJogando: %s\nVendido: %s\nCliques: %d\nViagens: %d\nAndou: %d m\nPotes: %d\nCom ovo: %d\nEntregas: %d\nVaca em: %d, %d (capim +%d%%)\nGalinheiro mudou: %d\n" % [relogio(tempo), relogio(ocioso), relogio(tempo - ocioso), Dados.dinheiro(vendido), apertadas, viagens, metros, potes_feitos, e2.ovos_usados, e2.entregas, roundi(vaca_em().x), roundi(vaca_em().z), roundi(e2.capim_em(vaca_em()) * 100.0), e2.mudou]
 	if not robo:
 		DirAccess.make_dir_recursive_absolute("user://testes")
 		if not has_meta("arquivo"):

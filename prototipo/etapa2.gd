@@ -9,13 +9,13 @@ const CAPIM_ATE := 36.0       # daqui em diante o capim é o melhor
 const CAPIM_BONUS := 0.4      # quanto o pote vale a mais no melhor capim
 # ovos
 const OVO := 1.6              # o pote com ovo vale tantas vezes o comum
-const OVO_S := 6.0            # segundos para cada ovo
+const OVO_S := 5.0            # segundos para cada ovo
 const OVO_2 := 2.0            # os mesmos dois números, no galinheiro 2
-const OVO_S_2 := 4.0
-const CABE_NINHO := 6
-const CABE_CESTA := 6
+const OVO_S_2 := 2.5
+const CABE_NINHO := 12
+const CABE_CESTA := 6         # a melhoria dobra
 # mexedor e segunda vaca
-const MEXE_CPS := 2.5         # vale por tantos cliques em um segundo
+const MEXE_CPS := 6.0         # vale por tantos cliques em um segundo
 const VACAS_2 := 2.0          # com duas vacas, tantas vezes o leite
 # envasadora
 const CABE_PALETE := 32       # potes: 8 caixas de 4
@@ -48,6 +48,10 @@ var _s := 0.0
 var _fora := 0.0
 var _curva := Curve3D.new()
 var _galinheiro: Node3D
+var _galinheiro_corpo: StaticBody3D
+var _galinheiro_marca: MeshInstance3D
+var _galinhas: Array[Galinha] = []
+var mudou := 0                # quantas vezes o galinheiro trocou de lugar
 var _cesta: Node3D
 var _mexedor: Node3D
 var _carro: Node3D
@@ -109,6 +113,9 @@ func comprar(id: String) -> void:
 		"mexedor":
 			_mexedor = Fazenda3D.por(jogo.fogao(), "inicio/mexedor", Formas.PANELA)
 			jogo.telas.anunciar("MEXEDOR", "Ponha o leite e vá embora. Clicar ainda acelera")
+		"misturador2":
+			_mexedor.scale = Vector3.ONE * 1.22
+			jogo.telas.anunciar("MISTURADOR NÍVEL 2", "6 potes de uma vez. Na venda, já dá para carregar mais")
 		"vaca2": _montar_vaca()
 		"caminhonete": _montar_caminhao()
 		"galinheiro2": _trocar_galinheiro()
@@ -124,13 +131,52 @@ func _montar_galinheiro() -> void:
 	_galinheiro = Fazenda3D.por(self, "inicio/galinheiro", onde)
 	var d := Prototipo.FOGAO + Vector3(0, 0, 4) - onde
 	_galinheiro.rotation.y = atan2(-d.x, -d.z)      # os ninhos olham para a cozinha
-	Formas.parede(_galinheiro, Vector3(3.6, 2.6, 2.4), Vector3(0, 1.3, 0.1))
+	_equipar_galinheiro()
 	ovos_ninho = 3
-	for i in 4:
+	_soltar_galinhas(4)
+	jogo.telas.anunciar("GALINHEIRO", "Pegue os ovos e ponha na panela com o leite. A corda muda ele de lugar")
+
+
+func _equipar_galinheiro() -> void:
+	_galinheiro_corpo = Formas.parede(_galinheiro, Vector3(3.6, 2.6, 2.4), Vector3(0, 1.3, 0.1))
+	_galinheiro_marca = Malhas.cilindro(_galinheiro, 2.8, 0.02, Vector3(0, 0.05, 0), Color.WHITE)
+	_galinheiro_marca.visible = false
+
+
+func _soltar_galinhas(n: int) -> void:
+	for i in n:
 		var g := Galinha.new()
-		g.casa = _galinheiro.to_global(Vector3(-1.0 + i * 0.7, 0, -3.6))
+		_galinhas.append(g)
+		g.casa = _casa_da(_galinhas.size() - 1)
 		add_child(g)
-	jogo.telas.anunciar("GALINHEIRO", "Pegue os ovos com a cesta, tecla 5, e ponha na panela com o leite")
+
+
+func _casa_da(i: int) -> Vector3:
+	return _galinheiro.to_global(Vector3(-1.2 + 0.8 * (i % 4), 0, -3.6 - 0.9 * floorf(i / 4.0)))
+
+
+## O galinheiro mudou de lugar: as galinhas vão junto.
+func galinhas_em_casa() -> void:
+	mudou += 1
+	for i in _galinhas.size():
+		_galinhas[i].mudar(_casa_da(i))
+
+
+func casa_das_galinhas() -> Node3D:
+	return _galinheiro
+
+
+func corpo_do_galinheiro() -> StaticBody3D:
+	return _galinheiro_corpo
+
+
+func marca_do_galinheiro() -> MeshInstance3D:
+	return _galinheiro_marca
+
+
+## O chão ocupado, para a pracinha abrir espaço.
+func no_chao() -> Array:
+	return [Rect2(_galinheiro.position.x - 2.6, _galinheiro.position.z - 2.6, 5.2, 5.2)] if _galinheiro else []
 
 
 ## O galinheiro 2 entra no lugar do primeiro. Os ovos que estavam no ninho continuam lá.
@@ -138,13 +184,10 @@ func _trocar_galinheiro() -> void:
 	var velho := _galinheiro
 	_galinheiro = Fazenda3D.por(self, "fabrica/galinheiro_2", velho.position)
 	_galinheiro.rotation = velho.rotation
-	Formas.parede(_galinheiro, Vector3(3.6, 2.6, 2.4), Vector3(0, 1.3, 0.1))
 	velho.queue_free()
-	for i in 3:
-		var g := Galinha.new()
-		g.casa = _galinheiro.to_global(Vector3(-1.2 + i, 0, -4.4))
-		add_child(g)
-	jogo.telas.anunciar("GALINHEIRO 2", "Ovos melhores e mais depressa: o pote com ovo vale o dobro")
+	_equipar_galinheiro()
+	_soltar_galinhas(3)
+	jogo.telas.anunciar("GALINHEIRO 2", "O dobro de ovos, e o pote com ovo vale o dobro")
 
 
 ## A envasadora recebe os potes da panela, e o palete abastece a caminhonete.
@@ -236,9 +279,9 @@ func no_mapa() -> Array:
 
 
 ## Os lugares onde o jogador fica em pé: a vaca não pode tapar.
-func frentes() -> Array:
+func frentes(com_galinheiro := true) -> Array:
 	var f := []
-	if _galinheiro:
+	if _galinheiro and com_galinheiro:
 		f.append(_galinheiro.to_global(Vector3(0.35, 0, -2.9)))
 	if caminhao != "":
 		f.append(ROTA[0] + Vector3(3.4, 0, 0))
@@ -254,27 +297,31 @@ func usar(alvo: String) -> void:
 
 func _pegar_ovos() -> void:
 	if jogo.ferramenta != "cesta":
-		jogo.telas.avisar("Para pegar os ovos, use a cesta: tecla 5")
-		return
-	var n := mini(ovos_ninho, CABE_CESTA - ovos_cesta)
+		jogo.pegar("cesta")
+	var n := mini(ovos_ninho, cabe_cesta() - ovos_cesta)
 	if n <= 0:
-		jogo.telas.avisar("A cesta está cheia" if ovos_cesta >= CABE_CESTA else "Ainda não tem ovo. Sai um a cada %d segundos" % ovo_s())
+		jogo.telas.avisar("A cesta está cheia" if ovos_cesta >= cabe_cesta() else "Ainda não tem ovo. Sai um a cada %d segundos" % ovo_s())
 		return
 	ovos_ninho -= n
 	ovos_cesta += n
 	jogo.telas.flutuar("+%d %s" % [n, "ovo" if n == 1 else "ovos"], _galinheiro.to_global(Vector3(0.35, 1.5, -1.4)), Color("fffdf2"))
 
 
-## Um ovo por pote que está na panela.
-func cabem_ovos() -> int:
-	return mini(ovos_cesta, roundi(jogo.na_panela / Prototipo.LITROS_POTE) - ovos_panela)
+func cabe_cesta() -> int:
+	return CABE_CESTA * (2 if jogo.tem.has("cesta2") else 1)
 
 
-func por_ovos() -> void:
-	var n := cabem_ovos()
-	if n <= 0:
-		jogo.telas.avisar("Primeiro o leite na panela" if jogo.na_panela <= 0.0 else "Pegue ovos no galinheiro" if ovos_cesta == 0 else "Já tem um ovo para cada pote")
-		return
+## Quantos ovos da cesta combinam com esta quantidade de leite: um por pote.
+func ovos_para(litros: float) -> int:
+	return clampi(roundi(litros / Prototipo.LITROS_POTE) - ovos_panela, 0, ovos_cesta)
+
+
+## Quantos ainda cabem na panela, mesmo sem leite.
+func ovos_que_cabem() -> int:
+	return ovos_para(jogo.cabe_panela())
+
+
+func por_ovos(n: int) -> void:
 	ovos_cesta -= n
 	ovos_panela += n
 	jogo.telas.flutuar("+%d %s na panela" % [n, "ovo" if n == 1 else "ovos"], Prototipo.FOGAO + Vector3(0, 1.7, 0.6), Color("ffd84d"))
@@ -287,7 +334,7 @@ func fazer_potes(n: int, capim: float) -> Array[Dictionary]:
 		var com := i < ovos_panela
 		feitos.append({"ovo": com, "valor": roundf(Prototipo.WHEY * (1.0 + capim) * (ovo_vale() if com else 1.0))})
 	ovos_usados += mini(ovos_panela, n)
-	ovos_panela = 0
+	ovos_panela -= mini(ovos_panela, n)      # ovo que sobrou espera a próxima panela
 	return feitos
 
 
@@ -347,7 +394,7 @@ func _chegar() -> void:
 # ------------------------------------------------------------------ passo
 
 func passo(dt: float) -> void:
-	if _galinheiro and ovos_ninho < CABE_NINHO:
+	if _galinheiro and ovos_ninho < CABE_NINHO and not (jogo.movendo and jogo.levando == "galinheiro"):
 		_choca += dt
 		if _choca >= ovo_s():
 			_choca = 0.0
@@ -390,10 +437,10 @@ func _por_na_rota() -> void:
 func _process(dt: float) -> void:
 	_cesta.visible = jogo.ferramenta == "cesta"
 	for i in CABE_CESTA:
-		(_cesta.get_node("ovo_%d" % (i + 1)) as Node3D).visible = i < ovos_cesta
+		(_cesta.get_node("ovo_%d" % (i + 1)) as Node3D).visible = i * cabe_cesta() < ovos_cesta * CABE_CESTA
 	if _galinheiro:
-		for i in CABE_NINHO:
-			(_galinheiro.get_node("ovo_%d" % (i + 1)) as Node3D).visible = i < ovos_ninho
+		for i in 6:      # cada ovo à vista vale por dois
+			(_galinheiro.get_node("ovo_%d" % (i + 1)) as Node3D).visible = i * 2 < ovos_ninho
 	if jogo.parado:
 		return
 	if _mexedor and jogo.na_panela > 0.0:

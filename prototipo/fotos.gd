@@ -101,10 +101,24 @@ func _ready() -> void:
 	print("CAPIM perto ", snappedf(j.e2.capim_em(Vector3(8, 0, -40)), 0.01), " antiga ", snappedf(j.e2.capim_em(Prototipo.VACA), 0.01), " longe ", snappedf(j.e2.capim_em(Vector3(0, 0, 10)), 0.01))
 	await _em(Vector3(0, 0.1, -20), Vector3(-6, 0.5, 5), "13_pasto")
 	j.dinheiro = 50000.0
-	for c in ["galinheiro", "mexedor", "vaca2", "caminhonete"]:
+	for c in ["galinheiro", "mexedor"]:
 		print("COMPRA ", c, " ", j.comprar(c))
+	j.jogador.position = Prototipo.FOGAO + Vector3(-0.3, 0.1, 1.9)
+	_olhar(Prototipo.FOGAO + Vector3(-0.2, 1.0, 0))
+	await _fis(6)
+	await _foto("26_melhorar", 4)
+	_tecla(KEY_T, true)
+	await _fis(15)
+	print("SEGURAR meio ", j.tem.has("misturador2"), " ", snappedf(j.segurando, 0.1))
+	await _fis(40)
+	print("SEGURAR fim ", j.tem.has("misturador2"), " vaca2 ", j.tem.has("vaca2"))
+	_tecla(KEY_T, false)
 	j.telas.abrir_loja()
+	await _foto("27_novidades")
+	j.telas.abrir_loja("itens")
 	await _foto("14_loja")
+	for c in ["carrinho2", "cesta2", "caixa2", "vaca2", "caminhonete"]:
+		print("COMPRA ", c, " ", j.comprar(c))
 	j.telas.fechar()
 	await get_tree().create_timer(0.3).timeout
 	j.jogador.position = j.e2.frentes()[0] + Vector3(0, 0.1, 0)
@@ -123,17 +137,22 @@ func _ready() -> void:
 	j.leite = 30.0
 	j.capim.carrinho = 0.4
 	await _fis(6)
-	await _apertar(KEY_E)
-	await _apertar(KEY_5)
-	await _apertar(KEY_E)
+	j.leite = 60.0
+	j.e2.ovos_cesta = 4
+	await _foto("28_ambos", 6)
+	await _apertar(KEY_F)
+	print("SO OVOS panela ", j.na_panela, " L, ovos ", j.e2.ovos_panela)
+	j.pegar("cesta")
+	await _apertar(KEY_Q)
+	print("SO LEITE com a cesta na mão: panela ", j.na_panela, " L, ovos ", j.e2.ovos_panela, " carrinho ", j.cargas.carrinho)
 	print("PANELA ", j.na_panela, " L, ovos ", j.e2.ovos_panela)
 	await _foto("17_mexedor", 8)
 	var t := j.tempo
 	while j.na_panela > 0.0 and j.tempo - t < 40.0:
 		await get_tree().physics_frame
 	print("MEXEU sozinho em ", snappedf(j.tempo - t, 0.1), " s: ", j.no_balcao)
-	await _apertar(KEY_2)
 	await _apertar(KEY_E)
+	print("POTES na mão ", j.ferramenta, " ", j.potes, " balcao ", j.potes_balcao)
 	await _foto("18_potes_ovo", 8)
 	j.jogador.position = j.e2.frentes()[1] + Vector3(0, 0.1, 0)
 	_olhar(j.e2.alvos()[1][1])
@@ -189,6 +208,25 @@ func _ready() -> void:
 	await _fis(6)
 	await _foto("22_duas_vacas", 8)
 	print("DUAS VACAS poe ", j.por_vaca(), " capim ", snappedf(j.e2.capim_em(j.vaca_em()), 0.01))
+	j.jogador.position = j.e2.frentes()[0] + Vector3(0, 0.1, 0)
+	_olhar(j.e2.alvos()[0][1])
+	await _fis(6)
+	j.pegar("corda")
+	await _apertar(KEY_E)
+	print("GALINHEIRO na corda ", j.movendo, " ", j.levando)
+	j.jogador.position = Vector3(20, 0.1, -20)
+	j.jogador.rotation.y = 0.0
+	await _fis(6)
+	await _foto("29_galinheiro_corda", 6)
+	print("GALINHEIRO poe ", j.por_vaca(), " em ", j.e2.casa_das_galinhas().position.snappedf(0.1))
+	await _fis(6)
+	await _foto("30_galinheiro_novo", 6)
+	j.soltar("galinheiro")
+	j.jogador.position = Prototipo.VENDA + Vector3(0, 0.1, 7)
+	await _fis(6)
+	print("GALINHEIRO na venda recusa ", not j.por_vaca())
+	j.devolver_vaca()
+	print("GALINHEIRO devolve ", j.e2.casa_das_galinhas().position.snappedf(0.1), " corpo ", j.e2.corpo_do_galinheiro().collision_layer)
 	get_tree().quit()
 
 
