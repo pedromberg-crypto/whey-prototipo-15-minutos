@@ -166,7 +166,7 @@ func _ready() -> void:
 	print("CARGA ", j.e2.carga, " alvo ", j.alvo)
 	var antes := j.dinheiro
 	await _apertar(KEY_E)
-	_olhar(j.e2.ROTA[1] + Vector3(0, 1, 0))
+	_olhar(Vector3(j.e2.LADO, 0, j.e2.VAGA.z) + Vector3(0, 1, 0))
 	await get_tree().create_timer(0.9).timeout
 	await _foto("20_saindo", 2)
 	t = j.tempo
