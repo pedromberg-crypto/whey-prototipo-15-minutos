@@ -344,6 +344,13 @@ func _montar() -> void:
 			add_child(col)
 			physics_material_override = PhysicsMaterial.new()
 			physics_material_override.friction = 1.0
+			# só a lona puxa: sem esta lateral parada, o pote caído ao lado era levado rente ao chão, por baixo da esteira
+			var lateral := StaticBody3D.new()
+			lateral.collision_mask = 0
+			lateral.collision_layer = Produto.LATERAL
+			Malhas.colisao(lateral, Vector3(1.03, a + 0.9, 1.03), Vector3(0, (a - 1.1) / 2.0, 0))      # desce 1 m no chão: quem fica preso sai de lado, e não para baixo
+			add_child(lateral)
+			visibility_changed.connect(func() -> void: lateral.collision_layer = Produto.LATERAL if visible else 0)      # na mão do jogador, não bate em nada
 			return
 	Malhas.colisao(self, Vector3(t.x, a, t.y), Vector3(0, a / 2, 0))
 

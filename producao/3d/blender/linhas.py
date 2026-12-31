@@ -171,12 +171,12 @@ p.cx((0.34, 0.12, 0.34), CONC, 0, 0.06, 0, q=0.018, v=0.03)
 p.cx((0.12, 0.12, 0.12), ACO, 0, 0.15, 0)
 grava("cano_juncao", {"corpo": p})
 p = Peca()      # mesa de esferas: onde esteiras se juntam, se dividem ou se cruzam
-p.cx((1.06, 0.13, 1.06), TEAL, 0, 0.53, 0, q=0.015)
+p.cx((1.06, 0.11, 1.06), TEAL, 0, 0.515, 0, q=0.015)
 p.cx((1.075, 0.022, 1.075), NATA, 0, 0.53, 0)
-p.cx((0.98, 0.012, 0.98), CINZA, 0, 0.597, 0)
+p.cx((0.98, 0.012, 0.98), CINZA, 0, 0.572, 0)
 for i in range(7):
     for k in range(7):
-        p.bola((0.042, 0.03, 0.042), CLARO, -0.39 + i * 0.13, 0.602, -0.39 + k * 0.13, sub=1, mat=METAL)
+        p.bola((0.042, 0.03, 0.042), CLARO, -0.39 + i * 0.13, 0.573, -0.39 + k * 0.13, sub=1, mat=METAL)
 for x in (0.49, -0.49):
     for z in (0.49, -0.49):
         p.cx((0.1, 0.17, 0.1), AMAR_MESA, x, 0.6, z, q=0.015)
