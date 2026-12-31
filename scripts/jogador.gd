@@ -599,6 +599,8 @@ func _physics_process(dt: float) -> void:
 	if is_on_floor() and livre() and Input.is_physical_key_pressed(KEY_SPACE):
 		velocity.y = 6.0
 	move_and_slide()
+	if not mundo.paisagem.dentro:
+		Som.passos(self, dt)
 	if segurando:
 		if is_instance_valid(segurando):
 			var p := camera.global_position - camera.global_basis.z * distancia

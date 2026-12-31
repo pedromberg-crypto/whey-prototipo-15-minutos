@@ -1,6 +1,6 @@
 class_name TelaPreferencias
 extends RefCounted
-## Tecla O, ou pelo menu: a voz geral, o microfone, o volume, quem silenciar e o mapa para o mentor.
+## Tecla O, ou pelo menu: a voz geral, os volumes, o microfone, quem silenciar e o mapa para o mentor.
 
 var hud: Hud
 var fundo: Control
@@ -9,6 +9,7 @@ var _mic: Button
 var _mapa: Button
 var _passos: Button
 var _volume := HSlider.new()
+var _sons := HSlider.new()
 var _aparelho := OptionButton.new()
 var _nivel := ProgressBar.new()
 var _teste: Label
@@ -35,17 +36,14 @@ func _init(h: Hud) -> void:
 	g.add_theme_constant_override("h_separation", 16)
 	g.add_theme_constant_override("v_separation", 12)
 	esq.add_child(g)
-	Estilo.texto(g, "Volume das vozes", 16, Estilo.TINTA, true)
-	_volume.max_value = 2.0
-	_volume.step = 0.05
-	_volume.custom_minimum_size = Vector2(300, 28)
-	_volume.focus_mode = Control.FOCUS_NONE
-	_volume.add_theme_stylebox_override("slider", Estilo.caixa(Estilo.BEIRA, 5, 5))
-	_volume.add_theme_stylebox_override("grabber_area", Estilo.caixa(Estilo.VERDE, 5, 5))
-	_volume.add_theme_stylebox_override("grabber_area_highlight", Estilo.caixa(Estilo.VERDE, 5, 5))
+	_barra(g, _sons, "Sons do jogo", 1.0)
+	_sons.value_changed.connect(func(x: float) -> void: Rede.volume_sons = x)
+	_sons.drag_ended.connect(func(_m: bool) -> void:
+		Rede.gravar()
+		Som.tela("comprar"))
+	_barra(g, _volume, "Volume das vozes", 2.0)
 	_volume.value_changed.connect(func(x: float) -> void: Rede.volume_voz = x)
 	_volume.drag_ended.connect(func(_m: bool) -> void: Rede.gravar())
-	g.add_child(_volume)
 	Estilo.texto(g, "Aparelho", 16, Estilo.TINTA, true)
 	Estilo.botao(_aparelho, Color("a07a4c"), 15)
 	_aparelho.custom_minimum_size = Vector2(300, 40)
@@ -85,6 +83,18 @@ func _init(h: Hud) -> void:
 	fundo.visible = false
 
 
+func _barra(g: Control, b: HSlider, nome: String, ate: float) -> void:
+	Estilo.texto(g, nome, 16, Estilo.TINTA, true)
+	b.max_value = ate
+	b.step = 0.05
+	b.custom_minimum_size = Vector2(300, 28)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_stylebox_override("slider", Estilo.caixa(Estilo.BEIRA, 5, 5))
+	b.add_theme_stylebox_override("grabber_area", Estilo.caixa(Estilo.VERDE, 5, 5))
+	b.add_theme_stylebox_override("grabber_area_highlight", Estilo.caixa(Estilo.VERDE, 5, 5))
+	g.add_child(b)
+
+
 func _chave(pai: Control, nome: String, texto: String, muda: Callable) -> Button:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Estilo.caixa(Estilo.CARTAO, 10, 10, Estilo.BEIRA, 3))
@@ -108,6 +118,7 @@ func _chave(pai: Control, nome: String, texto: String, muda: Callable) -> Button
 
 func abrir() -> void:
 	_volume.set_value_no_signal(Rede.volume_voz)
+	_sons.set_value_no_signal(Rede.volume_sons)
 	_aparelho.clear()
 	for a in AudioServer.get_input_device_list():
 		_aparelho.add_item("Padrão do computador" if a == "Default" else a)

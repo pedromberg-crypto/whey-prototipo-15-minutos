@@ -55,6 +55,7 @@ var voz := false                         # conversa por voz nas visitas. Começa
 var respondeu_voz := false
 var microfone := true
 var volume_voz := 1.0
+var volume_sons := 0.8
 var aparelho := ""                       # nome do microfone escolhido. Vazio = o padrão do computador
 var mudos := {}                          # jogador -> nome de quem eu silenciei
 var visita := {}                         # a fazenda que estou visitando, ou vazio na minha
@@ -602,7 +603,7 @@ func carregar() -> void:
 	var lido := _lido(arquivo)
 	if gaveta != "" and lido[1] == 0:      # conta nova aqui: do computador, só o que é do aparelho
 		var do_computador := _lido(_comum[0])[0] as ConfigFile
-		for k: String in ["aparelho", "volume_voz", "minima", "site", "sabe_ausente", "sabe_modos"]:
+		for k: String in ["aparelho", "volume_voz", "volume_sons", "minima", "site", "sabe_ausente", "sabe_modos"]:
 			if do_computador.has_section_key("jogador", k):
 				(lido[0] as ConfigFile).set_value("jogador", k, do_computador.get_value("jogador", k))
 	perdeu = lido[1] == 0 and (FileAccess.file_exists(arquivo) or FileAccess.file_exists(arquivo + ".copia"))
@@ -630,6 +631,7 @@ func carregar() -> void:
 	respondeu_voz = c.get_value("jogador", "respondeu_voz", false)
 	microfone = c.get_value("jogador", "microfone", true)
 	volume_voz = clampf(c.get_value("jogador", "volume_voz", 1.0), 0.0, 2.0)
+	volume_sons = clampf(c.get_value("jogador", "volume_sons", 0.8), 0.0, 1.0)
 	aparelho = c.get_value("jogador", "aparelho", "")
 	mudos = c.get_value("jogador", "mudos", {})
 	compra = c.get_value("jogador", "compra", "")
@@ -652,7 +654,7 @@ func carregar() -> void:
 
 func gravar() -> void:
 	var c := ConfigFile.new()
-	for k: String in ["modo", "sabe_modos", "chave", "nome", "metrica", "respondeu", "mapa", "soube_mapa", "tirar_mapa", "mapa_em", "passos", "soube_passos", "tirar_passos", "cara", "porta", "senha_porta", "senha_foi", "soube_porta", "voz", "respondeu_voz", "microfone", "volume_voz", "aparelho", "mudos", "compra", "minima", "site", "sabe_ausente", "conta", "acesso_de", "outro", "recusou"]:
+	for k: String in ["modo", "sabe_modos", "chave", "nome", "metrica", "respondeu", "mapa", "soube_mapa", "tirar_mapa", "mapa_em", "passos", "soube_passos", "tirar_passos", "cara", "porta", "senha_porta", "senha_foi", "soube_porta", "voz", "respondeu_voz", "microfone", "volume_voz", "volume_sons", "aparelho", "mudos", "compra", "minima", "site", "sabe_ausente", "conta", "acesso_de", "outro", "recusou"]:
 		c.set_value("jogador", k, get(k))
 	c.set_value("jogador", "inteiro", true)      # o último: se falta, o arquivo foi cortado
 	_trocar_arquivo(c.encode_to_text())

@@ -1,6 +1,6 @@
 # Whey to a Billion: protótipo dos 15 minutos
 
-Protótipo do começo do jogo, com formas simples. Serve para testar o ritmo, da primeira ordenha até a primeira ordenhadeira. Não tem som, não salva e não usa internet durante o jogo.
+Protótipo do começo do jogo, com formas simples. Serve para testar o ritmo, da primeira ordenha até a primeira ordenhadeira. Não salva e não usa internet durante o jogo.
 
 ## Rodar no Windows
 
@@ -19,11 +19,19 @@ Na primeira vez ele baixa o Godot 4.7.2 do site oficial e prepara os modelos. De
 - E, de frente para a porta da casa: entrar e sair.
 - O mini mapa, no canto de baixo à direita, gira com o jogador. O N mostra o norte.
 - O rodapé mostra os comandos de cada lugar.
-- Esc: parar e ajustar a velocidade do mouse.
+- Esc: parar e ajustar a velocidade do mouse e o volume dos sons.
 
 O tempo de cada compra fica em `%APPDATA%\Godot\app_userdata\Whey prototipo 15 minutos\testes`.
 
 O código do protótipo está em `prototipo/`. O resto é a base da versão 0.32.0 do jogo.
+
+## Sons
+
+Os arquivos ficam em `sons/`, todos de uso livre (origem de cada um em [`sons/ORIGEM.md`](sons/ORIGEM.md)). Quem toca é `scripts/som.gd`: cada som sai do lugar da coisa e some com a distância, com um limite de sons ao mesmo tempo.
+
+- `Som.aqui("por", posicao)`: um som em um ponto.
+- `Som.fonte(objeto, "vaca")`: algo que soa sozinho enquanto existir.
+- `Som.tela("comprar")`: botões e avisos, sem lugar.
 
 ## Levar para o jogo
 

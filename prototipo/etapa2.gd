@@ -326,6 +326,7 @@ func _montar_caminhao() -> void:
 		p.visible = false
 		_na_cacamba.append(p)
 	caminhao = "parada"
+	Som.fonte(_carro, "motor", func() -> bool: return caminhao in ["indo", "voltando"] and not jogo.parado)
 	_por_na_rota()
 	_carro.rotation.y = PI / 2.0
 	jogo.telas.anunciar("CAMINHONETE", "Ao lado da cozinha. Ponha os potes e mande para a cidade")
@@ -384,6 +385,7 @@ func _do_palete() -> void:
 		return
 	jogo.na_caixa.append_array(no_palete.slice(0, n))
 	no_palete = no_palete.slice(n)
+	Som.aqui("tirar", _palete.global_position)
 	jogo.telas.flutuar("+%d potes" % n if n > 1 else "+1 pote", _palete.to_global(Vector3(0, 1.5, 0)), Color("fffdf2"))
 	_mostrar_palete()
 	jogo._mostrar_carga()
@@ -398,6 +400,7 @@ func _pegar_ovos() -> void:
 		return
 	ovos_ninho -= n
 	ovos_cesta += n
+	Som.aqui("tirar", _galinheiro.global_position)
 	jogo.telas.flutuar("+%d %s" % [n, "ovo" if n == 1 else "ovos"], _galinheiro.to_global(Vector3(0.35, 1.5, -1.4)), Color("fffdf2"))
 
 
@@ -465,6 +468,7 @@ func valor_da_carga() -> float:
 
 func _partir(sozinha := false) -> void:
 	caminhao = "indo"
+	Som.aqui("partida", _carro.global_position)
 	_automatica = sozinha
 	_s = 0.0
 	_carro_corpo.collision_layer = 0

@@ -150,6 +150,7 @@ func comprar(id: String) -> void:
 	if jogo.milho.montou(id, n) or jogo.exporta.montou(id):
 		return
 	if tipo_de(id) == "curral":
+		Som.fonte(n, "vaca")
 		_total[id] = Malhas.texto(n, "", Vector3(0.7, 2.03, -2.95), 40, Color.WHITE, Vector3(0, 180, 0))
 		_por_no_curral(id)
 		if id == "curral":
@@ -260,6 +261,7 @@ func usar(q: String) -> void:
 				leite += sai
 				jogo.cargas[f] -= sai
 				falta -= sai
+		Som.aqui("despejar", pecas[q].global_position)
 		jogo._mostrar_carga()
 	else:
 		var n := mini(jogo.e2.ovos_cesta, CABE_OVOS - ovos)
@@ -895,6 +897,8 @@ func construir(l: Dictionary, f: Dictionary, virado: bool, h := 0.0) -> String:
 		linhas.append(l)
 	_base = {}
 	_livres.clear()
+	if not jogo.preparando:
+		Som.aqui("por", l.pontos[-1])
 	if not jogo.preparando and not _calado:      # o ponto de partida desenha tudo de uma vez, no fim
 		_desenhar_todas()
 		_assentar(l)
@@ -2134,6 +2138,8 @@ func comprar_vaca(q: String) -> bool:
 	if not c or jogo.dinheiro < c.preco:
 		return false
 	jogo.dinheiro -= c.preco
+	if not jogo.preparando:
+		Som.tela("comprar")
 	_por_no_curral(q)
 	jogo.anotar("mais_vaca", "Vaca %d no %s" % [vacas[q], "curral" if q == "curral" else "segundo curral"])
 	jogo.telas.anunciar("MAIS UMA VACA", "+12 potes por minuto de leite")
