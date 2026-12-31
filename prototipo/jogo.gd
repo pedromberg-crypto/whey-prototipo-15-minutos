@@ -520,6 +520,7 @@ func usar() -> void:
 		return
 	match alvo:
 		"venda": _na_venda()
+		"quadro": telas.equipe()
 		"fogao": _no_fogao()
 		"porta": paisagem.passar_porta(jogador, Rede.nome)
 		"vaca":
@@ -1309,7 +1310,7 @@ func _mirar() -> void:
 	for o: Array in [["vaca", vaca_em(Vector3(0, 0.7, 0.2))], ["venda", VENDA + Vector3(0, 1.1, 0.6)], ["fogao", FOGAO + Vector3(-0.3, 0.9, 0)]] + e2.alvos() + linhas.alvos():
 		var p: Vector3 = o[1]
 		var v := p - camera.global_position
-		if Vector2(v.x, v.z).length() > (ALCANCE + 1.0 if o[0] in ["venda", "galinheiro", "caminhonete", "palete"] or linhas.pecas.has(o[0]) else ALCANCE):
+		if Vector2(v.x, v.z).length() > (ALCANCE + 1.0 if o[0] in ["venda", "galinheiro", "caminhonete", "palete", "quadro"] or linhas.pecas.has(o[0]) else ALCANCE):
 			continue
 		var reto := frente.dot(v.normalized())
 		if reto > melhor:
@@ -1428,6 +1429,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			usar()
 		elif e.physical_keycode == KEY_K and planta.ligada:
 			telas.arvore()
+		elif e.physical_keycode == KEY_J and planta.ligada:
+			telas.equipe()
+		elif e.physical_keycode == KEY_F and Linhas.tipo_de(alvo) == "lavoura" and Maquinas.e_copia(alvo) and not linhas.tipo_na_mao():
+			planta.trocar_grao(alvo)
 		elif e.physical_keycode == KEY_G and Maquinas.e_copia(alvo):
 			planta.mudar_nivel(alvo, planta.fichas[alvo].nivel - 1)
 		elif e.physical_keycode in [KEY_Q, KEY_F] and Linhas.tipo_de(alvo) == "curral" and Maquinas.e_copia(alvo) and not linhas.tipo_na_mao():

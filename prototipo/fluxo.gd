@@ -5,9 +5,9 @@ extends RefCounted
 
 const BALDE_S := 5.0          # as contas do último minuto, de 5 em 5 segundos
 const BALDES := 12
-const SAI := ["curral", "galinheiro", "granja", "lavoura", "misturador", "panela", "extratora", "vaca"]      # destas interessa o que sai. Das outras, o que entra
+const SAI := ["curral", "galinheiro", "granja", "lavoura", "misturador", "panela", "extratora", "vaca", "tanque"]      # destas interessa o que sai. Das outras, o que entra
 const UNIDADE := {"vaca": "L", "curral": "L", "receptor": "L", "galinheiro": "ovos", "granja": "ovos", "deposito": "ovos", "lavoura": "sacas", "silo": "sacas", "moinho": "sacas",
-	"extratora": "hipercalóricos", "misturador": "potes", "panela": "potes", "envasadora": "potes", "conteiner": "potes", "caminhonete": "potes", "envase": "potes", "doca": "potes", "refinadora": "potes", "encaixotadora": "potes"}
+	"extratora": "hipercalóricos", "misturador": "potes", "panela": "potes", "envasadora": "potes", "conteiner": "potes", "caminhonete": "potes", "envase": "potes", "doca": "potes", "refinadora": "potes", "tanque": "peixes", "prensa": "peixes", "organizador": "ovos", "encaixotadora": "potes"}
 const DIVIDEM := ["receptor", "deposito", "moinho"]      # o silo escolhe nele mesmo
 
 var li: Linhas

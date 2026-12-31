@@ -45,7 +45,7 @@ func _initialize() -> void:
 			print("      ", q, " nível ", pl.fichas[q].nivel, ": ", roundi(pl.agora(q)), " de ", roundi(pl.limite(q)), " ", pl._diz_motivo(q))
 	# o dinheiro que entrou confere com a conta
 	for x: Dictionary in pl.faixas:
-		var doca: Dictionary = pl.fichas[x.pecas[6]]
+		var doca: Dictionary = pl.fichas[x.doca]
 		var soma := 0.0
 		var potes := 0.0
 		for v: Array in doca.get("vales", []).slice(-1):      # a última carga: as do começo ainda são de fábrica enchendo
@@ -73,5 +73,28 @@ func _initialize() -> void:
 	for s: String in ["pasto", "rebanho", "reguladas", "maxima", "concentrado"]:
 		pl.trocar_skill(s)
 	_confere("habilidades aumentam", pl.total_previsto().valor > antes, [roundi(antes), roundi(pl.total_previsto().valor)])
+	pl.skill.clear()
+	# trocar o grão muda o produto até o fim da linha
+	var lav: String = pl.faixas[7].pecas[0]
+	pl.trocar_grao(lav, "milho")
+	_confere("amendoim vira milho", pl.produto(pl.faixas[7].pecas[1]) == "hipercalórico" and absf(pl.previsto(pl.grupo_de(lav)).valor - 30.0 * 300.0) < 1.0, pl.previsto(pl.grupo_de(lav)))
+	var lav6: String = pl.faixas[5].pecas[0]
+	pl.trocar_grao(lav6, "milho")
+	_confere("misturador recusa farinha de milho", "soja" in pl.falta(pl.faixas[5].pecas[3]), pl.falta(pl.faixas[5].pecas[3]))
+	pl.trocar_grao(lav6, "soja")
+	_confere("e volta com a soja", pl.falta(pl.faixas[5].pecas[3]) == "")
+	# a equipe: cada função que serve na linha entra na conta e sai dela
+	for i in pl.faixas.size():
+		for f: String in pl.EQUIPE:
+			var era_valor: float = pl.previsto(pl.grupo_de(pl.faixas[i].pecas[0])).valor
+			pl.contratar(i, f)
+			var p: Dictionary = pl.previsto(pl.grupo_de(pl.faixas[i].pecas[0]))
+			var serve: bool = pl.posto(i, f) != ""
+			if p.valor < era_valor - 0.1 or p.salario != (pl.EQUIPE[f].paga if serve else 0.0):
+				_confere("equipe", false, [i, f, era_valor, p])
+			print("      %s, %s: %+.0f por minuto, salário %.0f" % [pl.faixas[i].nome, f, p.valor - era_valor, p.salario])
+			if serve:
+				pl.contratar(i, f)
+	_confere("equipe dispensada", pl.equipe.is_empty() and pl.salarios() == 0.0)
 	print("RUINS ", ruins)
 	quit(int(ruins > 0))

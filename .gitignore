@@ -17,3 +17,6 @@ site/arquivos/
 /testes/
 # o Godot que o JOGAR.bat baixa
 /godot/
+
+# registros e fotos do TESTAR.bat; o relatório entra
+/producao/testes/saida/

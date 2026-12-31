@@ -549,6 +549,49 @@ func _completa() -> void:
 	await _ver(Vector3(28.5, 0.1, -13), Vector3(33.6, 1.2, -15.5), "n2_encaixotadora")
 	await _ver(Vector3(19, 0.1, -20), Vector3(14.2, 1.2, -13), "n3_caixas")
 	await _ver(Vector3(24, 0.1, -30), Vector3(26, 2, -12), "n4_frente")
+	var bateu := {}
+	for d: String in pl.fichas:      # nenhum caminhão pode passar por dentro de máquina ou da vaga de outro
+		var fd: Dictionary = pl.fichas[d]
+		if fd.tipo != "doca":
+			continue
+		var era := [fd.caminhao, fd.s]
+		fd.caminhao = "viajando"
+		for k in 120:
+			fd.s = k * 0.05
+			pl._dirigir(d, 0.05)
+			if not fd.carro.visible:
+				continue
+			var p: Vector3 = fd.carro.global_position
+			for o: String in li.pecas:
+				if o != d and maxf(absf(li.pecas[o].position.x - p.x), absf(li.pecas[o].position.z - p.z)) < Linhas.tam(o) / 2.0 + 0.9:
+					bateu[d + " em " + o] = p.round()
+				if o != d and "#" in o and pl.fichas[o].tipo == "doca":
+					var c: Vector3 = li.pecas[o].to_local(p) + Vector3(0, 0, 5.4)
+					if absf(c.x) < 2.4 and absf(c.z) < 4.8:
+						bateu[d + " na vaga de " + o] = p.round()
+		fd.caminhao = era[0]
+		fd.s = era[1]
+	print("CAMINHÕES bateram ", bateu)
+	await _ver(Vector3(-27, 0.1, 26), Vector3(-25, 1, 33), "p1_soja")
+	await _ver(Vector3(-21.5, 0.1, 40), Vector3(-22.5, 0.8, 36.5), "p2_peixe")
+	await _ver(Vector3(-22, 0.1, 47), Vector3(-25, 1.2, 43), "p3_amendoim")
+	await _ver(Vector3(24, 0.1, 13.5), Vector3(19.2, 1.4, 13.3), "p4_organizador")
+	await _ver(Vector3(-13.5, 0.1, -27), Vector3(-15.5, 1.5, -32), "p5_vagas")
+	await _mira(Vector3(-13.5, 0, -28.7), Vector3(-13.5, 1.3, -31))
+	print("QUADRO ", j.alvo, " ", j.telas._comandos())
+	for f: String in Maquinas.EQUIPE:
+		pl.contratar(5, f)
+		pl.contratar(6, f)
+	await _ver(Vector3(-29, 0.1, 27), Vector3(-27, 1, 33), "p6_equipe")
+	j.telas.equipe()
+	await _foto("p7_quadro")
+	j.telas.fechar()
+	j.jogador.position = Vector3(-22, 20, 20)
+	j.camera.rotation.x = -0.85
+	j.jogador.rotation.y = PI
+	j.set_process(false)
+	await _foto("p8_canto")
+	j.set_process(true)
 	var q: String = pl.faixas[0].pecas[5]      # a envasadora da linha 1
 	await _mira(li.pecas[q].position + Vector3(3, 0, 0.4), li.pecas[q].position + Vector3(0, 1.2, 0))
 	print("NA MIRA ", j.alvo, " ", j.melhoria_aqui(), " ", j.telas._comandos())

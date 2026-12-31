@@ -2,6 +2,8 @@
 
 Pedidos do Pedro em 31/12/2026, divididos entre a máquina do **Visual** e a máquina da **Regra**.
 
+> **Mudou em 31/12/2026:** Visual e Regra agora são feitos na mesma máquina, direto na `etapa-2`. Onde este texto separa as duas ou proíbe mexer em arquivos do jogo, vale o [`CLAUDE.md`](../../CLAUDE.md).
+
 ## Como trabalhar neste lote
 
 1. **Três modelos primeiro.** Em cada item visual, faça **3 modelos bem diferentes entre si e todos bons**, não três variações do mesmo. O Pedro escolhe um. Só o escolhido vai para o jogo.
