@@ -61,15 +61,15 @@ Para a máquina que cuida do visual. Lote de 31/12/2026, da rodada da exportaç�
 
 - **Pedido:** isto não pode acontecer, um cano sobre o outro, entrando um dentro do outro.
 - **Causa (confirmado):** o jogo só recusa linhas que se cruzam (`_cruzes`, em `prototipo/linhas.gd`). Duas linhas lado a lado, perto demais, não se cruzam e por isso passam.
-- **Regra:** recusar a linha paralela que fica perto demais de outra, na mesma altura, ou emendar as duas.
+- **Regra (feita):** o jogo recusa a linha que corre colada em outra na mesma altura. De centro a centro, o mínimo é 0,55 m entre canos, 1,1 m entre esteiras e 0,75 m entre um cano e uma esteira (`COLADO`, em `prototipo/linhas.gd`). Perto do ponto em que duas linhas se juntam, até 0,8 m, continua permitido.
 - **Visual:** conferir a saída da junção, para dois canos que saem dela não nascerem colados.
 
 ### [ ] 6. Escolher na junção: somar ou dividir
 ![](prints/04-canos-lado-a-lado-juncao.png)
 
 - **Pedido:** um jeito simples de escolher, no cruzamento de canos ou de esteiras, se ele soma as linhas ou divide entre elas.
-- **Hoje:** a junção é só desenho. O jogo não conta quanto passa em cada linha.
-- **Regra:** fazer a junção valer de verdade, com a escolha ao mirar nela.
+- **Regra (feita):** o jogo conta o que passa em cada linha. Com o cano ou a esteira na mão, mirar na junção diz se ela soma ou divide, e quanto passa. Na que divide, **F** escolhe quem recebe primeiro ou volta para partes iguais. No meio de uma linha pronta, **F** troca entre puxar um ramo que divide e um que soma, quando os dois são possíveis.
+- **Para o desenho:** `jogo.linhas.fluxo.juncoes()` devolve cada junção com `p` (posição), `tipo` ("cano" ou "esteira"), `soma` (verdadeiro ou falso) e `q` (a máquina). `fluxo.primeiro(q)` diz quem recebe primeiro; vazio é partes iguais. O silo não entra no F: a escolha dele é nele mesmo.
 - **Visual:** dois desenhos fáceis de distinguir de longe, para cano (`cano_juncao`) e para esteira (`esteira_mesa`): somar, com setas entrando e uma saindo; dividir, com uma entrando e setas saindo.
 
 ### [ ] 7. Esteiras e cano embolados na mesa
@@ -87,4 +87,4 @@ Para a máquina que cuida do visual. Lote de 31/12/2026, da rodada da exportaç�
 - **Pedido:** algumas máquinas estão sem o número da produção. Aproveitar e melhorar a leitura, porque a informação está muito poluída.
 - **Causa (confirmado):** `_atualizar_placas`, em `prototipo/telas.gd`, só escreve em quatro lugares: receptor, depósito, um misturador e caminhonete. Ficam sem número: silo, lavouras, moinho, extratora, currais, galinheiros, os outros misturadores, a envasadora e o contêiner.
 - **Visual:** um desenho mais limpo, igual para todas. Sugestão: de longe, só um sinal na máquina que está segurando a produção; de perto ou na mira, o número e uma palavra. Rever também os textos que sobem, como "+6 potes de $ 119".
-- **Regra:** entregar o número de cada máquina pronto para a tela usar. Até lá, faça o desenho com as quatro que já têm.
+- **Regra (feita):** `jogo.linhas.fluxo.numeros(q)` devolve o número de qualquer máquina: `agora` (média do último minuto), `unidade` ("L", "ovos", "sacas", "potes" ou "hipercalóricos") e `falta` (por que está parada, ou vazio). `q` é cada chave de `jogo.linhas.pecas`, mais "panela", "galinheiro", "envasadora" e "caminhonete". Falta só a tela usar.

@@ -524,6 +524,7 @@ func passo(dt: float) -> void:
 			var p: Dictionary = no_palete.pop_at(vai)
 			carga.append(p.valor)
 			carga_auto += int(p.auto)
+			jogo.linhas.fluxo.conta("envasadora", "caminhonete", 1)
 			_mostrar_palete()
 			_mostrar_carga()
 			if carga.size() >= cabe_caminhao():

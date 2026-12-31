@@ -152,6 +152,7 @@ func passo(dt: float) -> void:
 			var p: Dictionary = palete.pop_at(i)
 			o["tem_hiper" if p.get("hiper", false) else "tem_ovo"] += 1
 			o.vale += p.valor
+			jogo.linhas.fluxo.conta("envasadora", "conteiner", 1)
 			_parou = 0.0
 			jogo.e2._mostrar_palete()
 			break

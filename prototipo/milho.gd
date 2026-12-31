@@ -106,7 +106,9 @@ func passo(dt: float) -> void:
 		_fase[q] = fposmod(_fase[q] + dt / 18.0, 1.0)      # cresce, é colhida e brota de novo
 		_plantas[q].scale = Vector3(1, lerpf(0.3, 1.0, minf(1.0, _fase[q] * 1.25)), 1)
 		if li.ligada(q, "silo"):
-			graos = minf(CABE_SILO, graos + por_lavoura() / 60.0 * dt)
+			var colhe := minf(CABE_SILO - graos, por_lavoura() / 60.0 * dt)
+			graos += colhe
+			li.fluxo.conta(q, "silo", colhe)
 	for q: String in cocho:
 		var quer := _gasta(q) / 60.0 * dt
 		var come := minf(quer, cocho[q])
@@ -134,8 +136,20 @@ func passo(dt: float) -> void:
 	graos = maxf(0.0, graos - r - p)
 	moendo = r > limite * 0.05
 	prensando = p > limite * 0.05
+	li.fluxo.conta("silo", "moinho", r)
+	li.fluxo.conta("silo", "extratora", p)
+	var antes := li.fluxo.primeiro("moinho")      # quem o jogador escolheu na junção enche o cocho antes dos outros
+	if antes in comem:
+		var d := minf(r, COCHO - cocho.get(antes, 0.0))
+		vaga -= COCHO - cocho.get(antes, 0.0)
+		cocho[antes] = cocho.get(antes, 0.0) + d
+		li.fluxo.conta("moinho", antes, d)
+		r -= d
+		comem = comem.filter(func(q: String) -> bool: return q != antes)
 	for q: String in comem:
-		cocho[q] = cocho.get(q, 0.0) + r * (COCHO - cocho.get(q, 0.0)) / maxf(vaga, 0.0001)
+		var d: float = r * (COCHO - cocho.get(q, 0.0)) / maxf(vaga, 0.0001)
+		cocho[q] = cocho.get(q, 0.0) + d
+		li.fluxo.conta("moinho", q, d)
 	_po += p
 	if _po >= LOTE and jogo.e2.vaga_no_palete() >= LOTE:
 		_po -= LOTE
@@ -146,6 +160,7 @@ func passo(dt: float) -> void:
 		jogo.e2.envasar(ps)
 		jogo.potes_feitos += LOTE
 		total += LOTE
+		li.fluxo.conta("extratora", "envasadora", LOTE)
 		jogo.telas.flutuar("+%d hipercalóricos" % LOTE, li.pecas.extratora.to_global(Vector3(0, 3.2, 0)), Color("ffd84d"), 1.4)
 	while feitos and feitos[0] < jogo.tempo - 60.0:
 		feitos.pop_front()

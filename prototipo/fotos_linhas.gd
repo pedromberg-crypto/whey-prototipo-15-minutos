@@ -3,7 +3,7 @@ extends Node
 
 var j: Prototipo
 var pasta := ""
-var parte := ""              # parte=cresce: o curral, o segundo misturador e o painel. parte=espera: o que fazer enquanto a caminhonete viaja, e a meta de 120. parte=milho: a lavoura. parte=exporta: as encomendas
+var parte := ""              # parte=cresce: o curral, o segundo misturador e o painel. parte=espera: o que fazer enquanto a caminhonete viaja, e a meta de 120. parte=milho: a lavoura. parte=exporta: as encomendas. parte=junta: linhas coladas, somar, dividir e o número de cada máquina
 
 
 func _ready() -> void:
@@ -22,6 +22,10 @@ func _ready() -> void:
 		return
 	if parte == "espera":
 		await _na_espera()
+		get_tree().quit()
+		return
+	if parte == "junta":
+		await _junta()
 		get_tree().quit()
 		return
 	if parte == "exporta":
@@ -166,6 +170,64 @@ func _cresce() -> void:
 	print("FIM ", j.fim, " em ", snappedf(j.tempo - t, 0.1), " s saindo ", li.feitos.size())
 	await get_tree().create_timer(3.0).timeout
 	await _foto("c9_fim")
+
+
+func _junta() -> void:
+	j.partir_de("exporta")
+	j.telas.fechar()
+	await _fis(20)
+	var li := j.linhas
+	var fx := li.fluxo
+	print("PARTIU faltam ", li.faltam(), " ligadas ", li.ligadas())
+	# ninguém corre colado em ninguém
+	var ruins := []
+	for i in li.linhas.size():
+		for k in i:
+			if li._colada(li._trilho(li.linhas[i], false), li.linhas[i], li.linhas[k], li._trilho(li.linhas[k])):
+				ruins.append([li.linhas[i].de, li.linhas[i].para, li.linhas[k].de, li.linhas[k].para])
+	print("COLADAS na partida ", ruins)
+	# uma linha nova ao lado de outra, em um lugar vazio
+	j.dinheiro = 90000.0
+	for tipo: String in ["cano", "esteira"]:
+		var de := Vector3(-30, 0, 20) if tipo == "cano" else Vector3(-10, 0, 20)
+		var a := {"tipo": tipo, "de": "", "sai": true, "para": "", "pontos": [de], "nos": [], "pago": 0.0, "livres": 0, "ini": 0}
+		print("SOLTA ", li.construir(a, {"pos": de + Vector3(0, 0, 8), "q": ""}, false))
+		for x: float in [0.0, 0.3, 0.5, 0.7, 1.0, 1.2]:
+			var b := {"tipo": tipo, "de": "", "sai": true, "para": "", "pontos": [de + Vector3(x, 0, 2)], "nos": [], "pago": 0.0, "livres": 0, "ini": 0}
+			var c := li._rota_ate(b, {"pos": de + Vector3(x, 0, 6), "q": ""}, false, 0.0)
+			print("AO LADO ", tipo, " a ", x, " m: '", li._problema(b, {"pos": de + Vector3(x, 0, 6), "q": ""}, c).left(28), "'")
+		if a.has("id"):
+			li._guardar(a)
+	# junções
+	var js := fx.juncoes()
+	print("JUNÇÕES ", js.map(func(x: Dictionary) -> String: return "%s %s %s" % [x.tipo, "soma" if x.soma else "divide", x.q]))
+	for tipo: String in ["cano", "esteira"]:
+		for soma: bool in [false, true]:
+			var x: Array = js.filter(func(y: Dictionary) -> bool: return y.tipo == tipo and y.soma == soma and (soma or y.q in Fluxo.DIVIDEM))
+			if x:
+				j.pegar(tipo)
+				await _mira(x[0].p + Vector3(1.8, 0, 2.2), x[0].p)
+				await _fis(4)
+				print("MIRA ", tipo, " ", x[0].q, " ", j.telas._comandos().slice(0, 2))
+				if not soma:
+					_tecla(KEY_F)
+					await _fis(4)
+					print("  F ", j.telas._comandos().slice(0, 2))
+				await _foto("n_%s_%s" % [tipo, "soma" if soma else "divide"])
+	fx.prefere.clear()
+	# os números de cada máquina, e o efeito da escolha
+	j.pegar("balde")
+	for quem: String in ["", "misturador3"]:
+		fx.prefere["receptor"] = quem
+		for q: String in li.vacas:
+			li.vacas[q] = 2      # pouco leite: aí a divisão pesa
+		Engine.time_scale = 4.0
+		var t := j.tempo
+		while j.tempo - t < 80.0:
+			await _fis(1)
+		Engine.time_scale = 1.0
+		print("DIVIDE '", quem, "' ", fx.destinos("receptor").map(func(q: String) -> String: return "%s %d L" % [q, roundi(fx.por_minuto("receptor", q))]))
+	print("NÚMEROS ", (li.pecas.keys() + ["panela", "galinheiro", "envasadora", "caminhonete"]).map(func(q: String) -> String: return "%s %d %s %s" % [q, roundi(fx.numeros(q).agora), fx.numeros(q).unidade, fx.numeros(q).falta]))
 
 
 ## Contêiner posto com o martelo, esteira, encomenda e entrega, saindo dos $ 21.000 por minuto.

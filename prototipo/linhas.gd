@@ -16,6 +16,7 @@ const PACIENCIA_S := 5.0      # quanto a panela espera encher antes de aceitar m
 const IMA := 1.5              # a que distância a ponta gruda na entrada ou na saída
 const LONGE := 14.0           # até onde dá para mirar no chão
 const ALTO := {"cano": 0.46, "esteira": 0.62}      # do molde verde
+const COLADO := {"cano": 0.55, "esteira": 1.1, "os dois": 0.75}      # de centro a centro, duas linhas lado a lado na mesma altura
 const CORRE := 1.6            # metros por segundo do leite e dos ovos, só no desenho
 const LARGO := {"cano": 0.4, "esteira": 1.0}
 const LIGA := {
@@ -71,6 +72,9 @@ const WHEY := [Color("f0cf6e"), Color("dcae48")]      # o que sai do segundo mis
 const RAMPA := 0.62           # a largura da esteira que sobe até a panela
 
 var jogo: Prototipo
+var fluxo := Fluxo.new()
+var somar := false           # do meio de uma linha: trazer mais para ela, em vez de levar dela
+var _juncoes := []
 var pecas := {}               # receptor e deposito
 var corpos := {}
 var leite := 0.0
@@ -107,6 +111,7 @@ var _na_mao := {}
 
 
 func _ready() -> void:
+	fluxo.li = self
 	for t: String in LIGA:
 		var y: float = Linha3D.ALTO[t]
 		var m := Linha3D.criar(t, [Vector3(0, y, 0.5), Vector3(0, y, -0.5)])
@@ -440,12 +445,62 @@ func _comeco(tipo: String) -> Dictionary:
 	perto = IMA_LINHA
 	for l in linhas:
 		if l.tipo == tipo and l.para:
-			var ops := _ramos(l)
+			var ops := _escolhe_ramo(_ramos(l))
 			var e := _ponto_em(l, true)
 			if ops and e.d < perto:
 				perto = e.d
 				achou = {"tipo": tipo, "de": ops[0][0], "sai": ops[0][1], "opcoes": ops, "ini": l.id, "para": "", "pontos": [e.p], "nos": [], "pago": 0.0, "livres": 0}
 	return achou
+
+
+## Quando dá para somar e para dividir, vale o que o jogador escolheu.
+func _escolhe_ramo(ops: Array) -> Array:
+	return [ops[1 if somar else 0]] if ops.size() == 2 else ops
+
+
+## A junção pronta na mira. Vazio: nenhuma.
+func _juncao_na_mira() -> Dictionary:
+	var perto := 0.9
+	var achou := {}
+	for x: Dictionary in _juncoes:
+		if x.tipo == tipo_na_mao() and _longe(x.p, x.tipo) < perto:
+			perto = _longe(x.p, x.tipo)
+			achou = x
+	return achou
+
+
+## F, com o cano ou a esteira na mão: na junção que divide, troca quem recebe primeiro. No meio de uma linha, troca entre somar e dividir.
+func trocar() -> void:
+	if _traco:
+		return
+	var x := _juncao_na_mira()
+	if x:
+		if not x.soma and x.q in Fluxo.DIVIDEM:
+			jogo.telas.avisar(fluxo.trocar(x.q))
+			jogo.anotar("dividiu", "Junção %s: %s" % [NOMES[x.q], fluxo.diz(x.q).to_lower()])
+		return
+	var l := mirada()
+	if l and l.para and _ramos(l).size() == 2:
+		somar = not somar
+
+
+## O que dizer da junção ou da linha na mira, antes de puxar.
+func _diz_mirada() -> Array:
+	var x := _juncao_na_mira()
+	if x:
+		var un: String = Fluxo.UNIDADE[tipo_de(x.q.trim_suffix("_b"))]
+		if x.soma:
+			return [["", "Soma: %d %s por minuto" % [roundi(fluxo.por_minuto("", x.q)), un]]]
+		var cs := [["", "Divide: %d %s por minuto" % [roundi(fluxo.por_minuto(x.q, "")), un]]]
+		return cs + [["F", "Trocar. Agora: " + fluxo.diz(x.q).to_lower()]] if x.q in Fluxo.DIVIDEM else cs
+	var l := mirada()
+	if not l or l.para == "" or _ponto_em(l, true).d > IMA_LINHA:
+		return []
+	var ops := _ramos(l)
+	if ops.is_empty():
+		return []
+	var cs := [["Segure o esquerdo", "Dividir: levar daqui para outro lugar" if _escolhe_ramo(ops)[0][1] else "Somar: trazer mais para esta linha"]]
+	return cs + [["F", "Trocar para " + ("dividir" if somar else "somar")]] if ops.size() == 2 else cs
 
 
 ## O que dá para tirar do meio desta linha: levar o que ela leva para outro lugar, ou trazer mais para onde ela vai.
@@ -621,11 +676,15 @@ func _problema(l: Dictionary, f: Dictionary, c: Array[Vector3]) -> String:
 					return "Na emenda, a linha entra ou sai de lado"
 	if not cabe(l.tipo, c):
 		return "Tem alguma coisa no caminho. R vira a esquina, ou faça em pedaços"
-	var t := _trilho(_nova(l, f, c), false)
+	var nova := _nova(l, f, c)
+	var t := _trilho(nova, false)
 	for o in linhas:
 		if is_same(o, l):
 			continue
-		for x: Dictionary in _cruzes(t, _trilho(o)):
+		var to := _trilho(o)
+		if _colada(t, nova, o, to):
+			return "Fica colada na outra linha. Afaste um passo, ou emende nela"
+		for x: Dictionary in _cruzes(t, to):
 			if o.tipo == l.tipo:
 				var d := absf(x.a - x.b)
 				if d < (0.5 if l.tipo == "esteira" else 0.36) and not (d < 0.05 and x.plano):
@@ -636,6 +695,41 @@ func _problema(l: Dictionary, f: Dictionary, c: Array[Vector3]) -> String:
 				if correia - cano < 0.24 and cano - correia < 0.45:
 					return "Bate na outra linha. Mude a altura no scroll, ou cruze mais longe da rampa"
 	return ""
+
+
+## Corre lado a lado com esta outra, perto demais e na mesma altura? Perto de onde as duas se juntam, pode.
+func _colada(t: Array[Vector3], nova: Dictionary, o: Dictionary, to: Array[Vector3]) -> bool:
+	var juntas: Array[Vector3] = []
+	var viu := false
+	var perto: float = COLADO[nova.tipo if nova.tipo == o.tipo else "os dois"]
+	for i in t.size() - 1:
+		var d := _chao(t[i + 1] - t[i])
+		if d.length() < 0.3:
+			continue
+		for k in to.size() - 1:
+			var e := _chao(to[k + 1] - to[k])
+			if e.length() < 0.3 or absf(d.normalized().dot(e.normalized())) < 0.95:
+				continue
+			var longe := Geometry2D.get_closest_points_between_segments(Vector2(t[i].x, t[i].z), Vector2(t[i + 1].x, t[i + 1].z), Vector2(to[k].x, to[k].z), Vector2(to[k + 1].x, to[k + 1].z))
+			if longe[0].distance_to(longe[1]) >= perto:
+				continue
+			if not viu:
+				juntas = _bocas_juntas(nova, o)
+				viu = true
+			var bate := 0
+			for s in int(d.length() / 0.25) + 1:
+				var p := t[i].lerp(t[i + 1], s * 0.25 / d.length())
+				var q := Geometry3D.get_closest_point_to_segment(_chao(p), _chao(to[k]), _chao(to[k + 1]))
+				if q.distance_to(_chao(p)) >= perto or juntas.any(func(x: Vector3) -> bool: return _chao(x).distance_to(_chao(p)) < 0.8):
+					continue
+				var y := lerpf(to[k].y, to[k + 1].y, _chao(to[k]).distance_to(q) / e.length())
+				var cano := p.y if nova.tipo == "cano" else y
+				var correia := y if nova.tipo == "cano" else p.y
+				if absf(p.y - y) < (0.5 if o.tipo == "esteira" else 0.36) if o.tipo == nova.tipo else correia - cano < 0.24 and cano - correia < 0.45:
+					bate += 1
+			if bate > 1:
+				return true
+	return false
 
 
 ## Como a linha fica só com este trecho, para a prévia e para as contas.
@@ -696,8 +790,9 @@ func construir(l: Dictionary, f: Dictionary, virado: bool, h := 0.0) -> String:
 		_ultima += 1
 		l.merge({"id": _ultima, "ini": 0, "fim": 0})
 		linhas.append(l)
-	_desenhar_todas()
-	_assentar(l)
+	if not jogo.preparando:      # o ponto de partida desenha tudo de uma vez, no fim
+		_desenhar_todas()
+		_assentar(l)
 	if l.para:
 		jogo.anotar("ligou_%s_%s" % [l.de, l.para], "Ligou %s %s à entrada %s" % ["o cano" if l.tipo == "cano" else "a esteira", NOMES[l.de if l.sai else l.para], NOMES[l.para if l.sai else l.de]])
 		if faltam().is_empty() and not jogo.tem.has("fabrica") and base():
@@ -725,7 +820,8 @@ func _guardar(l: Dictionary) -> float:
 			n.queue_free()
 		linhas = linhas.filter(func(o: Dictionary) -> bool: return o.id != x.id)
 	jogo.dinheiro += volta
-	_desenhar_todas()
+	if not jogo.preparando:
+		_desenhar_todas()
 	return volta
 
 
@@ -834,6 +930,7 @@ func _desenhar_todas() -> void:
 		if _mesas.all(func(n: Node3D) -> bool: return n.position.distance_to(p[1]) > 0.3):
 			_mesas.append(_por_peca(self, p[0], p[1]))
 			_juntos.append(p[1])
+	_juncoes = fluxo.juncoes()
 
 
 ## Uma peça da linha. No alto, os pés dela descem até o chão.
@@ -1339,8 +1436,11 @@ func _guarda_qual() -> Array:
 func comandos() -> Array:
 	var tipo := tipo_na_mao()
 	if not _traco:
+		var diz := _diz_mirada()
 		if faltam().all(func(p: Array) -> bool: return p not in LIGA[tipo]):
-			return [["", "Tudo ligado"]] + _guarda_qual()
+			return (diz if diz else [["", "Tudo ligado"]]) + _guarda_qual()
+		if diz:
+			return diz + _guarda_qual()
 		return [["Segure o esquerdo", "Puxar de uma SAÍDA até uma ENTRADA"]] + _guarda_qual()
 	var c := _trecho()
 	if _chao(c[0]).distance_to(_chao(c[-1])) < 0.8:
@@ -1365,6 +1465,7 @@ func passo(dt: float) -> void:
 			jogo._misturar("receptor", leite, l, jogo.e2.capim_em(jogo.vaca_em()))
 			jogo.tanque -= l
 			leite += l
+			fluxo.conta("vaca", "receptor", l)
 	for q: String in vacas:
 		do_curral[q] = minf(120.0, do_curral.get(q, 0.0) + vacas[q] * Prototipo.AUTO_LPS * jogo.milho.rende(q) * dt)
 		if ligada(q, "receptor"):
@@ -1373,30 +1474,35 @@ func passo(dt: float) -> void:
 				jogo._misturar("receptor", leite, l, jogo.e2.capim_em(pecas[q].position))
 				do_curral[q] -= l
 				leite += l
+				fluxo.conta(q, "receptor", l)
 	if pecas.has("granja") and ligada("granja", "deposito") and ovos < CABE_OVOS:
 		_choca += dt * jogo.milho.rende("granja")
 		if _choca >= GRANJA_S:
 			_choca -= GRANJA_S
 			ovos += 1
+			fluxo.conta("granja", "deposito", 1)
 	_anda += dt
 	if _anda >= OVO_ANDA_S and ligada("galinheiro", "deposito") and jogo.e2.ovos_ninho > 0 and ovos < CABE_OVOS:
 		_anda = 0.0
 		jogo.e2.ovos_ninho -= 1
 		ovos += 1
+		fluxo.conta("galinheiro", "deposito", 1)
 	if jogo.na_panela <= 0.0 and ligada("receptor", "panela"):
 		var cabem := minf(jogo.cabe_panela(), (jogo.cabe_balcao() - jogo.potes_balcao) * Prototipo.LITROS_POTE)
 		var l := floorf((minf(leite, cabem) + 0.001) / Prototipo.LITROS_POTE) * Prototipo.LITROS_POTE
 		_espera = _espera + dt if l > 0.0 else 0.0
-		if l > 0.0 and (l >= jogo.cabe_panela() or _espera >= PACIENCIA_S):
+		if l > 0.0 and (l >= jogo.cabe_panela() or _espera >= PACIENCIA_S) and fluxo.vez("panela"):
 			_espera = 0.0
 			jogo._misturar("panela", 0.0, l, jogo.capim.get("receptor", 0.0))
 			leite -= l
+			fluxo.conta("receptor", "panela", l)
 			jogo.na_panela = l
 			jogo.mexido = 0.0
 			lote_auto = true
 	if jogo.na_panela > 0.0 and ovos > 0 and ligada("deposito", "panela"):
-		var n := clampi(roundi(jogo.na_panela / Prototipo.LITROS_POTE) - jogo.e2.ovos_panela, 0, ovos)
+		var n := clampi(roundi(jogo.na_panela / Prototipo.LITROS_POTE) - jogo.e2.ovos_panela, 0, fluxo.ovos_para("panela"))
 		ovos -= n
+		fluxo.conta("deposito", "panela", n)
 		jogo.e2.ovos_panela += n
 
 
@@ -1404,6 +1510,7 @@ func passo(dt: float) -> void:
 		if tipo_de(q) == "misturador":
 			_lote(q, dt)
 	jogo.milho.passo(dt)
+	fluxo.passo(dt)
 	while feitos and feitos[0] < jogo.tempo - 60.0:
 		feitos.pop_front()
 	if jogo.tem.has("fabrica") and not dobrou:
@@ -1434,6 +1541,7 @@ func _lote(q: String, dt: float) -> void:
 		if lote.t >= lote_s() and jogo.e2.vaga_no_palete() >= n:
 			jogo.e2.envasar(jogo.e2.potes_de(n, lote.ovos, lote.capim, base()))
 			jogo.potes_feitos += n
+			fluxo.conta(q, "envasadora", n)
 			jogo.telas.flutuar("+%d potes" % n, pecas[q].to_global(Vector3(0, 3.2, 0)), Color("fffdf2"), 1.4)
 			lotes.erase(q)
 		return
@@ -1442,10 +1550,14 @@ func _lote(q: String, dt: float) -> void:
 	var l := floorf((minf(leite, LOTE) + 0.001) / Prototipo.LITROS_POTE) * Prototipo.LITROS_POTE
 	_paciencias[q] = _paciencias.get(q, 0.0) + dt if l > 0.0 else 0.0
 	if l >= LOTE or l > 0.0 and _paciencias[q] >= PACIENCIA_S:
+		if not fluxo.vez(q):
+			return
 		_paciencias[q] = 0.0
 		leite -= l
-		var com := mini(ovos, roundi(l / Prototipo.LITROS_POTE))
+		var com := mini(fluxo.ovos_para(q), roundi(l / Prototipo.LITROS_POTE))
 		ovos -= com
+		fluxo.conta("receptor", q, l)
+		fluxo.conta("deposito", q, com)
 		lotes[q] = {"l": l, "ovos": com, "capim": jogo.capim.get("receptor", 0.0), "t": 0.0}
 
 
@@ -1596,7 +1708,44 @@ func ligar(tipo: String, de: String, para: String) -> String:
 						if erro == "":
 							return ""
 					_guardar(l)
-	return erro
+	return "" if _ligar_no_meio(tipo, a, b) else erro
+
+
+## Sem caminho livre de ponta a ponta: emenda no meio de uma linha que já vai para lá, ou que já sai daqui. Primeiro direto, depois com uma parada antes.
+func _ligar_no_meio(tipo: String, a: Dictionary, b: Dictionary) -> bool:
+	var emendas := []      # [ponto, linha, chega]
+	for o in linhas:
+		if o.tipo != tipo or o.para == "":
+			continue
+		var chega: bool = _destino(o) == b.q
+		if not chega and _origem(o) != a.q:
+			continue
+		for i in o.pontos.size() - 1:
+			var de: Vector3 = o.pontos[i]
+			var ate: Vector3 = o.pontos[i + 1]
+			if absf(de.y - ate.y) < 0.01 and de.distance_to(ate) >= 1.5:
+				for k in int(de.distance_to(ate) - 1.4) + 1:
+					emendas.append([de + (ate - de).normalized() * (0.7 + k), o.id, chega])
+	for parada: float in [0.0, 2.0, -2.0]:
+		for lado: Vector3 in ([Vector3.ZERO] if parada == 0.0 else [Vector3.RIGHT, Vector3.BACK]):
+			for m: Array in emendas:
+				var f := {"pos": m[0], "q": b.q, "sai": false, "em": m[1]} if m[2] else b
+				for perto_do_fim: bool in ([false] if parada == 0.0 else [false, true]):
+					for h: float in ALTURAS:
+						var l := _solta(tipo, a)
+						if not m[2]:
+							l.pontos = [m[0]]
+							l.ini = m[1]
+						if parada != 0.0:
+							var p: Vector3 = (f.pos if perto_do_fim else l.pontos[0]) + lado * parada
+							if construir(l, {"pos": _chao(p) + Vector3(0, h, 0), "q": ""}, false, h) and construir(l, {"pos": _chao(p) + Vector3(0, h, 0), "q": ""}, true, h):
+								continue
+						for virado: bool in [false, true]:
+							if construir(l, f, virado, h) == "":
+								return true
+						if parada != 0.0:
+							_guardar(l)
+	return false
 
 
 func _solta(tipo: String, a: Dictionary) -> Dictionary:

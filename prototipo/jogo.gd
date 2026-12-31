@@ -685,6 +685,7 @@ func mexer(parte: float) -> void:
 	if mexido >= 1.0:
 		var n := roundi(na_panela / LITROS_POTE)
 		var feitos := e2.fazer_potes(n, capim.get("panela", 0.0))
+		linhas.fluxo.conta("panela", "envasadora", n)
 		no_balcao.append_array(e2.envasar(feitos) if tem.has("envasadora") else feitos)
 		potes_feitos += n
 		na_panela = 0.0
@@ -1085,7 +1086,9 @@ func partir_de(id: String) -> void:
 		dinheiro = 999999.0
 		for i in 8:
 			linhas.comprar_vaca("curral")
-		for par: Array in linhas.faltam() + (Milho.CRIACAO.slice(1).map(func(q: String) -> Array: return ["moinho", q]) if id == "exporta" else []):
+		var falta := linhas.faltam()
+		var antes := falta.filter(func(par: Array) -> bool: return par == ["deposito", "misturador3"])      # a mais apertada vai primeiro, com o terreno livre
+		for par: Array in antes + falta.filter(func(par: Array) -> bool: return par not in antes) + (Milho.CRIACAO.slice(1).map(func(q: String) -> Array: return ["moinho", q]) if id == "exporta" else []):
 			var erro := linhas.ligar("cano" if par in Linhas.LIGA.cano else "esteira", par[0], par[1])
 			if erro:      # o que acabou de sair do lugar ainda ocupa o chão neste instante: tenta de novo logo depois
 				_ligar_depois.append(par)
@@ -1108,6 +1111,7 @@ func partir_de(id: String) -> void:
 		e2.entregas = 1
 	diario.clear()
 	preparando = false
+	linhas._desenhar_todas()
 	_mostrar_carga()
 
 
@@ -1375,6 +1379,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.physical_keycode == KEY_Q and alvo == "fogao":
 			if not por_na_mistura(true, false):
 				telas.avisar("Sem leite para pôr, ou a panela está cheia")
+		elif e.physical_keycode == KEY_F and linhas.tipo_na_mao():
+			linhas.trocar()
 		elif e.physical_keycode == KEY_F and alvo == "fogao":
 			if not por_na_mistura(false, true):
 				telas.avisar("Sem ovos para pôr, ou já tem um para cada pote")
