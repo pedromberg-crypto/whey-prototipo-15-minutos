@@ -25,11 +25,11 @@ const LIGA := {
 		["lavoura", "silo"], ["lavoura2", "silo"], ["silo", "moinho"], ["silo_b", "extratora"], ["moinho", "curral"], ["moinho", "galinheiro"], ["moinho", "granja"], ["moinho", "curral2"], ["envasadora", "conteiner"]]}
 ## As construções numeradas (maquinas.gd) se ligam por tipo: qualquer uma com qualquer outra que sirva.
 const LIGA_N := {
-	"cano": [["curral", "receptor"], ["receptor", "misturador"], ["misturador", "envase"], ["extratora", "envase_b"]],
-	"esteira": [["granja", "deposito"], ["deposito", "misturador"], ["lavoura", "silo"], ["silo", "moinho"], ["silo_b", "extratora"], ["moinho", "curral"], ["moinho", "granja"], ["envase", "doca"]]}
+	"cano": [["curral", "receptor"], ["receptor", "misturador"], ["misturador", "envase"], ["misturador", "refinadora"], ["refinadora", "envase"], ["extratora", "envase_b"]],
+	"esteira": [["granja", "deposito"], ["deposito", "misturador"], ["lavoura", "silo"], ["silo", "moinho"], ["silo_b", "extratora"], ["moinho", "curral"], ["moinho", "granja"], ["envase", "doca"], ["envase", "encaixotadora"], ["encaixotadora", "doca"]]}
 const BASE := [["vaca", "receptor"], ["receptor", "panela"], ["galinheiro", "deposito"], ["deposito", "panela"]]      # com estas, a fábrica roda sozinha
 const DE_GRACA := {"receptor": ["cano", 25], "deposito": ["esteira", 20], "curral": ["cano", 15], "misturador": ["cano", 15], "curral2": ["cano", 25], "granja": ["esteira", 15], "misturador3": ["cano", 15], "lavoura": ["esteira", 15], "silo": ["esteira", 10], "moinho": ["esteira", 25], "extratora": ["esteira", 20], "lavoura2": ["esteira", 20], "conteiner": ["esteira", 20]}      # metros que vêm com a peça
-const NOMES := {"vaca": "da ordenhadeira", "receptor": "do receptor", "panela": "do misturador", "galinheiro": "do galinheiro", "deposito": "do depósito", "curral": "do curral", "misturador": "do segundo misturador", "envasadora": "da envasadora", "curral2": "do segundo curral", "granja": "do segundo galinheiro", "misturador3": "do terceiro misturador", "lavoura": "da lavoura", "lavoura2": "da segunda lavoura", "silo": "do silo", "moinho": "do moinho", "extratora": "da extratora", "silo_b": "do silo", "conteiner": "do contêiner", "envase": "da envasadora, para o whey", "envase_b": "da envasadora, para o hipercalórico", "doca": "do caminhão"}
+const NOMES := {"vaca": "da ordenhadeira", "receptor": "do receptor", "panela": "do misturador", "galinheiro": "do galinheiro", "deposito": "do depósito", "curral": "do curral", "misturador": "do segundo misturador", "envasadora": "da envasadora", "curral2": "do segundo curral", "granja": "do segundo galinheiro", "misturador3": "do terceiro misturador", "lavoura": "da lavoura", "lavoura2": "da segunda lavoura", "silo": "do silo", "moinho": "do moinho", "extratora": "da extratora", "silo_b": "do silo", "conteiner": "do contêiner", "envase": "da envasadora, para o whey", "envase_b": "da envasadora, para o hipercalórico", "doca": "do caminhão", "refinadora": "da refinadora", "encaixotadora": "da encaixotadora"}
 const DESTINO := {"silo": "do silo, para o moinho", "silo_b": "do silo, para a extratora"}      # o silo tem uma saída para cada um
 const LUGARES := {
 	"receptor": [Vector3(-3.5, 0, -36.5), Vector3(-1, 0, -34), Vector3(2, 0, -36), Vector3(-4, 0, -30), Vector3(4, 0, -26)],
@@ -76,6 +76,7 @@ const PASSA := 0.68           # para cada lado do meio da esteira, o cano fica i
 const COLADO := 0.45          # duas linhas da mesma boca mais perto que isto andam como uma só
 const ENCHE := 3.5            # metros por segundo do leite que entra em um cano vazio
 const WHEY := [Color("f0cf6e"), Color("dcae48")]      # o que sai do segundo misturador
+const NOBRE := [Color("fff3cf"), Color("ead9a4")]     # o que sai da refinadora
 const RAMPA := 0.62           # a largura da esteira que sobe até a panela
 
 var jogo: Prototipo
@@ -1717,6 +1718,8 @@ func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array, vaos: Array) -> v
 		l.partes.append(Linha3D.criar("cano", c, pontas, 1.0, l.para != "", vaos, _comprido(c) - _comprido(_ate_a_panela("cano")) if _na_panela(l) else INF))
 		if tipo_de(_origem(l)) == "misturador":
 			l.partes[0].pintar(WHEY[0], WHEY[1])
+		elif tipo_de(_origem(l)) == "refinadora":
+			l.partes[0].pintar(NOBRE[0], NOBRE[1])
 		elif tipo_de(_origem(l)) == "extratora":
 			l.partes[0].pintar(Milho.PO[0], Milho.PO[1])
 		l.partes[0].encher_ate(l.get("frente", 0.0))
@@ -1749,6 +1752,8 @@ func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array, vaos: Array) -> v
 		for k in maxi(2, roundi(_comprido(l.trilho) / 1.6)):
 			if tipo_de(_origem(l)) in ["lavoura", "silo", "silo_b", "moinho"]:
 				Fazenda3D.por(Formas.grupo(vai), "fabrica/saca_milho", Vector3(0, -0.1, 0), false).scale = Vector3.ONE * 0.75
+			elif tipo_de(_origem(l)) == "encaixotadora":
+				Fazenda3D.por(Formas.grupo(vai), "fabrica/caixa_4", Vector3(0, -0.1, 0), false).scale = Vector3.ONE * 0.72
 			elif tipo_de(_origem(l)) in ["envasadora", "envase"]:
 				Formas.pote(vai, Vector3.ZERO).scale = Vector3.ONE * 0.8
 			else:

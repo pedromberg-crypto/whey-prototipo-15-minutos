@@ -8,8 +8,8 @@ const LINHAS := [
 	{"nome": "Linha 1", "diz": "leite e ovos", "x": -35.8, "nivel": 1, "curral": 2, "vacas": 5, "granja": 4},
 	{"nome": "Linha 2", "diz": "as mesmas máquinas, nível 2", "x": -20.6, "nivel": 2, "curral": 2, "vacas": 8, "granja": 5},
 	{"nome": "Linha 3", "diz": "com milho e ração", "x": -4.4, "nivel": 3, "curral": 3, "vacas": 8, "granja": 5, "milho": true},
-	{"nome": "Linha 4", "diz": "com hipercalórico", "x": 14.2, "nivel": 4, "curral": 4, "vacas": 10, "granja": 5, "milho": true, "extratora": true},
-	{"nome": "Linha 5", "diz": "tudo no nível 5", "x": 33.6, "nivel": 5, "curral": 5, "vacas": 14, "granja": 5, "milho": true, "extratora": true}]
+	{"nome": "Linha 4", "diz": "com hipercalórico, refino e caixas", "nobre": true, "x": 14.2, "nivel": 4, "curral": 4, "vacas": 10, "granja": 5, "milho": true, "extratora": true},
+	{"nome": "Linha 5", "diz": "tudo no nível 5", "nobre": true, "x": 33.6, "nivel": 5, "curral": 5, "vacas": 14, "granja": 5, "milho": true, "extratora": true}]
 
 
 static func montar(jogo: Prototipo) -> void:
@@ -30,9 +30,15 @@ static func montar(jogo: Prototipo) -> void:
 		q.receptor = pl.por("receptor", Vector3(x.x + c, 0, 9.5), n)
 		q.deposito = pl.por("deposito", Vector3(x.x + g, 0, 9.5), n)
 		q.misturador = pl.por("misturador", Vector3(x.x + 1.0, 0, 2.5), n)
-		q.envase = pl.por("envase", Vector3(x.x, 0, -4.5), n)
-		q.doca = pl.por("doca", Vector3(x.x, 0, -10.5), n)
-		ligar.append_array([["cano", q.curral, q.receptor], ["esteira", q.granja, q.deposito], ["cano", q.receptor, q.misturador], ["esteira", q.deposito, q.misturador], ["cano", q.misturador, q.envase], ["esteira", q.envase, q.doca]])
+		var nobre: bool = x.has("nobre")
+		var z: float = -9.5 if nobre else -4.5      # da envasadora: a refinadora vem antes dela
+		q.envase = pl.por("envase", Vector3(x.x, 0, z), n)
+		q.doca = pl.por("doca", Vector3(x.x, 0, -20.5 if nobre else -10.5), n)
+		if nobre:
+			q.refinadora = pl.por("refinadora", Vector3(x.x + 1.0, 0, -3.5), n)
+			q.encaixotadora = pl.por("encaixotadora", Vector3(x.x, 0, -15.0), n)
+		ligar.append_array([["cano", q.curral, q.receptor], ["esteira", q.granja, q.deposito], ["cano", q.receptor, q.misturador], ["esteira", q.deposito, q.misturador], ])
+		ligar.append_array([["cano", q.misturador, q.refinadora], ["cano", q.refinadora, q.envase], ["esteira", q.envase, q.encaixotadora], ["esteira", q.encaixotadora, q.doca]] if nobre else [["cano", q.misturador, q.envase], ["esteira", q.envase, q.doca]])
 		if x.has("milho"):
 			q.lavoura = pl.por("lavoura", Vector3(x.x, 0, 43), n)
 			q.silo = pl.por("silo", Vector3(x.x, 0, 36), n)
@@ -41,9 +47,9 @@ static func montar(jogo: Prototipo) -> void:
 		if x.has("extratora"):
 			q.extratora = pl.por("extratora", Vector3(x.x - 7.5, 0, 30.5), n)
 			var beira: float = x.x + c - Maquinas.CURRAL_M[x.curral - 1] / 2.0 - 0.7      # o cano desce rente ao curral
-			ligar.append_array([["esteira", q.silo + "_b", q.extratora], ["cano", q.extratora, q.envase + "_b", [Vector3(beira, 0, 27.5), Vector3(beira, 0, -1.5)]]])
+			ligar.append_array([["esteira", q.silo + "_b", q.extratora], ["cano", q.extratora, q.envase + "_b", [Vector3(beira, 0, 27.5), Vector3(beira, 0, z + 3.0)]]])
 		pl.faixas.append({"nome": x.nome, "diz": x.diz, "pecas": q.values()})
-		var t := Malhas.texto(jogo, "%s\n%s" % [x.nome, x.diz], Vector3(x.x, 6.4, -12), 110, Color("fffdf2"))
+		var t := Malhas.texto(jogo, "%s\n%s" % [x.nome, x.diz], Vector3(x.x, 6.4, -22.0 if nobre else -12.0), 110, Color("fffdf2"))
 		t.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		t.shaded = false
 		t.outline_size = 26

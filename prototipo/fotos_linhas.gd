@@ -545,6 +545,10 @@ func _completa() -> void:
 	j.set_process(false)
 	await _foto("f6_de_cima")
 	j.set_process(true)
+	await _ver(Vector3(41, 0.1, -3), Vector3(34.6, 1.5, -3.5), "n1_refinadora")
+	await _ver(Vector3(28.5, 0.1, -13), Vector3(33.6, 1.2, -15.5), "n2_encaixotadora")
+	await _ver(Vector3(19, 0.1, -20), Vector3(14.2, 1.2, -13), "n3_caixas")
+	await _ver(Vector3(24, 0.1, -30), Vector3(26, 2, -12), "n4_frente")
 	var q: String = pl.faixas[0].pecas[5]      # a envasadora da linha 1
 	await _mira(li.pecas[q].position + Vector3(3, 0, 0.4), li.pecas[q].position + Vector3(0, 1.2, 0))
 	print("NA MIRA ", j.alvo, " ", j.melhoria_aqui(), " ", j.telas._comandos())

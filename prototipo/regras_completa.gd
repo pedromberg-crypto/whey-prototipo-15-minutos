@@ -43,6 +43,16 @@ func _initialize() -> void:
 		_confere(x.nome, absf(saiu - p.potes) < maxf(3.0, p.potes * 0.06) and g.size() == x.pecas.size(), "saiu %.0f, previsto %.0f, %s por minuto, segura %s" % [saiu, p.potes, Dados.dinheiro(p.valor), p.segura])
 		for q: String in g:
 			print("      ", q, " nível ", pl.fichas[q].nivel, ": ", roundi(pl.agora(q)), " de ", roundi(pl.limite(q)), " ", pl._diz_motivo(q))
+	# o dinheiro que entrou confere com a conta
+	for x: Dictionary in pl.faixas:
+		var doca: Dictionary = pl.fichas[x.pecas[6]]
+		var soma := 0.0
+		var potes := 0.0
+		for v: Array in doca.get("vales", []).slice(-1):      # a última carga: as do começo ainda são de fábrica enchendo
+			soma += v[1]
+			potes += v[2]
+		var p: Dictionary = pl.previsto(pl.grupo_de(x.pecas[0]))
+		_confere(x.nome + ", valor do pote", absf(soma / maxf(potes, 1.0) - p.valor / p.potes) < p.valor / p.potes * 0.06, "entrou %.0f, previsto %.0f" % [soma / maxf(potes, 1.0), p.valor / p.potes])
 	# mudar de lugar e de nível: as linhas vão junto
 	var q: String = pl.faixas[0].pecas[4]
 	var quantas: int = j.linhas.linhas.size()
