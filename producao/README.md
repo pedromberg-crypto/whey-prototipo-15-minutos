@@ -45,6 +45,9 @@ O script confere as principais. Se criar uma adaptação nova no jogo, ponha na 
 | Colher por ritmo | O mesmo clique mexe a panela. Segurar não mexe mais | `jogo.gd`: `_colherada()`, `mexer()` |
 | Ferramentas | 1 balde, 2 caixa de whey, 3 carrinho, 4 corda. A roda do mouse também troca | `jogo.gd`: `FERRAMENTAS`, `pegar()` |
 | Cargas separadas | Cada ferramenta guarda a sua. O pote pronto espera no balcão. A venda compra só o que está na mão | `jogo.gd`: `cargas`, `potes`, `potes_balcao` |
+| Mini mapa | Redondo, gira com o jogador, e o N corre pela borda. Mostra vaca, venda, cozinha, praça e o destino da seta amarela | `scripts/mini_mapa.gd`, `telas.gd`: `_montar_mapa()` |
+| Casa por dentro | E, de frente para a porta. Quarto, sala e cozinha, uma versão por patente. A parede do norte passou para a paisagem | `scripts/interior.gd`, `scripts/paisagem.gd`: `passar_porta()` |
+| Pracinha | No meio da fazenda, uma por patente; aqui, sempre a primeira. O que fica embaixo da vaca some até ela sair | `scripts/praca.gd` |
 | Vaca muda de lugar | Com a corda, desde o começo. Nunca vende. Recusa cerca, casa e a frente da venda e do fogão | `jogo.gd`: `soltar_vaca()`, `por_vaca()`, `_lugar_livre()` |
 
 ### Números

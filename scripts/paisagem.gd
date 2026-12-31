@@ -27,7 +27,13 @@ const CERCA := 50.3
 const CASAS := [Rect2(-8.2, -4.1, 18.0, 10.8), Rect2(-8.5, -4.6, 20.3, 12.3), Rect2(-14.9, -5.5, 29.9, 16.0), Rect2(-18.0, -5.5, 33.0, 15.9)]
 const CASA_DENTRO := 0.3      # a parte do fundo da casa que fica do lado de dentro da cerca
 
+var dentro := false      # o jogador deste computador está dentro da casa
+
 var _parede_casa: StaticBody3D
+var _interior: Interior
+var praca: Praca
+var ocupado := func() -> Array: return []      # o chão com peças, para a praça sair da frente
+var quem: Callable                             # -> o jogador
 
 
 func _ready() -> void:
@@ -174,6 +180,7 @@ func promover(n: int) -> void:
 		return
 	_cerca()
 	_por_casa()
+	_por_praca()
 	_por_celeiro()
 	if antes < 3 and patente >= 3:
 		_asfaltar()
@@ -225,15 +232,92 @@ func _por_casa() -> void:
 	var onde := casa_em(patente)
 	var canto: Vector2 = onde.position - CASAS[patente].position
 	_casa = _grupo(Vector3(canto.x, 0, canto.y), 0)
+	dentro = false
+	_interior = null
+	_por_parede()
+	_janelas.append(Fazenda3D.por(_casa, "lugar/casa_%d" % (patente + 1)).get_node("janelas"))
+	# protótipo: a loja é a venda, então a casa não tem placa
+	_fumaca(_casa, [Vector3(6.9, 5.8, -2), Vector3(7.7, 5.8, -2), Vector3(6.6, 9.8, -1.8), Vector3(6.6, 9.8, -1.8)][patente])
+
+
+## A praça da patente, no meio da fazenda.
+func _por_praca() -> void:
+	if praca:
+		praca.free()
+	praca = Praca.criar(patente)
+	praca.ocupado = func() -> Array: return ocupado.call()
+	praca.quem = func() -> Node3D: return quem.call() if quem.is_valid() else null
+	add_child(praca)
+
+
+## A parede invisível do lado norte, com a casa no meio. De fora, a casa é um bloco só; com o jogador dentro, ela fica oca.
+func _por_parede() -> void:
 	if _parede_casa:
 		_parede_casa.free()
 	_parede_casa = StaticBody3D.new()      # fora da _casa, que sai do chão no passeio da patente
 	_parede_casa.collision_layer = 16      # a mesma camada da cerca
-	Malhas.colisao(_parede_casa, Vector3(onde.size.x, 44, onde.size.y), Vector3(onde.get_center().x, 20, onde.get_center().y))
+	var r := casa_em(patente)
+	var c := r.get_center()
+	for l: float in [-1.0, 1.0]:
+		Malhas.colisao(_parede_casa, Vector3(52.0 - r.end.x, 44, 2), Vector3(l * (52.0 + r.end.x) / 2.0, 20, -51))
+	if dentro:
+		for l: float in [-1.0, 1.0]:
+			Malhas.colisao(_parede_casa, Vector3(0.6, 44, r.size.y), Vector3(c.x + l * (r.size.x / 2.0 - 0.3), 20, c.y))
+			Malhas.colisao(_parede_casa, Vector3(r.size.x, 44, 0.6), Vector3(c.x, 20, c.y + l * (r.size.y / 2.0 - 0.3)))
+		for s: Array in _interior.solidos:
+			Malhas.colisao(_parede_casa, s[0], s[1] + _casa.position)
+	else:
+		Malhas.colisao(_parede_casa, Vector3(r.size.x, 44, r.size.y), Vector3(c.x, 20, c.y))
 	add_child(_parede_casa)
-	_janelas.append(Fazenda3D.por(_casa, "lugar/casa_%d" % (patente + 1)).get_node("janelas"))
-	# protótipo: a loja é a venda, então a casa não tem placa
-	_fumaca(_casa, [Vector3(6.9, 5.8, -2), Vector3(7.7, 5.8, -2), Vector3(6.6, 9.8, -1.8), Vector3(6.6, 9.8, -1.8)][patente])
+
+
+## Onde a porta está para quem vem de fora: no chão, na beira da varanda. E para quem está dentro: no piso, junto dela.
+func porta() -> Vector3:
+	var x: float = _casa.position.x + Interior.PORTA[patente]
+	if dentro:
+		return Vector3(x, Interior.PISO[patente], _casa.position.z + Interior.CORPO[patente].end.y - Interior.GROSSA)
+	return Vector3(x, 0, casa_em(patente).end.y)
+
+
+## Perto da porta e de frente para ela.
+func na_porta(quem: Node3D) -> bool:
+	var v := porta() - quem.global_position
+	v.y = 0.0
+	return not _subindo and v.length() < 2.4 and -quem.global_basis.z.dot(v.normalized()) > 0.4
+
+
+## Entra na casa ou sai dela. O modelo de fora some para quem está dentro, e as janelas mostram a fazenda de verdade.
+func passar_porta(quem: CharacterBody3D, dono := "") -> void:
+	dentro = not dentro
+	if dentro:
+		_interior = Interior.criar(patente, dono)
+		_casa.add_child(_interior)
+	else:
+		_interior.free()
+		_interior = null
+	(_casa.get_child(0) as Node3D).visible = not dentro
+	_por_parede()
+	quem.global_position = porta() + (Vector3(0, 0.05, -1.0) if dentro else Vector3(0, 0.1, 0.8))
+	quem.rotation.y = 0.0 if dentro else PI
+	quem.velocity = Vector3.ZERO
+	# um piscar escuro, no lugar da porta abrindo
+	var tela := CanvasLayer.new()
+	tela.layer = 60
+	var preto := ColorRect.new()
+	preto.color = Color(0.07, 0.04, 0.02)
+	preto.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preto.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tela.add_child(preto)
+	add_child(tela)
+	var some := tela.create_tween()
+	some.tween_property(preto, "color:a", 0.0, 0.4).set_delay(0.06)
+	some.tween_callback(tela.queue_free)
+
+
+## Quem salvou dentro da casa, ou no lugar dela, volta na frente da porta: o jogo abre com a casa fechada.
+static func fora_da_casa(p: Vector3, n := 0) -> Vector3:
+	var r := casa_em(n)
+	return Vector3(p.x, 0.1, r.end.y + 0.8) if r.grow(0.4).has_point(Vector2(p.x, p.z)) else p
 
 
 ## A placa da loja, em pé na frente da casa. As letras não escurecem à noite.
@@ -281,6 +365,7 @@ func _asfaltar() -> void:
 
 func _fazenda() -> void:
 	_por_casa()
+	_por_praca()
 	_por_celeiro()
 	_pas = Fazenda3D.por(self, "lugar/catavento", Vector3(32, 0, -84)).get_node("pas")
 	# lago e riacho
