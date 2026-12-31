@@ -127,6 +127,9 @@ var _bocas_t := 0.0
 var _bocas_para := []         # como estava tudo quando os encaixes foram acertados pela última vez
 var _portas := {}             # na fazenda completa: os encaixes de cada ferramenta, com o que só muda quando se mexe em algo
 static var _tipos := {}
+var _a_simplificar: Array = []       # as linhas novas ganham a versão de longe uma de cada vez, em segundo plano
+var _simplifica_em := 0.0
+var _simplificando: Variant = null
 
 
 func _ready() -> void:
@@ -1767,7 +1770,8 @@ func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array, vaos: Array) -> v
 			l.trilho = t
 	for p: Linha3D in l.partes:
 		n.add_child(p)
-		p.simplificar()
+		_a_simplificar.append(p)
+	_simplifica_em = _pisca + 1.0
 	if l.para == "":
 		var alto: float = l.pontos[-1].y
 		var p := Formas.grupo(n, _chao(l.pontos[-1]))
@@ -1928,6 +1932,13 @@ func _process(dt: float) -> void:
 		_bocas_t = 0.05 if tipo else 0.3
 		_mostrar_bocas(tipo)
 	_mostrar_previa(tipo)
+	if _simplificando and (not is_instance_valid(_simplificando) or _simplificando.simplificou()):
+		_simplificando = null
+	if _a_simplificar and not _simplificando and _pisca > _simplifica_em:
+		var p: Variant = _a_simplificar.pop_back()
+		if is_instance_valid(p) and not p.is_queued_for_deletion():
+			_simplificando = p
+			p.simplificar()
 	if jogo.parado:
 		return
 	for l in linhas:

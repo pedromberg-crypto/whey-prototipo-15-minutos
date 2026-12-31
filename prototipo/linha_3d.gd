@@ -33,6 +33,9 @@ var _anda: ShaderMaterial
 var _roda: Node3D
 var _sombra: MeshInstance3D
 var _corpo: MeshInstance3D
+var _listas := []                     # [listas da malha, material] de cada parte, até a versão simples ficar pronta
+var _tarefa := -1
+var _feito := {}
 var _andou := 0.0
 var _metro := 0.0
 
@@ -72,6 +75,7 @@ func encher_ate(m: float) -> void:
 
 ## Vira a prévia de uma linha que ainda não existe: tudo de uma cor, transparente.
 func virar_previa(cor: Color) -> void:
+	_listas = []
 	if _sombra:      # o molde não faz sombra
 		_sombra.free()
 		_sombra = null
@@ -342,6 +346,7 @@ func _fechar() -> void:
 		l[Mesh.ARRAY_TEX_UV] = _montes[m][3]
 		malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, l)
 		malha.surface_set_material(malha.get_surface_count() - 1, _material(m))
+		_listas.append([l, _material(m)])
 	_montes.clear()
 	var n := MeshInstance3D.new()
 	n.mesh = malha
@@ -352,18 +357,44 @@ func _fechar() -> void:
 		_por_sombra()
 
 
-## Junta os pontos repetidos e faz as versões simples, que o jogo usa de longe sozinho. É para a linha pronta: no molde, que muda a toda hora, não compensa.
+## Começa a fazer as versões simples, que o jogo usa de longe sozinho. A conta é pesada (até 0,1 s por linha):
+## roda fora do desenho, e simplificou() troca a malha quando ela acaba. É para a linha pronta, e não para o molde.
 func simplificar() -> void:
-	if not _corpo or _corpo.mesh.get_surface_count() == 0:
+	if not _corpo or _listas.is_empty() or _tarefa >= 0:
 		return
+	_tarefa = WorkerThreadPool.add_task(_simplificar_fora.bind(_listas, _feito))
+	_listas = []
+
+
+## Já acabou? Na primeira vez que acaba, põe a malha nova no lugar.
+func simplificou() -> bool:
+	if _tarefa < 0:
+		return true
+	if not WorkerThreadPool.is_task_completed(_tarefa):
+		return false
+	WorkerThreadPool.wait_for_task_completion(_tarefa)
+	_tarefa = -1
+	if _feito.has("malha") and _corpo:
+		_corpo.mesh = (_feito.malha as ImporterMesh).get_mesh()
+	_feito.clear()
+	return true
+
+
+## Não toca na linha: ela pode ser guardada enquanto isto roda.
+static func _simplificar_fora(listas: Array, feito: Dictionary) -> void:
 	var im := ImporterMesh.new()
-	for i in _corpo.mesh.get_surface_count():
+	for x: Array in listas:
 		var st := SurfaceTool.new()
-		st.create_from(_corpo.mesh, i)
-		st.index()
-		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, _corpo.mesh.surface_get_material(i))
+		st.create_from_arrays(x[0])
+		st.index()      # junta os pontos repetidos
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, x[1])
 	im.generate_lods(60.0, 25.0, [])
-	_corpo.mesh = im.get_mesh()
+	feito.malha = im
+
+
+func _notification(o_que: int) -> void:
+	if o_que == NOTIFICATION_PREDELETE and _tarefa >= 0:      # tarefa começada tem de ser esperada
+		WorkerThreadPool.wait_for_task_completion(_tarefa)
 
 
 ## Quem faz a sombra é uma caixa comprida por dentro da linha: a sombra é a mesma, e a placa de vídeo não redesenha cada parafuso.
