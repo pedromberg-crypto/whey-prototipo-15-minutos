@@ -239,6 +239,7 @@ func _ready() -> void:
 	for g in [1, 2, 3]:      # a do norte fica com a paisagem: a casa está no meio dela
 		Formas.parede(self, Vector3(104, 44, 2) if g % 2 == 0 else Vector3(2, 44, 104), Vector3(0, 20, -51).rotated(Vector3.UP, g * PI / 2.0))
 	_montar_vaca()
+	Som.fonte(_vaca, "vaca")
 	Formas.venda(self, VENDA)
 	var vendedor := Boneco.new()
 	vendedor.position = VENDA + Vector3(0.3, 0.6, -0.55)
@@ -387,6 +388,7 @@ func pegar(id: String) -> bool:
 		devolver_vaca()
 	linhas.largar()
 	ferramenta = id
+	Som.tela("trocar")
 	pega_ja = ""
 	ritmo = 0.0
 	_ultimo_botao = -1
@@ -488,6 +490,7 @@ func _ordenhar(botao: int) -> bool:
 		leite = cabe()
 	_somando += l
 	_aperto = 1.0
+	Som.aqui("jato", vaca_em(UBERE))
 	_jato_t = 0.12
 	_jatos[botao % 2].visible = true
 	_jatos[1 - botao % 2].visible = false
@@ -570,6 +573,7 @@ func receber(v: float, onde: Vector3) -> void:
 	vendido += v
 	renda.append([tempo, v])
 	telas.flutuar("+" + Dados.dinheiro(v), onde, Color("ffd84d"), 1.8)
+	Som.aqui("moeda", onde)
 	telas.festa_dinheiro()
 
 
@@ -587,6 +591,7 @@ func _na_venda() -> void:
 	renda.append([tempo, v])
 	telas.flutuar("+" + Dados.dinheiro(v), VENDA + Vector3(0, 1.75, 1.0), Color("ffd84d"), 1.5)
 	telas.festa_dinheiro()
+	Som.aqui("moeda", VENDA + Vector3(0, 1.1, 0.6))
 	if ferramenta == "caixa":
 		na_caixa.clear()
 	else:
@@ -624,6 +629,7 @@ func _pegar_potes() -> bool:
 	no_balcao = no_balcao.slice(n)
 	if ferramenta != "caixa":
 		pegar("caixa")
+	Som.aqui("tirar", FOGAO + Vector3(0, 0.9, 0))
 	_mostrar_carga()
 	return true
 
@@ -650,6 +656,7 @@ func por_na_mistura(com_leite: bool, com_ovos: bool) -> bool:
 				cargas[f] -= sai
 				falta -= sai
 		na_panela = roundf(na_panela)
+		Som.aqui("despejar", FOGAO + Vector3(0, 0.9, 0))
 		ritmo = 0.0
 	if ovos > 0:
 		e2.por_ovos(ovos)
@@ -679,6 +686,7 @@ func _na_maquina() -> void:
 	tanque -= l
 	_misturar(ferramenta, leite, l, e2.capim_em(_curral.position))
 	leite += l
+	Som.aqui("despejar", vaca_em(UBERE))
 	_mostrar_carga()
 
 
@@ -693,6 +701,7 @@ func mexer(parte: float) -> void:
 		linhas.fluxo.conta("panela", "envasadora", n)
 		no_balcao.append_array(e2.envasar(feitos) if tem.has("envasadora") else feitos)
 		potes_feitos += n
+		Som.aqui("por", FOGAO + Vector3(0, 0.9, 0))
 		na_panela = 0.0
 		mexido = 0.0
 		ritmo = 0.0
@@ -758,6 +767,7 @@ func _largar_fantasma() -> void:
 func _construir() -> bool:
 	var id := pondo
 	var onde := _fantasma.transform
+	Som.aqui("por", onde.origin)
 	_largar_fantasma()
 	guardados.erase(id)
 	_montar(id)
@@ -818,11 +828,13 @@ func por_vaca() -> bool:
 		return true
 	if not _lugar_livre():
 		telas.avisar("Aqui não cabe. Procure um lugar livre")
+		Som.tela("erro")
 		return false
 	_batida = 1.0
 	if pondo:
 		return _construir()
 	_parar_vaca()
+	Som.aqui("por", _levado().global_position)
 	if levando != "vaca" and Maquinas.e_copia(levando):
 		_levar_linhas(levando, _volta)
 		return true
@@ -1020,6 +1032,8 @@ func comprar(id: String) -> bool:
 	if not loja_aberta or comprado(id) or not liberado(c) or dinheiro < preco(c):
 		return false
 	dinheiro -= preco(c)
+	if not preparando:
+		Som.tela("conquista" if id == "ordenhadeira" else "comprar")
 	anotar(id, c.nome)
 	if id in CONSTRUIR and not (robo or preparando or direto):
 		guardados.append(id)
@@ -1294,6 +1308,8 @@ func _andar(dt: float) -> void:
 		jogador.velocity.y = 6.0
 	var antes := jogador.position
 	jogador.move_and_slide()
+	if not paisagem.dentro:
+		Som.passos(jogador, dt)
 	metros += Vector2(jogador.position.x - antes.x, jogador.position.z - antes.z).length()
 
 
@@ -1335,6 +1351,7 @@ func _process(dt: float) -> void:
 		_andar(dt)      # a cada imagem, e não 60 vezes por segundo: em tela de 120 Hz o passo tremia
 	_vigiar(dt)
 	ceu.atualizar(Partida.hora())
+	Som.ambiente(Partida.hora(), paisagem.dentro)
 	esquadro.noite = Ceu.escuro(Partida.hora())
 	_jato_t -= dt
 	if _jato_t <= 0.0:

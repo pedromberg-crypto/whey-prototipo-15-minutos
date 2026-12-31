@@ -29,8 +29,15 @@ const VEL := 14.0
 const VEL_2 := 22.0           # com o motor novo
 const FORA_S := 8.0           # segundos na cidade
 const FORA_S_2 := 3.0         # com cliente fixo
-const ROTA := [Vector3(-14, 0, -42), Vector3(-29, 0, -42), Vector3(-34, 0, -37), Vector3(-34, 0, -14), Vector3(-29, 0, -9), Vector3(50, 0, -9), Vector3(82, 0, -9)]
-const RE := 15.0              # os primeiros metros da rota: na volta, ela entra de ré
+const VAGA := Vector3(-14, 0, -42)
+const RUA := Vector3(82, 0, -9)      # longe, onde ela some
+const LADO := -34.0           # o x por onde ela passa do lado da fazenda
+const RAIO := 8.0             # das duas curvas
+const RAIO_RE := 4.6          # na volta passa da vaga, para e entra de ré
+const IDA_E_VOLTA := 326.0    # metros que, divididos por VEL, dão o tempo de rodar
+const CIDADE_S := 1.0         # o mínimo que ela some
+const ENTRE_EIXOS := 2.82
+const RODA := 0.338
 const PALETE_EM := Vector3(0, 0, -2.2)      # a partir da envasadora
 const LUGARES_GALINHEIRO := [Vector3(-20.5, 0, -28.5), Vector3(-22, 0, -24), Vector3(28, 0, -36)]
 
@@ -51,9 +58,13 @@ var _alavanca := 0.0
 var _envase: Node3D
 var _palete: Node3D
 var _choca := 0.0
-var _s := 0.0
+var _viagem := 0.0            # parte da ida ou da volta que já passou, de 0 a 1
 var _fora := 0.0
-var _curva := Curve3D.new()
+var _ida: Trajeto
+var _volta: Trajeto
+var _para := []               # para que carga e que motor os dois foram marcados
+var _molas: Molas
+var _metros := 0.0
 var _galinheiro: Node3D
 var _galinheiro_corpo: StaticBody3D
 var _envase_corpos: Array[StaticBody3D] = []
@@ -67,8 +78,10 @@ var _pasto: MultiMeshInstance3D
 
 
 func _ready() -> void:
-	for p: Vector3 in ROTA:
-		_curva.add_point(p)
+	var desce := RUA.z - VAGA.z - 2.0 * RAIO
+	_ida = Trajeto.new().comecar(VAGA, PI / 2.0).reto(VAGA.x - LADO - RAIO).curva(90, RAIO).reto(desce).curva(90, RAIO).reto(RUA.x - LADO - RAIO)
+	_volta = Trajeto.new().comecar(RUA, PI / 2.0).reto(RUA.x - LADO - RAIO).curva(-90, RAIO).reto(desce + RAIO + RAIO_RE)
+	_volta.curva(90, RAIO_RE, -1).reto(VAGA.x - LADO - RAIO_RE, -1)
 	_cesta = Fazenda3D.por(jogo.camera, "inicio/cesta", Vector3(0.3, -0.62, -0.85))
 	_cesta.visible = false
 
@@ -276,7 +289,37 @@ func carrega_s() -> float:
 
 ## O que ela aguenta, contando encher, ir e voltar.
 func potes_por_minuto() -> float:
-	return 60.0 * cabe_caminhao() / (cabe_caminhao() * carrega_s() + 2.0 * _curva.get_baked_length() / vel() + fora_s())
+	return 60.0 * cabe_caminhao() / (cabe_caminhao() * carrega_s() + ciclo_s())
+
+
+## Da saída à chegada. O jeito de andar não muda isto: o que ela perde nas curvas, ganha na cidade.
+func ciclo_s() -> float:
+	return IDA_E_VOLTA / vel() + fora_s()
+
+
+func cheia() -> float:
+	return clampf(carga.size() / float(cabe_caminhao()), 0.0, 1.0)
+
+
+## Marca a ida e a volta para o motor de agora. Cheia, ela arranca mais devagar.
+func _tracar() -> void:
+	var peso := cheia()
+	if _para == [peso, vel(), ciclo_s()]:
+		return
+	_para = [peso, vel(), ciclo_s()]
+	var forca := 1.0
+	while true:      # motor novo e cliente fixo: ela ganha tempo na arrancada, na freada e na curva, e não correndo mais na reta
+		var maxima := vel() * 1.3 * pow(forca, 0.15)
+		_ida.marcar(maxima, 4.0 * forca * lerpf(1.0, 0.7, peso), 6.0 * forca, 6.0 * forca, 5.0, false, true)
+		_volta.marcar(maxima, 5.0 * forca, 6.0 * forca, 6.0 * forca, 5.0 * sqrt(forca), true, false)
+		var k := (ciclo_s() - CIDADE_S) / (_ida.tempo + _volta.tempo)
+		if k >= 1.0:
+			return
+		if forca > 4.0:      # nunca mais do que o tempo que ela tem
+			_ida.durar(_ida.tempo * k)
+			_volta.durar(_volta.tempo * k)
+			return
+		forca *= 1.15
 
 
 ## Leva os potes para o palete e devolve os que não couberam.
@@ -320,13 +363,19 @@ func _montar_vaca() -> void:
 
 func _montar_caminhao() -> void:
 	_carro = Fazenda3D.por(self, "inicio/caminhonete")
+	_molas = Molas.new()
+	_carro.add_child(_molas)
+	for n: String in ["corpo", "letreiro"]:
+		_molas.receber(_carro.get_node(n))
 	_carro_corpo = Formas.parede(_carro, Vector3(1.9, 2.0, 4.6), Vector3(0, 1.0, 0))
 	for i in 12:
 		var p := Formas.pote(_carro, Vector3(-0.6 + 0.4 * (i % 4), 1.02, 0.65 + 0.5 * floorf(i / 4.0)))
 		p.visible = false
+		_molas.receber(p)
 		_na_cacamba.append(p)
 	caminhao = "parada"
-	_por_na_rota()
+	Som.fonte(_carro, "motor", func() -> bool: return caminhao in ["indo", "voltando"] and not jogo.parado)
+	_carro.position = VAGA
 	_carro.rotation.y = PI / 2.0
 	jogo.telas.anunciar("CAMINHONETE", "Ao lado da cozinha. Ponha os potes e mande para a cidade")
 
@@ -361,7 +410,7 @@ func frentes(com_galinheiro := true) -> Array:
 	if _galinheiro and com_galinheiro:
 		f.append(_galinheiro.to_global(Vector3(0.35, 0, -2.9)))
 	if caminhao != "":
-		f.append(ROTA[0] + Vector3(3.4, 0, 0))
+		f.append(VAGA + Vector3(3.4, 0, 0))
 	return f
 
 
@@ -384,6 +433,7 @@ func _do_palete() -> void:
 		return
 	jogo.na_caixa.append_array(no_palete.slice(0, n))
 	no_palete = no_palete.slice(n)
+	Som.aqui("tirar", _palete.global_position)
 	jogo.telas.flutuar("+%d potes" % n if n > 1 else "+1 pote", _palete.to_global(Vector3(0, 1.5, 0)), Color("fffdf2"))
 	_mostrar_palete()
 	jogo._mostrar_carga()
@@ -398,6 +448,7 @@ func _pegar_ovos() -> void:
 		return
 	ovos_ninho -= n
 	ovos_cesta += n
+	Som.aqui("tirar", _galinheiro.global_position)
 	jogo.telas.flutuar("+%d %s" % [n, "ovo" if n == 1 else "ovos"], _galinheiro.to_global(Vector3(0.35, 1.5, -1.4)), Color("fffdf2"))
 
 
@@ -465,8 +516,10 @@ func valor_da_carga() -> float:
 
 func _partir(sozinha := false) -> void:
 	caminhao = "indo"
+	Som.aqui("partida", _carro.global_position)
 	_automatica = sozinha
-	_s = 0.0
+	_viagem = 0.0
+	_tracar()
 	_carro_corpo.collision_layer = 0
 	_saidas += 1
 	jogo.telas.avisar("A caminhonete foi para a cidade. Ela volta com %s" % Dados.dinheiro(valor_da_carga()) + (". Enquanto isso, dá para vender na mão os potes do palete" if jogo.tem.has("fabrica") and _saidas <= 3 else ""))
@@ -478,7 +531,7 @@ func _chegar() -> void:
 	# quem estiver na vaga sai para o lado da cozinha
 	var p := _carro.to_local(jogo.jogador.position)
 	if absf(p.x) < 1.4 and absf(p.z) < 2.8:
-		jogo.jogador.position = ROTA[0] + Vector3(3.6, 0.1, 0)
+		jogo.jogador.position = VAGA + Vector3(3.6, 0.1, 0)
 	var v := valor_da_carga()
 	carga.clear()
 	_mostrar_carga()
@@ -527,26 +580,45 @@ func passo(dt: float) -> void:
 				_partir(true)
 	match caminhao:
 		"indo":
-			_s += vel() * dt
-			if _s >= _curva.get_baked_length():
+			_viagem += dt / _ida.tempo
+			if _viagem >= 1.0:
 				caminhao = "fora"
-				_fora = fora_s()
+				_fora = ciclo_s() - _ida.tempo - _volta.tempo
 		"fora":
 			_fora -= dt
 			if _fora <= 0.0:
 				caminhao = "voltando"
-				_s = _curva.get_baked_length()
+				_viagem = 0.0
+				_mostrar_carga()      # volta vazia
 		"voltando":
-			_s -= vel() * dt
-			if _s <= 0.0:
-				_s = 0.0
-				_por_na_rota()
+			_viagem += dt / _volta.tempo
+			if _viagem >= 1.0:
+				_carro.position = VAGA
 				_carro.rotation.y = PI / 2.0
 				_chegar()
 
 
-func _por_na_rota() -> void:
-	_carro.position = _curva.sample_baked(_s)
+## Põe a caminhonete no lugar desta hora, com as rodas e o balanço.
+func _rodar(dt: float) -> void:
+	if caminhao not in ["indo", "voltando"]:
+		_molas.passo(dt, 0.0, 0.0, cheia())
+		_virar(dt, 0.0)
+		return
+	var e := (_ida if caminhao == "indo" else _volta).em(_viagem)
+	_carro.position = e.pos
+	_carro.rotation.y = e.giro
+	_molas.passo(dt, e.acelera, e.lado, cheia() if caminhao == "indo" else 0.0, e.metros, e.vel)
+	var andou := maxf(0.0, e.metros - _metros)      # no começo da volta a conta recomeça
+	_metros = e.metros
+	for r: String in ["roda_fe", "roda_fd", "roda_te", "roda_td"]:
+		(_carro.get_node(r) as Node3D).rotation.x -= andou / RODA * e.sentido
+	_virar(dt, atan(ENTRE_EIXOS * e.curvo))
+
+
+func _virar(dt: float, quanto: float) -> void:
+	for r: String in ["roda_fe", "roda_fd"]:
+		var n: Node3D = _carro.get_node(r)
+		n.rotation.y = move_toward(n.rotation.y, quanto, dt * 2.5)
 
 
 func _process(dt: float) -> void:
@@ -566,17 +638,9 @@ func _process(dt: float) -> void:
 		_envase.get_node("alavanca").rotation.x = absf(sin(_alavanca * 8.0)) * 0.5
 	if _carro:
 		_carro.visible = caminhao != "fora"
-		if caminhao in ["indo", "voltando"]:
-			_por_na_rota()
-			var d := _curva.sample_baked(_s + 1.0) - _curva.sample_baked(maxf(0.0, _s - 1.0))
-			if caminhao == "voltando" and _s > RE:
-				d = -d
-			_carro.rotation.y = lerp_angle(_carro.rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 7.0))
-			var gira := vel() * dt / 0.34 * (-1.0 if caminhao == "indo" or _s > RE else 1.0)
-			for r: String in ["roda_fe", "roda_fd", "roda_te", "roda_td"]:
-				(_carro.get_node(r) as Node3D).rotation.x += gira
+		_rodar(dt)
 
 
 func _mostrar_carga() -> void:
 	for i in _na_cacamba.size():      # cada pote à vista vale por dois
-		_na_cacamba[i].visible = i * cabe_caminhao() / 12 < carga.size()
+		_na_cacamba[i].visible = caminhao != "voltando" and i * cabe_caminhao() / 12 < carga.size()

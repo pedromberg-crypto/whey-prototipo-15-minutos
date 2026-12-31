@@ -44,6 +44,9 @@ static func botao(b: Button, cor: Color, tam := 18, raio := 10) -> void:
 	b.add_theme_stylebox_override("pressed", caixa(cor.darkened(0.12), raio, 10, cor.darkened(0.35), 0, 1))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.focus_mode = Control.FOCUS_NONE
+	if not b.has_meta("som"):      # o mesmo botão é repintado muitas vezes
+		b.set_meta("som", true)
+		b.pressed.connect(func() -> void: Som.tela("clique"))
 
 
 ## Janela de papel com moldura de madeira, título e uma tecla para fechar. Devolve a coluna de dentro e o canto direito do título.

@@ -52,6 +52,15 @@ func estacionar(p: Peca) -> void:
 	_rota.add_point(FORA)
 
 
+func _ready() -> void:
+	Som.fonte(self, "motor", rodando)
+
+
+## Na estrada, indo ou voltando. No meio da viagem ele está longe e quieto.
+func rodando() -> bool:
+	return fora and (relogio < VIAGEM or relogio > Dados.VOLTA_CAMINHAO - VIAGEM)
+
+
 ## Lugar no caminho: 0 é a vaga, 1 é fora da fazenda. Na volta, o caminhão vem de ré.
 func _andar(k: float) -> void:
 	if not _rota:
@@ -183,4 +192,7 @@ func despachar() -> bool:
 	fora = true
 	relogio = 0.0
 	collision_layer = 0      # não empurra ninguém no caminho
+	if not Partida.pondo_em_dia:
+		Som.aqui("partida", global_position)
+		Som.aqui("moeda", global_position)
 	return true

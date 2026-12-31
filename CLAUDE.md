@@ -22,6 +22,7 @@ Leia antes de mexer. Vale desde 31/12/2026.
 - Só uma parte: `.\TESTAR.bat -So janela` ou `-So regras-fazenda`.
 - Mais testes ao mesmo tempo: `.\TESTAR.bat -Juntos 12 -Janelas 3`. As janelas usam a placa de vídeo; com muitas, os tempos por quadro deixam de valer.
 - Os testes `janela-*` abrem o jogo de verdade por um tempo. Olhe as fotos de `saida/fotos`: teste que passa não garante que ficou bonito.
+- Enquanto as janelas do teste estiverem abertas, não clique nelas nem minimize: minimizada, a janela pode não desenhar, e o teste trava.
 
 | Grupo | O que confere |
 |---|---|
@@ -61,7 +62,7 @@ Item novo entra com o teste dele. Se for uma etapa nova, crie também um ponto d
 
 **Próximos passos, nesta ordem:**
 
-1. Juntar na `etapa-2` a `pente-fino-visual` (V2 a V5, com o modelo que o Pedro já escolheu em cada um) e a `main` (sons). Rodar os testes e subir.
+1. ~~Juntar a `pente-fino-visual` (V2 a V5) e a `main` (sons).~~ Feito em 31/12/2026. Os modelos escolhidos no V2, V4 e V5 estão prontos, mas não ligados: ver `producao/pente-fino-1/LIGAR.md`.
 2. O que o Pedro mandar ajustar depois de jogar a fazenda completa.
 3. Ligar no jogo V2, V4 e V5, junto com as regras deles, R1 a R3: linhas que acompanham na partida normal, mão livre, caixa e cesta com 4 níveis. `Linhas.acompanhar` já faz o R1 na fazenda completa. Ver `producao/pente-fino-1/README.md`.
 4. Catálogo único, compra sem limite, lotes e preços (R4 a R6), com a loja **B, A prateleira**. O modelo está em `prototipo/opcoes_loja/loja_b.gd`. Só depois dos ajustes do item 2.

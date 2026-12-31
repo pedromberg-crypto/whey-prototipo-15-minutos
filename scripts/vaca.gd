@@ -24,6 +24,10 @@ static func criar(r: String) -> Vaca:
 	return v
 
 
+func _ready() -> void:
+	Som.fonte(self, "vaca", func() -> bool: return visible)
+
+
 func nome() -> String:
 	return Dados.RACAS[raca].nome
 

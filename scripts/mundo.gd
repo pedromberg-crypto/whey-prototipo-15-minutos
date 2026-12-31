@@ -362,6 +362,7 @@ func _physics_process(dt: float) -> void:
 		_avisar_racao(dt)
 		_ver_missao(dt)
 	ceu.atualizar(Partida.hora())
+	Som.ambiente(Partida.hora(), paisagem.dentro)
 	_sem_salvar += dt
 	if _sem_salvar >= Dados.SALVAR_A_CADA:
 		_pedir_salvar()
@@ -378,6 +379,7 @@ func _ver_missao(dt: float) -> void:
 		Partida.missao += 1
 		paisagem.enfeitar(Partida.missao, true)
 		Partida.missao_feita.emit(Partida.missao - 1)
+		Som.tela("conquista")
 		Partida.mudou.emit()
 
 
@@ -784,6 +786,7 @@ func colocar(tipo: String, cel: Vector2i, giro: int) -> Peca:
 	var p := por_peca(tipo, cel, giro)
 	_tirar_de_baixo(p)
 	recalcular()
+	Som.aqui("por", p.global_position)
 	return p
 
 
@@ -817,6 +820,8 @@ func por_peca(tipo: String, cel: Vector2i, giro: int) -> Peca:
 		_herdar(cel, herda)
 	if p.tem_passo():
 		_com_passo.append(p)
+	if tipo in Dados.ESTEIRAS:
+		Som.fonte(p, "esteira", func() -> bool: return p.visible and not produtos.is_empty())
 	if tipo == "vaga":
 		p.caminhao = Caminhao.new()
 		p.caminhao.mundo = self
@@ -848,6 +853,7 @@ func fixar(p: Peca, cel: Vector2i, giro: int) -> void:
 		_com_passo.append(p)
 	_marcar(p, true)
 	_tirar_de_baixo(p)
+	Som.aqui("por", p.global_position)
 	if p.tipo == "cruzamento":
 		p._forma = []
 		for c in p.find_children("*", "CollisionShape3D", false, false):
@@ -942,9 +948,11 @@ func vender(o: Object, martelo := false) -> bool:
 	var motivo := nao_vende(o)
 	if motivo != "":
 		Partida.aviso.emit(motivo + ": não dá para vender")
+		Som.tela("erro")
 		return false
 	var volta := 0.0
 	var nome: String = o.nome()
+	Som.aqui("tirar", o.global_position)
 	for v: Vaca in ([o] if o is Vaca else o.vacas.duplicate()):
 		volta += Partida.devolver(v.raca, parte)
 		vacas.erase(v)

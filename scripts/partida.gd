@@ -148,6 +148,7 @@ func comprar_vaca(raca: String, n: int, com_plataforma := true) -> bool:
 
 func _cobrar(valor: float) -> bool:
 	if not pode_pagar(valor):
+		Som.tela("erro")
 		aviso.emit("Saldo negativo: compras bloqueadas" if saldo < 0 else "Falta dinheiro: custa " + Dados.dinheiro(valor))
 		return false
 	saldo -= valor
