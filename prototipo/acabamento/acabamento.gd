@@ -32,6 +32,7 @@ var _base := {}
 var _so_lote := false
 var _meia := 1.05      # metade do lado do item que vai ser fotografado
 var _o := O
+var _da_cena: Array = []      # o chão aberto das cenas de linhas
 var _vapor: CPUParticles3D
 
 
@@ -41,7 +42,7 @@ func _ready() -> void:
 		args[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	Rede.relogio = func() -> float: return HORAS[hora][1] * 60.0
 	Partida.jogando = false
-	_so_lote = args.has("lote")
+	_so_lote = args.has("lote") or args.has("cenas")
 	if args.has("meia"):      # item grande fica mais para a frente, longe da casa
 		_meia = float(args.meia)
 		_o = O + Vector3(1.0, 0, 0.7) * maxf(0.0, _meia - 1.05)
@@ -90,6 +91,10 @@ func _ready() -> void:
 		_placa.visible = false
 		await _fotos_lote(args.lote, args.fotos, args)
 		get_tree().quit()
+	elif args.has("cenas"):
+		_placa.visible = false
+		await _fotos_linhas(args.cenas, args.fotos, args)
+		get_tree().quit()
 	elif args.has("fotos"):
 		_placa.visible = false
 		await _fotos(args.fotos, args.get("quais", "0123"))
@@ -106,6 +111,8 @@ func _ready() -> void:
 ## As construções no chão, como o gramado pede: a máquina, o cano e a esteira.
 func _no_chao() -> Array:
 	var l := [Paisagem.no_gramado(Rect2(O.x - 1.0, O.z - 1.0, 2.0, 2.0))]
+	if _da_cena:
+		return _da_cena.map(func(r: Rect2) -> Array: return Paisagem.no_gramado(Rect2(r.position + Vector2(_o.x, _o.z), r.size)))
 	if _so_lote:
 		return [Paisagem.no_gramado(Rect2(_o.x - _meia, _o.z - _meia, _meia * 2.0, _meia * 2.0))]
 	for p: Array in [[Vector3(0.5, 0, 0.97), Vector3(0.5, 0, 3.4), 0.9], [Vector3(0.5, 0, 3.4), Vector3(-9, 0, 3.4), 0.9], [Vector3(-0.5, 0, -0.97), Vector3(-0.5, 0, -2.9), 0.4], [Vector3(-0.5, 0, -2.9), Vector3(9, 0, -2.9), 0.4]]:
@@ -530,6 +537,46 @@ func _fotos_lote(lista: String, pasta: String, args: Dictionary) -> void:
 				for o in luzes:
 					o.free()
 			n.free()
+	print("FOTOS prontas")
+
+
+## As linhas (lote 3), pelas folhas de cenas_linhas.gd: cenas=esteira,cano. so=curva tira só uma.
+func _fotos_linhas(folhas: String, pasta: String, args: Dictionary) -> void:
+	var cenas: RefCounted = load("res://prototipo/acabamento/cenas_linhas.gd").new()
+	cenas.mat = _mats[1]
+	_o = O + Vector3(2.5, 0, 3.0)
+	for i in 30:
+		await get_tree().process_frame
+	for f: String in folhas.split(","):
+		get_window().size = Vector2i(1600, 900) if f == "junto" else Vector2i(1000, 1000)
+		for nome: String in cenas.FOLHAS[f]:
+			if args.get("so", nome) != nome:
+				continue
+			for m: int in [0, 3]:
+				cenas.vivo = m == 3
+				var x: Array = cenas.montar(nome)
+				var n: Node3D = x[0]
+				_da_cena = cenas.chao
+				add_child(n)
+				n.position = _o
+				await get_tree().create_timer(1.2).timeout      # a terra pisada abre aos poucos
+				if m == 3 or f == "junto":
+					print("PESO ", nome, " ", m, " ", _tris(n))
+				for h: int in [0, 2] if m == 3 else [0]:
+					ver(m, h)
+					for c in _conjuntos:
+						c.visible = false
+					for e in _extras.get_children():
+						e.visible = e is MeshInstance3D
+					for mat: ShaderMaterial in [_mats[1], Linha3D.material_vivo()]:
+						mat.set_shader_parameter("acesa", 0.9 if h == 0 else 2.6)
+					camera.fov = x[1][2]
+					camera.look_at_from_position(_o + x[1][0], _o + x[1][1])
+					for i in 14:
+						await get_tree().process_frame
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_png("%s/linha_%s_%d_%d.png" % [pasta, nome, m, h])
+				n.free()
 	print("FOTOS prontas")
 
 

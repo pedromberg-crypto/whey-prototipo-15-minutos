@@ -121,7 +121,7 @@ def direcoes(n):
     return l
 
 
-def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos=False, some=True, gasto=1.0, fixo=None, liso=None, solo=False, fino=0.0035, texto=None):
+def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos=False, some=True, gasto=1.0, fixo=None, liso=None, solo=False, fino=0.0035, texto=None, linha=False, cortes=()):
     me = ob.data
     metal = ["metal" in m.name for m in me.materials]
     luz = [cor_de(m.name.split("faz_luz_")[1][:6]) if "faz_luz_" in m.name else None for m in me.materials]
@@ -191,6 +191,8 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
         if k < fino:
             continue
         for e in {e for f in g for e in f.edges}:
+            if linha and all(abs(v.co.y) > 0.498 for v in e.verts):      # a ponta da peça encosta na vizinha: arredondada, abriria uma fenda a cada metro
+                continue
             if len(e.link_faces) == 2 and e.calc_face_angle(0) > 0.7 and e.calc_length() > max(0.05, k * 3):
                 baldes.setdefault(round(k, 3), set()).add(e)
     for k, es in baldes.items():
@@ -198,6 +200,8 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
         r = bmesh.ops.bevel(b, geom=es, offset=k, segments=1, affect="EDGES", clamp_overlap=True, loop_slide=True)
         for f in r["faces"]:
             f[quina] = 1
+    for y in cortes:      # a peça que o jogo entorta nas curvas precisa dos anéis
+        bmesh.ops.bisect_plane(b, geom=list(b.verts) + list(b.edges) + list(b.faces), plane_co=(0, y, 0), plane_no=(0, 1, 0))
     for z in corta:
         bmesh.ops.bisect_plane(b, geom=list(b.verts) + list(b.edges) + list(b.faces), plane_co=(0, 0, z), plane_no=(0, 0, 1))
     b.normal_update()
@@ -206,6 +210,8 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
     novos = []
     for g in ilhas(b):
         m, (d, u, w), t = medida(g)
+        if linha and (d.y < -0.5 or abs(d.y) <= 0.5 and d.z < -0.5):      # o detalhe anda sempre no sentido da linha, e o jogo o emenda de um metro para o outro
+            d = -d
         k = tipo(g, c, metal, luz)
         if liso is not None and k != 3:      # água, planta, ovo, ração: sem veio, sem lasca, sem ferrugem
             k = 4
@@ -230,14 +236,14 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
             n = f.normal
             for l in f.loops:
                 p = l.vert.co - m
-                x = p.dot(d)
+                x = p.dot(d) if not linha else l.vert.co.dot(d)
                 if redondo:
                     y = math.atan2(p.dot(w), p.dot(u)) * 0.3
                 else:
                     y = p.dot(u) if abs(n.dot(w)) >= abs(n.dot(u)) else p.dot(w)
                     if abs(n.dot(d)) > 0.8:
                         x, y = p.dot(u) * 0.25, p.dot(w)
-                l[uv].uv = (x / 1.1 + so[0], y / 0.62 + so[1])
+                l[uv].uv = (x / 1.1 + (0.0 if linha else so[0]), y / 0.62 + so[1])
                 l[u2].uv = (1.0, k + 0.9 * f[quina])
                 l[c] = (*(luz[f.material_index] or l[c])[:3], liso if k == 4 else usa)
     for p, n in novos:
@@ -288,7 +294,7 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
             vivas = sorted(k for k in medidas if k > 0.12) or medidas or [0.0]
             for l in f.loops:
                 if l.vert is v:
-                    l[u2].uv = (vivas[len(vivas) // 2], l[u2].uv.y)
+                    l[u2].uv = (vivas[-1 if linha else len(vivas) // 2], l[u2].uv.y)      # na linha vale o mais aberto: reta e curva têm de ter o mesmo tom
     for f in b.faces:      # face reta: a ponta que ficou escondida atrás de outra peça segue as que se veem
         v = [l[u2].uv.x for l in f.loops]
         if len(v) > (2 if solo else 3) and f.calc_area() > 0.03 and max(v) > 0.5:
@@ -613,6 +619,59 @@ LOTE_2 += [(p % n, n) for p in ("pecas/receptor_%d", F_ + "deposito_ovos_%d", F_
 LOTE_2 += [("inicio/ordenhadeira", 1), (F_ + "ordenhadeira_2", 2)] + [(F_ + "plantas_" + g, 3) for g in ("milho", "soja", "amendoim")]
 
 
+# ------------------------------------------------------------------ lote 3: as peças das linhas
+# peça: [as que ficam junto dela no jogo, se ela se repete a cada metro]. Só para medir a sombra
+LOTE_3 = {"esteira_reto": (["correia_meio", "esteira_pe"], True), "esteira_dobra": ([], True), "esteira_pe": (["esteira_reto", "correia_meio"], True),
+          "esteira_motor": (["esteira_reto", "correia_meio", "esteira_pe"], True), "esteira_mesa": ([], False),
+          "correia_comeco": (["esteira_reto", "esteira_pe"], False), "correia_fim": (["esteira_reto", "esteira_pe"], False), "correia_so": (["esteira_reto", "esteira_pe"], False),
+          "cano_reto": ([], True), "cano_liso": ([], True), "cano_dobra": ([], True), "cano_pe": (["cano_liso"], True), "cano_flange": (["cano_liso"], False), "cano_juncao": ([], False),
+          "ponta_cano": ([], False), "ponta_esteira": ([], False), "boca_cano_entrada": ([], False), "boca_cano_saida": ([], False),
+          "boca_esteira_entrada": ([], False), "boca_esteira_saida": ([], False), "boca_mangueira": ([], False)}
+ANDA = ("correia", "liquido", "vidro")      # estes o jogo desenha por conta própria
+
+
+def linha(nome):
+    limpa()
+    abre_ = lambda n: (bpy.ops.import_scene.gltf(filepath=os.path.join(MODELOS, "linhas", n + ".glb")), [o for o in bpy.context.selected_objects if o.type == "MESH"])[1]
+    com, repete = LOTE_3[nome]
+    vs, fs, donas = [], [], 0
+    obs = abre_(nome)
+    for i, l in enumerate([obs] + [abre_(n) for n in com]):
+        bpy.context.view_layer.update()
+        for o in l:
+            if o.name.startswith("brilho"):
+                continue
+            for dy in (0, 1, -1) if repete else (0,):
+                k = len(vs)
+                vs += [o.matrix_world @ v.co + Vector((0, dy, 0)) for v in o.data.vertices]
+                q = [[k + x for x in p.vertices] for p in o.data.polygons if "vidro" not in o.data.materials[p.material_index].name]
+                if i == 0 and dy == 0:
+                    meus_v, meus_f = (meus_v, meus_f) if donas else ([], [])
+                    m = len(meus_v)
+                    meus_v += vs[k:]
+                    meus_f += [[m + x - k for x in f] for f in q]
+                    donas = 1
+                fs += q
+        if i:
+            for o in l:
+                bpy.data.objects.remove(o)
+    arvore, sozinha = BVHTree.FromPolygons(vs, fs), BVHTree.FromPolygons(meus_v, meus_f)
+    total = 0
+    for o in obs:
+        if o.name.startswith("brilho"):
+            continue
+        o.data = o.data.copy()
+        b = bmesh.new()
+        b.from_mesh(o.data)
+        bmesh.ops.delete(b, geom=[f for f in b.faces if any(a in o.data.materials[f.material_index].name for a in ANDA)], context="FACES")
+        b.to_mesh(o.data)
+        b.free()
+        total += acabar(o, arvore, 0.0, True, gasto=0.18 if nome.startswith("cano") else 0.45, fixo=sozinha, linha=True, canto=0.012, fino=0.004, some=o.name == "corpo",
+                        cortes=[i / 10 - 0.5 for i in range(1, 10)] if nome.endswith("_dobra") else (-0.45, -0.36, -0.24, 0.24, 0.36, 0.45) if nome in ("cano_reto", "cano_liso") else ())      # sem anel perto da ponta, a sombra do encaixe escurece o tubo inteiro
+    grava_cena("linhas/" + nome)
+    print("LINHA", "linhas/" + nome, total)
+
+
 def roda(numero, l, i, de=8):
     """Uma parte do lote. de: em quantos processos ele foi dividido."""
     for x in l[i::de]:
@@ -629,6 +688,8 @@ if __name__ == "__main__":
         T["lote1_%d" % i] = lambda i=i: [lote(*x) for x in LOTE_1[i * 5:i * 5 + 5]] and json.dump(pontos, open(os.path.join(SAI, "vapor_%d.json" % i), "w"))
     for i in range(8):
         T["lote2_%d" % i] = lambda i=i: roda(2, LOTE_2, i)
+    for i in range(6):
+        T["lote3_%d" % i] = lambda i=i: [linha(n) for n in list(LOTE_3)[i::6]]
     for l in "ab":
         T["maquina_" + l] = lambda l=l: peca("maquina", F("maquina"), l, corta=(0.4,))
         T["linhas_" + l] = lambda l=l: peca("linhas", F("linhas"), l, canto=0.012)

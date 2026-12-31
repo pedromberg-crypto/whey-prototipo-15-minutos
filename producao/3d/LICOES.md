@@ -35,3 +35,9 @@ Leia antes de mexer em modelo, acabamento ou foto. Erro novo entra aqui no mesmo
 | Soja virou bola lisa | Folha com quina suave | Planta fica facetada |
 | Pneu e peça baixa marrons | A poeira do pé vai até 0,6 m e cobria a peça toda | Cor escura pega menos poeira, e peça baixinha tem menos gasto |
 | Luz da noite do lado oposto da luminária | A posição ignorava o giro do item com frente em -z | A luz usa o lugar e o giro da luminária. Conferir a foto da noite |
+| Dentes escuros na dobra do cano | A caixa que faz a sombra tinha o tamanho do cano e furava a curva | Caixa de sombra sempre bem menor que a peça (0,6 no cano). Conferir a dobra em pé, de perto |
+| Sombra da curva da esteira serrilhada no chão | Uma caixa solta por trecho, com um vão entre elas | As caixas vizinhas dividem a mesma quina |
+| Cano reto mais escuro que a dobra | O tubo só tinha pontos nas duas pontas, encostados no anel, e a sombra do encaixe se espalhava por ele todo | Anel de corte perto de cada encaixe. Comparar reta e curva na mesma foto |
+| Correia sumiu na foto | Peça que o jogo desenha não tem modelo novo, e o código tentava abrir | Só abre o modelo novo se ele existe. A foto procura `SCRIPT ERROR` |
+| Foto com a terra ainda fechada | O chão pisado abre aos poucos e a foto saía antes | Esperar 1,2 s depois de montar a cena |
+| Peça de linha acusada de escura sem estar | O conferidor não via as vizinhas de cada metro | Medir e conferir a peça com as vizinhas ao lado |

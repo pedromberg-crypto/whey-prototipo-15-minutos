@@ -71,6 +71,9 @@ static func criar(g: Array, de_lado := false) -> MeshInstance3D:
 	Linha3D._peca("esteira_mesa")      # garante os materiais do jogo
 	malha.surface_set_material(0, Fazenda3D._mat["faz_fosco"])
 	malha.surface_set_material(1, Fazenda3D._mat["faz_metal"])
+	if Linha3D.vivo:
+		for i in 2:
+			malha.surface_set_material(i, Linha3D.material_vivo())
 	var n := MeshInstance3D.new()
 	n.name = "corpo"
 	n.mesh = malha
@@ -90,6 +93,12 @@ static func _tri(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3,
 	for p: Vector3 in [a, b, c]:
 		s.set_color(cor)
 		s.set_normal(n)
+		if Linha3D.vivo:      # o que o acabamento lê: o gasto, onde cai o detalhe, a sombra e o tipo (ver acabamento.py)
+			var aco := cor.is_equal_approx(Color("c3ccd0"))
+			var claro := 0.3 if n.y < -0.5 else 0.72 if aco else 0.55 if cor.is_equal_approx(Color("20282b")) else 1.0
+			s.set_color(Color(cor, 0.45))
+			s.set_uv(Vector2(p.x if absf(n.x) < 0.7 else p.z, p.z if absf(n.y) > 0.7 else p.y) / Vector2(1.1, 0.62))
+			s.set_uv2(Vector2(claro, -1.0 if aco else 1.0))
 		s.add_vertex(p)
 
 

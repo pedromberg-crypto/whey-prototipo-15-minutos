@@ -28,7 +28,7 @@ def abre(caminho):
             fs.append([i + v for v in p.vertices])
             c = cor.data[p.loop_start if cor.domain == "CORNER" else p.vertices[0]].color if cor else (1, 1, 1)
             dados.append((o.name, tuple(c)[:3], sum(uv[l].uv.x for l in p.loop_indices) / len(p.loop_indices) if uv else 1, "luz" in me.materials[p.material_index].name,
-                          int(uv[p.loop_start].uv.y + 0.04) if uv else 0, c[3] if len(c) > 3 else 1))
+                          int(uv[p.loop_start].uv.y + 0.04) if uv else 0, c[3] if len(c) > 3 else 1, me.materials[p.material_index].name))
     return BVHTree.FromPolygons(vs, fs), dados, vs
 
 
@@ -61,6 +61,20 @@ def novo_faces(nome):
 
 
 def confere(nome):
+    perto = None
+    if nome.startswith("linhas/"):      # peça de linha: o que fica junto dela no jogo também tapa o céu
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import acabamento
+        com, repete = acabamento.LOTE_3[nome[7:]]
+        pv, pf = [], []
+        for n in [nome[7:]] + com:
+            abre(os.path.join(MODELOS, "linhas", n + ".glb"))
+            for o in [o for o in bpy.data.objects if o.type == "MESH" and o.name != "brilho"]:
+                for dy in (0, 1, -1) if repete else (0,):
+                    k = len(pv)
+                    pv += [o.matrix_world @ v.co + Vector((0, dy, 0)) for v in o.data.vertices]
+                    pf += [[k + x for x in p.vertices] for p in o.data.polygons if "vidro" not in o.data.materials[p.material_index].name]
+        perto = BVHTree.FromPolygons(pv, pf)
     velho, dv, vs = abre(os.path.join(MODELOS, nome + ".glb"))
     novo, dn, _ = abre(os.path.join(MODELOS, "acabamento", nome + ".glb"))
     erros, tapa, total = {}, {}, 0
@@ -69,6 +83,8 @@ def confere(nome):
         if not h[0] or abs(h[1].dot(d)) < 0.35:
             continue
         a = dv[h[2]]
+        if any(k in a[6] for k in ("correia", "liquido", "vidro")) or a[0] == "brilho":      # isto o jogo desenha
+            continue
         if g[0] and dn[g[2]][0].startswith(NOVOS):      # enfeite não pode tapar letra, visor nem janela
             tapado = a[0].startswith(("letreiro", "nivel", "ovo")) or max(a[1]) < 0.2
             if tapado and abs(d.z) < 0.5:
@@ -88,7 +104,7 @@ def confere(nome):
                 erro = "COR"
             elif b[2] < 0.35:
                 n = g[1] if g[1].dot(d) < 0 else -g[1]
-                if ceu(velho, h[0], n) > 0.6:
+                if ceu(perto or velho, h[0], n) > 0.6:
                     erro = "ESCURO"
             if not erro and "lavoura" in nome and b[4] == 1 and h[0].z < 0.32 and h[1].z > 0.6 and max(abs(h[0].x), abs(h[0].y)) < 2.2:
                 erro = "VEIO"
