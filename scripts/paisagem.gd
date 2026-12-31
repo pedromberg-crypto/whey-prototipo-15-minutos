@@ -450,21 +450,6 @@ func _plantas() -> void:
 		grupos[nome].append(_em(p, _r.randf_range(2.2, 3.2), _r.randf() * TAU))
 	for nome: String in grupos:
 		_copias("natureza/" + nome, grupos[nome], ipe if "Autumn" in nome else folha, "Autumn" in nome)
-	# mata e araucárias ao longe
-	var mata: Array[Transform3D] = []
-	for i in 420:
-		mata.append(_em(_ponto(270, 420) + Vector3(0, 3, 0), _r.randf_range(2.0, 3.6)))
-	_multi(_bola(2.6), Color("4f7444"), mata)
-	var ta: Array[Transform3D] = []
-	var ca: Array[Transform3D] = []
-	for i in 46:
-		var p := _ponto(200, 330)
-		var e := _r.randf_range(1.0, 1.6)
-		ta.append(_em(p + Vector3(0, 9 * e, 0), e))
-		for k in 3:
-			ca.append(_em(p + Vector3(0, (14.0 + k * 2.4) * e, 0), e * (1.0 - k * 0.22)))
-	_multi(_cilindro(0.55, 0.3, 18), Color("5b3d26"), ta)
-	_multi(_cilindro(1.0, 6.2, 1.8, 9), Color("3f6347"), ca)
 	# capim, flores, arbustos e pedras logo depois da cerca
 	var beira := {"Grass": [], "Grass_2": [], "Flowers": [], "Bush_2": [], "BushBerries_1": [], "Rock_2": [], "Rock_Moss_4": []}
 	for i in 900:
@@ -479,37 +464,73 @@ func _plantas() -> void:
 		_copias("natureza/" + nome, beira[nome], mato, "Bush" in nome)
 
 
-## Colinas verdes e serra azulada, como anéis em volta da fazenda.
+## A serra, com a mata que sobe por ela. As árvores e o relevo saem de producao/3d/blender/paisagem.py.
 func _relevo() -> void:
-	_anel(480, 44, 18, Color("7f9858"), 11, 1.2)
-	_anel(760, 105, 42, Color("6f8f7c"), 5, 1.6)
-	_anel(1150, 205, 85, Color("8ea5ab"), 9, 2.2)
+	Fazenda3D.por(self, "horizonte/serra", Vector3.ZERO, false)
+	_chao_longe = Fazenda3D.malha("horizonte/serra").generate_triangle_mesh()
+	# entre a fazenda e a serra: capões de mata, com campo aberto entre um e outro
+	var clareira := FastNoiseLite.new()
+	clareira.seed = 5
+	clareira.frequency = 0.011
+	var arvores := {"arvore_1": [], "arvore_2": [], "arvore_3": []}
+	for i in 520:
+		var p := _ponto(120, 330)
+		if clareira.get_noise_2d(p.x, p.z) < 0.02 - (p.length() - 120.0) / 900.0:
+			continue
+		var nome := "arvore_%d" % [1, 1, 2, 3][i % 4]
+		arvores[nome].append(_no_relevo(p, _r.randf_range(0.8, 1.35)))
+	_espalhar(arvores, 220.0)
+	# nos morros, bosques inteiros em uma peça só
+	var bosques := {"bosque_1": [], "bosque_2": []}
+	for i in 760:
+		var p := _ponto(300, 640)
+		if clareira.get_noise_2d(p.x * 0.7, p.z * 0.7) > -0.12:
+			bosques["bosque_%d" % (1 + i % 2)].append(_no_relevo(p, _r.randf_range(0.85, 1.4) * remap(p.length(), 300, 640, 1.0, 1.25)))
+	_espalhar(bosques, 400.0)
+	# araucárias em grupos, como na natureza, e algumas sozinhas
+	var pinheiros := {"araucaria_1": [], "araucaria_2": []}
+	for g in 15:
+		var meio := _ponto(150, 330)
+		for i in _r.randi_range(1, 5):
+			var p := meio + Vector3(_r.randf_range(-22, 22), 0, _r.randf_range(-22, 22))
+			pinheiros["araucaria_%d" % (1 + i % 2)].append(_no_relevo(p, _r.randf_range(0.85, 1.25)))
+	_espalhar(pinheiros, 220.0)
+	# jerivás em volta do lago e no pasto
+	var palmeiras := {"palmeira": []}
+	for a: float in [0.2, 0.5, 1.9, 2.3, 3.6, 4.4, 5.5]:
+		palmeiras["palmeira"].append(_em(Vector3(88, 0, -72) + Vector3(cos(a) * 34.0, 0, sin(a) * 23.0), _r.randf_range(0.85, 1.2), a * 3.0))
+	for i in 12:
+		palmeiras["palmeira"].append(_em(_ponto(75, 190), _r.randf_range(0.85, 1.2), _r.randf() * TAU))
+	_espalhar(palmeiras, 160.0)
+	# arbustos em moitas, entre a cerca e a mata
+	var moitas := {"arbusto_1": [], "arbusto_2": []}
+	for g in 70:
+		var meio := _ponto(64, 170)
+		for i in _r.randi_range(1, 4):
+			moitas["arbusto_2" if g % 5 == 0 else "arbusto_1"].append(_em(meio + Vector3(_r.randf_range(-3, 3), 0, _r.randf_range(-3, 3)), _r.randf_range(0.7, 1.5), _r.randf() * TAU))
+	_espalhar(moitas, 120.0)
+	_chao_longe = null
 
 
-func _anel(raio: float, alt: float, varia: float, cor: Color, semente: int, freq: float) -> void:
-	var ru := FastNoiseLite.new()
-	ru.seed = semente
-	ru.frequency = 0.012 * freq
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 160
-	var topo := []
-	for i in n + 1:
-		var a := float(i % n) / n * TAU
-		var d := Vector3(cos(a), 0, sin(a))
-		var h := alt * 0.6 + ru.get_noise_2d(d.x * 100.0, d.z * 100.0) * varia * 1.6 + ru.get_noise_2d(d.x * 420.0, d.z * 420.0) * varia * 0.25
-		topo.append([d * raio * 0.72 + Vector3(0, -4, 0), d * raio + Vector3(0, maxf(h, 6.0), 0)])
-	for i in n:
-		var a: Vector3 = topo[i][0]
-		var b: Vector3 = topo[i][1]
-		var c: Vector3 = topo[i + 1][1]
-		var e: Vector3 = topo[i + 1][0]
-		for v: Vector3 in [a, c, b, a, e, c]:
-			st.set_smooth_group(-1)
-			st.add_vertex(v)
-	st.generate_normals()
-	var m := Malhas.por(self, st.commit(), Vector3.ZERO, cor)
-	var mat: StandardMaterial3D = Malhas.material(cor).duplicate()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.material_override = mat
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+var _chao_longe: TriangleMesh      # só enquanto a mata é plantada
+
+
+## Em pé no chão, também onde ele já é morro.
+func _no_relevo(p: Vector3, esc: float) -> Transform3D:
+	var bate := _chao_longe.intersect_ray(Vector3(p.x, 900, p.z), Vector3.DOWN)
+	if bate:
+		p.y = maxf(0.0, bate.position.y)
+	return _em(p, esc, _r.randf() * TAU)
+
+
+## Muitas cópias dos modelos do horizonte, em blocos: o bloco fora da tela não é desenhado.
+func _espalhar(quais: Dictionary, bloco: float) -> void:
+	for nome: String in quais:
+		var malha := Fazenda3D.malha("horizonte/" + nome)
+		var blocos := {}
+		for t: Transform3D in quais[nome]:
+			(blocos.get_or_add(Vector2i(floori(t.origin.x / bloco), floori(t.origin.z / bloco)), [] as Array[Transform3D]) as Array).append(t)
+		for k: Vector2i in blocos:
+			var n := _multi(malha, Color.WHITE, blocos[k])
+			n.material_override = null
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
