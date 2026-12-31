@@ -227,6 +227,10 @@ func _ocupada(tipo: String, p: Dictionary) -> bool:
 	return linhas.filter(func(l: Dictionary) -> bool: return l.tipo == tipo and (l.de == p.q and l.sai == p.sai or l.para == p.q and l.sai != p.sai)).size() >= pode
 
 
+func _tem_par(tipo: String, p: Dictionary) -> bool:
+	return LIGA[tipo].any(func(par: Array) -> bool: return par[0 if p.sai else 1] == p.q and not porta(tipo, par[1 if p.sai else 0], not p.sai).is_empty())
+
+
 ## Dá para ligar a linha que começou ali com esta outra ponta?
 func _combina(l: Dictionary, p: Dictionary) -> bool:
 	var par: Array = [l.de, p.q] if l.sai else [p.q, l.de]
@@ -398,6 +402,9 @@ func _guardar(l: Dictionary) -> void:
 	for n: Node in l.nos:
 		n.queue_free()
 	linhas.erase(l)
+	for o in linhas:      # a que derivava desta passa a sair da máquina
+		if _toca(o, l.tipo, l.de, l.sai) or l.para and _toca(o, l.tipo, l.para, not l.sai):
+			_desenhar(o)
 
 
 ## A peça mudou de lugar: as linhas dela voltam para a mão, com o dinheiro.
@@ -431,8 +438,23 @@ func _boca(tipo: String, q: String, sai: bool) -> Transform3D:
 		"galinheiro": return jogo.e2.casa_das_galinhas().global_transform * Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(1.99, 0, -0.2))
 		"panela": return Transform3D(Basis(), (LEITE_ENTRA if tipo == "cano" else OVO_ENTRA) + Vector3(0, 0, -0.62))
 		"envasadora": return jogo.e2.envase().global_transform * Transform3D(Basis(), Vector3(-0.5, 0, 0.97))
-		"curral": return pecas[q].global_transform * Transform3D(Basis(Vector3.UP, PI), Vector3(-0.5, 0, -2.97))
-	return pecas[q].global_transform * Transform3D(Basis(Vector3.UP, PI if sai else 0.0), Vector3(0.5 if q == "misturador" and tipo == "esteira" else -0.5, 0, -0.97 if sai else 0.97))
+		"curral": return pecas[q].global_transform * Transform3D(Basis(Vector3.UP, PI), Vector3(-0.5, 0, -2.98))
+	var x := 0.5 if q == "misturador" and tipo == "esteira" else -0.5
+	return pecas[q].global_transform * Transform3D(Basis(Vector3.UP, PI if sai else 0.0), Vector3(x, 0, -0.97 if sai else 0.97))
+
+
+func _toca(l: Dictionary, tipo: String, q: String, sai: bool) -> bool:
+	return l.tipo == tipo and (l.de == q and l.sai == sai or l.para == q and l.sai != sai)
+
+
+## Uma linha mais antiga já usa esta boca? Então esta sai do meio dela, em uma derivação.
+func _deriva(l: Dictionary, q: String, sai: bool) -> bool:
+	for o in linhas:
+		if is_same(o, l):
+			return false
+		if _toca(o, l.tipo, q, sai):
+			return true
+	return false
 
 
 ## Da boca da cozinha até a panela. Fica pronto antes de alguém ligar nele.
@@ -447,12 +469,18 @@ func _ate_a_panela(tipo: String) -> Array[Vector3]:
 
 ## O caminho da linha, de boca a boca e no sentido certo.
 func _trilho(l: Dictionary) -> Array[Vector3]:
-	var c: Array[Vector3] = [_boca(l.tipo, l.de, l.sai).origin]
+	var c: Array[Vector3] = []
 	c.append_array(l.pontos)
-	if l.para:
+	if not _deriva(l, l.de, l.sai):
+		c.push_front(_boca(l.tipo, l.de, l.sai).origin)
+	elif l.tipo == "esteira":
+		c[0] = _ao_lado(c[0], c[1])
+	if l.para and not _deriva(l, l.para, not l.sai):
 		c.append(_boca(l.tipo, l.para, not l.sai).origin)
+	elif l.para and l.tipo == "esteira":
+		c[-1] = _ao_lado(c[-1], c[-2])
 	for i in c.size():
-		c[i].y = Linha3D.ALTO[l.tipo]
+		c[i].y += Linha3D.ALTO[l.tipo]
 	if not l.sai:
 		c.reverse()
 	if "panela" in [l.de, l.para]:
@@ -460,14 +488,25 @@ func _trilho(l: Dictionary) -> Array[Vector3]:
 	return c
 
 
+## A esteira que deriva começa na beira da outra, e não em cima dela.
+static func _ao_lado(p: Vector3, para: Vector3) -> Vector3:
+	return p.move_toward(para, minf(0.5, maxf(p.distance_to(para) - 0.5, 0.0))) - Vector3(0, 0.012, 0)
+
+
 func _desenhar(l: Dictionary) -> void:
 	for n: Node in l.nos:
 		n.queue_free()
-	var pontas := [l.de, l.para] if l.sai else [l.para, l.de]
-	var n := Linha3D.criar(l.tipo, _trilho(l), pontas.map(func(q: String) -> bool: return q != ""), RAMPA, l.para != "")
+	var pontas := [not _deriva(l, l.de, l.sai), l.para != "" and not _deriva(l, l.para, not l.sai)]
+	if not l.sai:
+		pontas.reverse()
+	var n := Linha3D.criar(l.tipo, _trilho(l), pontas, RAMPA, l.para != "")
 	add_child(n)
 	l.nos = [n]
 	l.trilho = n.caminho
+	if l.tipo == "cano":
+		for p: Array in [[l.de, l.sai, l.pontos[0]], [l.para, not l.sai, l.pontos[-1]]]:
+			if p[0] and _deriva(l, p[0], p[1]):
+				Fazenda3D.por(n, "linhas/cano_juncao", p[2])
 	if l.para == "":
 		Malhas.esfera(n, 0.24, l.pontos[-1] + Vector3(0, Linha3D.ALTO[l.tipo], 0), Color("f08a24"))
 	elif l.tipo == "esteira":      # os ovos. O leite aparece nas janelas do cano
@@ -574,15 +613,14 @@ func _mostrar_bocas(tipo: String) -> void:
 			_espera_de[t] = Linha3D.criar(t, _ate_a_panela(t), [false, true], RAMPA)
 			add_child(_espera_de[t])
 		for p in portas(t):
-			if p.q == "envasadora" and not pecas.has("misturador"):      # até lá, os potes dela vêm só da cozinha
-				continue
 			var k := "%s %s %s" % [t, p.q, p.sai]
 			if not is_instance_valid(_bocas.get(k)) or _bocas[k].is_queued_for_deletion():      # nova, ou a máquina foi trocada pela de nível maior
 				_bocas[k] = _fazer_boca(t, p)
 			var b: Node3D = _bocas[k]
-			var toca := linhas.any(func(l: Dictionary) -> bool: return l.tipo == t and (l.de == p.q and l.sai == p.sai or l.para == p.q and l.sai != p.sai))
-			var serve := t == tipo and not jogo.parado and not _ocupada(t, p) and (not _traco or _combina(_traco.linha, p))
+			var toca := linhas.any(func(l: Dictionary) -> bool: return _toca(l, t, p.q, p.sai))
+			var serve := t == tipo and not jogo.parado and (_combina(_traco.linha, p) if _traco else not _ocupada(t, p))
 			var da_linha: bool = not _traco.is_empty() and t == tipo and _traco.linha.de == p.q and _traco.linha.sai == p.sai
+			b.visible = toca or _tem_par(t, p)      # sem ninguém do outro lado, ainda não serve para nada
 			b.get_node("tampa").visible = not toca
 			if p.q == "panela":
 				_espera_de[t].visible = not toca
