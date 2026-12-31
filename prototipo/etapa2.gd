@@ -600,7 +600,8 @@ func _rodar(dt: float) -> void:
 	if caminhao not in ["indo", "voltando"]:
 		_rodagem.parar(dt, cheia())
 		return
-	var e := (_ida if caminhao == "indo" else _volta).em(_viagem)
+	var t := _ida if caminhao == "indo" else _volta
+	var e := t.em(_viagem + Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second / t.tempo)      # tela mais rápida que a conta não vê degrau
 	_carro.position = e.pos
 	_carro.rotation.y = e.giro
 	_rodagem.andar(dt, e, cheia() if caminhao == "indo" else 0.0)

@@ -124,6 +124,9 @@ var _mesas: Array[Node3D] = []      # onde duas linhas se encontram
 var _espera_de := {}          # o trecho da cozinha, enquanto ninguém ligou nele
 var _na_mao := {}
 var _bocas_t := 0.0
+var _bocas_para := []         # como estava tudo quando os encaixes foram acertados pela última vez
+var _portas := {}             # na fazenda completa: os encaixes de cada ferramenta, com o que só muda quando se mexe em algo
+static var _tipos := {}
 
 
 func _ready() -> void:
@@ -213,9 +216,11 @@ func no_chao() -> Array:
 
 
 static func tipo_de(q: String) -> String:
-	if "#" in q:
-		return q.get_slice("#", 0) + ("_b" if q.ends_with("_b") else "")
-	return IGUAL.get(q, q)
+	var t: Variant = _tipos.get(q)      # perguntam milhares de vezes por segundo, e a resposta nunca muda
+	if t == null:
+		t = q.get_slice("#", 0) + ("_b" if q.ends_with("_b") else "") if "#" in q else IGUAL.get(q, q)
+		_tipos[q] = t
+	return t
 
 
 static func nome_de(q: String) -> String:
@@ -1735,6 +1740,7 @@ func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array, vaos: Array) -> v
 	l.nos = [n]
 	l.partes = []
 	l.trilho = c
+	l.comprido = _comprido(c)
 	if l.tipo == "cano":
 		l.partes.append(Linha3D.criar("cano", c, pontas, 1.0, l.para != "", vaos, _comprido(c) - _comprido(_ate_a_panela("cano")) if _na_panela(l) else INF))
 		if tipo_de(_origem(l)) == "misturador":
@@ -1761,6 +1767,7 @@ func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array, vaos: Array) -> v
 			l.trilho = t
 	for p: Linha3D in l.partes:
 		n.add_child(p)
+		p.simplificar()
 	if l.para == "":
 		var alto: float = l.pontos[-1].y
 		var p := Formas.grupo(n, _chao(l.pontos[-1]))
@@ -1790,6 +1797,80 @@ func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array, vaos: Array) -> v
 				Formas.pote(vai, Vector3.ZERO).scale = Vector3.ONE * 0.8
 			else:
 				Malhas.esfera(vai, 0.11, Vector3.ZERO, Color("f1d9b5")).scale = Vector3(1, 1.25, 1)
+		_num_desenho_so(l, vai)
+
+
+## O que anda na esteira é tudo igual: em vez de um desenho para cada ovo, um só para a linha inteira.
+func _num_desenho_so(l: Dictionary, vai: Node3D) -> void:
+	l.marcos = [0.0]           # a quantos metros do começo fica cada ponto do trilho
+	for i in l.trilho.size() - 1:
+		l.marcos.append(l.marcos[-1] + l.trilho[i].distance_to(l.trilho[i + 1]))
+	l.quantos = vai.get_child_count()
+	l.leva = []
+	l.posto = -1.0
+	var um: Node3D = vai.get_child(0)
+	var caixa := AABB(l.trilho[0], Vector3.ZERO)
+	for p: Vector3 in l.trilho:
+		caixa = caixa.expand(p)
+	for m: MeshInstance3D in ([um] if um is MeshInstance3D else []) + um.find_children("*", "MeshInstance3D", true, false):
+		var t := Transform3D.IDENTITY
+		var a: Node = m
+		while a != vai:
+			t = a.transform * t
+			a = a.get_parent()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = m.mesh
+		mm.instance_count = l.quantos
+		var fica := PackedFloat32Array()      # só o lugar muda a cada imagem: o giro e o tamanho ficam prontos
+		for i: int in l.quantos:
+			fica.append_array([t.basis.x.x, t.basis.y.x, t.basis.z.x, t.origin.x, t.basis.x.y, t.basis.y.y, t.basis.z.y, t.origin.y, t.basis.x.z, t.basis.y.z, t.basis.z.z, t.origin.z])
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = mm
+		n.material_override = m.material_override
+		n.cast_shadow = m.cast_shadow
+		n.custom_aabb = caixa.grow(1.0)
+		l.leva.append([mm, t.origin, n, fica])
+	for c in vai.get_children():
+		vai.remove_child(c)
+		c.queue_free()
+	for x: Array in l.leva:
+		vai.add_child(x[2])
+
+
+func _levar(l: Dictionary) -> void:
+	var andou: float = l.get("andou", 0.0)
+	if l.posto == andou:      # parada: já está tudo no lugar
+		return
+	var olho := jogo.camera.global_position
+	var frente := -jogo.camera.global_basis.z
+	if l.trilho.all(func(p: Vector3) -> bool: return frente.dot(p - olho) < -3.0):      # nas costas do jogador ninguém vê
+		return
+	l.posto = andou
+	var marcos: Array = l.marcos
+	var trilho: Array = l.trilho
+	var quantos: int = l.quantos
+	var total: float = marcos[-1]
+	var onde := PackedVector3Array()
+	for i in quantos:
+		var s := andou - i * total / quantos
+		if s < 0.0:      # cada um só aparece depois de entrar pela boca
+			onde.append(Vector3(0, -50, 0))
+			continue
+		s = fposmod(s, total)
+		var k := 0
+		while k < marcos.size() - 2 and s > marcos[k + 1]:
+			k += 1
+		onde.append(trilho[k].lerp(trilho[k + 1], (s - marcos[k]) / maxf(marcos[k + 1] - marcos[k], 0.001)) + Vector3(0, 0.137, 0))
+	for x: Array in l.leva:
+		var p: PackedFloat32Array = x[3]
+		var o: Vector3 = x[1]
+		for i in quantos:
+			var v := onde[i] + o
+			p[i * 12 + 3] = v.x
+			p[i * 12 + 7] = v.y
+			p[i * 12 + 11] = v.z
+		x[0].buffer = p
 
 
 static func _no_trilho(c: Array, s: float) -> Vector3:
@@ -1854,17 +1935,14 @@ func _process(dt: float) -> void:
 			for p: Linha3D in l.partes:
 				p.andar(dt * CORRE)
 			l.andou = l.get("andou", 0.0) + dt * CORRE
-			if l.tipo == "cano" and l.get("frente", 0.0) < _comprido(l.trilho) + 2.0:      # a primeira vez: o leite avança e enche as janelas
-				l.frente = l.get("frente", 0.0) + dt * maxf(ENCHE, _comprido(l.trilho) / 4.0)
+			if l.tipo == "cano" and l.get("frente", 0.0) < l.comprido + 2.0:      # a primeira vez: o leite avança e enche as janelas
+				l.frente = l.get("frente", 0.0) + dt * maxf(ENCHE, l.comprido / 4.0)
 				l.partes[0].encher_ate(l.frente)
 		if l.para and l.tipo == "esteira":
 			var vai: Node3D = l.nos[0].get_node("vai")
 			vai.visible = _passa(l) or tipo_de(_origem(l)) in ["galinheiro", "granja"]      # com o depósito cheio, os ovos esperam na esteira
-			var total := _comprido(l.trilho)
-			for i in vai.get_child_count():
-				var s: float = l.get("andou", 0.0) - i * total / vai.get_child_count()
-				vai.get_child(i).visible = s >= 0.0      # cada ovo só aparece depois de entrar pela boca
-				vai.get_child(i).position = _no_trilho(l.trilho, fposmod(s, total)) + Vector3(0, 0.137, 0)
+			if vai.visible:
+				_levar(l)
 	_mostrar()
 
 
@@ -1884,6 +1962,8 @@ func _fazer_boca(tipo: String, p: Dictionary) -> Node3D:
 	(b.get_node("brilho") as MeshInstance3D).material_override = _aceso(cor)
 	_por_setas(b, cor, p.sai)
 	_nome(b, "%s%s\n%s" % ["SAÍDA" if p.sai else "ENTRADA", " DE WHEY" if tipo == "cano" and tipo_de(p.q) in ["misturador", "envasadora"] and (p.sai or p.q == "envasadora") else "", DESTINO.get(p.q, nome_de(p.q)) if p.sai else nome_de(p.q)], cor, 1.85)
+	if "#" in p.q:
+		Maquinas.aliviar(b)
 	return b
 
 
@@ -1966,6 +2046,18 @@ static func _aceso(cor: Color) -> StandardMaterial3D:
 ## A boca livre fica com a tampa. Com o cano ou a esteira na mão, as que servem piscam e mostram o nome.
 func _mostrar_bocas(tipo: String) -> void:
 	var nomes: Array[Label3D] = []
+	var so_copias: bool = jogo.planta.ligada and not pecas.has("receptor") and not pecas.has("deposito")
+	if so_copias:
+		var agora := [mudancas]
+		for q: String in pecas:
+			agora.append(pecas[q].get_instance_id())
+			agora.append(pecas[q].global_transform)
+		if agora != _bocas_para:
+			_bocas_para = agora
+			_portas.clear()
+		elif tipo == "" and _portas.get("limpo", false):      # nada mudou e nenhuma ferramenta na mão: está tudo como deve
+			return
+		_portas.limpo = tipo == ""
 	for t: String in LIGA:
 		var antiga := pecas.has("receptor" if t == "cano" else "deposito")
 		if not antiga and not jogo.planta.ligada:
@@ -1973,7 +2065,13 @@ func _mostrar_bocas(tipo: String) -> void:
 		if antiga and not _espera_de.has(t):
 			_espera_de[t] = Linha3D.criar(t, _ate_a_panela(t), [false, true], RAMPA)
 			add_child(_espera_de[t])
-		for p in portas(t):
+		if so_copias and not _portas.has(t):
+			_portas[t] = portas(t).filter(func(p: Dictionary) -> bool: return "#" in p.q)
+			for p: Dictionary in _portas[t]:
+				p.toca = linhas.any(func(l: Dictionary) -> bool: return _toca(l, t, p.q, p.sai))
+				p.par = _tem_par(t, p)
+				p.cheia = _ocupada(t, p)
+		for p: Dictionary in _portas[t] if so_copias else portas(t):
 			if not antiga and "#" not in p.q:
 				continue
 			var k := "%s %s %s" % [t, p.q, p.sai]
@@ -1985,16 +2083,17 @@ func _mostrar_bocas(tipo: String) -> void:
 			if not is_instance_valid(_bocas.get(k)) or _bocas[k].is_queued_for_deletion():      # nova, ou a máquina foi trocada pela de nível maior
 				_bocas[k] = _fazer_boca(t, p)
 			var b: Node3D = _bocas[k]
-			var toca := linhas.any(func(l: Dictionary) -> bool: return _toca(l, t, p.q, p.sai))
-			var serve := t == tipo and not jogo.parado and (_combina(_traco.linha, p) if _traco else not _ocupada(t, p))
+			var toca: bool = p.toca if so_copias else linhas.any(func(l: Dictionary) -> bool: return _toca(l, t, p.q, p.sai))
+			var serve: bool = t == tipo and not jogo.parado and (_combina(_traco.linha, p) if _traco else not (p.cheia if so_copias else _ocupada(t, p)))
 			var da_linha: bool = not _traco.is_empty() and t == tipo and _traco.linha.de == p.q and _traco.linha.sai == p.sai and not _traco.linha.get("ini", 0)
-			b.visible = toca or _tem_par(t, p)      # sem ninguém do outro lado, ainda não serve para nada
+			b.visible = toca or (p.par if so_copias else _tem_par(t, p))      # sem ninguém do outro lado, ainda não serve para nada
 			b.get_node("tampa").visible = not toca
 			if p.q == "panela":
 				_espera_de[t].visible = not toca
 			b.get_node("brilho").visible = serve and fmod(_pisca, 0.9) < 0.6 or da_linha
 			b.get_node("setas").visible = serve
-			_correr_setas(b.get_node("setas"), p.sai)
+			if serve:
+				_correr_setas(b.get_node("setas"), p.sai)
 			b.get_node("nome").visible = serve
 			if serve:
 				nomes.append(b.get_node("nome"))
@@ -2124,6 +2223,9 @@ func comandos() -> Array:
 # ------------------------------------------------------------------ passo
 
 func passo(dt: float) -> void:
+	if jogo.planta.ligada and not pecas.keys().any(func(q: String) -> bool: return "#" not in q):      # na fazenda completa quem trabalha é a planta
+		fluxo.passo(dt)
+		return
 	if ligada("vaca", "receptor"):
 		var l := minf(minf(jogo.tanque, VAZAO * dt), CABE_LEITE - leite)
 		if l > 0.0:

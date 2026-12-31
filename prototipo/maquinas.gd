@@ -95,6 +95,8 @@ var casa: Node3D
 var _de := {}                 # quem recebe de cada uma: nome -> [nomes]
 var _vem := {}                # e de quem cada uma recebe
 var _marca := -1
+var _estoque_t := 0.0
+var _fila: Array[String] = []      # as máquinas na ordem em que trabalham
 var _t := 0.0
 var _numero := 0
 var _placa_t := 0.0
@@ -121,6 +123,17 @@ func por(tipo: String, onde: Vector3, nivel := 1, giro := 0.0) -> String:
 	return q
 
 
+## Com oito linhas são mais de mil pecinhas. As pequenas não fazem sombra própria e somem de longe, quando já têm poucos pontos na tela.
+static func aliviar(n: Node3D) -> void:
+	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		if not m.mesh:
+			continue
+		var tam := (m.mesh.get_aabb().size * m.global_basis.get_scale()).length()
+		if tam < 0.8:
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.visibility_range_end = maxf(18.0, tam * 75.0)
+
+
 ## Põe na fazenda o modelo do nível de agora, no lugar do antigo.
 func _vestir(q: String, t: Transform3D) -> void:
 	var f: Dictionary = fichas[q]
@@ -129,6 +142,7 @@ func _vestir(q: String, t: Transform3D) -> void:
 	var nome: String = "inicio/galinheiro" if f.tipo == "granja" and f.nivel == 1 else "fabrica/envasadora_1" if f.tipo == "envase" and f.nivel == 1 else (TIPOS[f.tipo].modelo % f.nivel if "%" in TIPOS[f.tipo].modelo else TIPOS[f.tipo].modelo)
 	var n := Fazenda3D.por(li, nome)
 	n.transform = t
+	aliviar(n)
 	li.pecas[q] = n
 	Linhas.largo[q] = {"curral": CURRAL_M[f.nivel - 1] + 0.4, "lavoura": 5.6, "granja": 4.4, "tanque": 4.4}.get(f.tipo, 2.4)
 	var l: float = Linhas.largo[q] - 0.4
@@ -137,6 +151,7 @@ func _vestir(q: String, t: Transform3D) -> void:
 		if velho:
 			Galinha.mudar(velho, n)
 		Galinha.soltar(n, 4 if not velho else 1)
+		aliviar(n)
 	if f.tipo == "lavoura":
 		_semear(q)
 	if f.tipo == "doca":
@@ -509,10 +524,14 @@ func _andar(dt: float) -> void:
 		_balde = (_balde + 1) % BALDES
 		for q: String in fichas:
 			fichas[q].baldes[_balde] = 0.0
-	for tipo: String in ORDEM:
-		for q: String in fichas:
-			if fichas[q].tipo == tipo:
-				_trabalhar(q, dt)
+	if _fila.size() != fichas.size():
+		_fila.clear()
+		for tipo: String in ORDEM:
+			for q: String in fichas:
+				if fichas[q].tipo == tipo:
+					_fila.append(q)
+	for q in _fila:
+		_trabalhar(q, dt)
 
 
 func _limitou(q: String, por_que: String, dt: float) -> void:
@@ -1048,6 +1067,17 @@ func _process(dt: float) -> void:
 					var g := dt * (0.35 + i * 0.12)
 					x.position = Vector3(0.2, x.position.y, 0.2) + Vector3(x.position.x - 0.2, 0, x.position.z - 0.2).rotated(Vector3.UP, g)
 					x.rotation.y += g
+			"doca": _dirigir(q, dt)
+	_estoque_t -= dt
+	if _estoque_t <= 0.0:
+		_estoque_t = PASSO_S      # o estoque só muda a cada conta
+		_mostrar_estoque()
+
+
+func _mostrar_estoque() -> void:
+	for q: String in fichas:
+		var f: Dictionary = fichas[q]
+		match f.tipo:
 			"silo": jogo.linhas.pecas[q].get_node("nivel").scale.y = maxf(0.02, f.est.get("milho", 0.0) / _cabe(q, "milho"))
 			"receptor", "deposito":
 				var r: String = TIPOS[f.tipo].guarda
@@ -1059,7 +1089,6 @@ func _process(dt: float) -> void:
 			"doca":
 				for i in 8:
 					(jogo.linhas.pecas[q].get_node("caixa_%d" % (i + 1)) as Node3D).visible = i < (f.est.get("potes", 0.0) / _cabe(q, "potes") + f.est.get("caixas", 0.0) / _cabe(q, "caixas")) * 8.0
-				_dirigir(q, dt)
 
 
 func _no_lugar(q: String) -> void:
@@ -1094,11 +1123,12 @@ func _dirigir(q: String, dt: float) -> void:
 		f.para = para
 		f.ida = _rota(n, f.get("beira"), false, dura)
 		f.volta = _rota(n, f.get("beira"), true, volta_s)
-	var volta: bool = f.s >= dura + SOME_S
-	c.visible = volta or f.s < dura
+	var s: float = f.s + _t + Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second      # a conta anda de 0,1 em 0,1 s: aqui entra o que já passou desde a última
+	var volta: bool = s >= dura + SOME_S
+	c.visible = volta or s < dura
 	if not c.visible:
 		return
-	var e: Dictionary = f.volta.em((f.s - dura - SOME_S) / volta_s) if volta else f.ida.em(f.s / dura)
+	var e: Dictionary = f.volta.em((s - dura - SOME_S) / volta_s) if volta else f.ida.em(s / dura)
 	c.global_position = e.pos
 	c.global_rotation.y = e.giro
 	f.rodagem.andar(dt, e, 0.0 if volta else cheio)

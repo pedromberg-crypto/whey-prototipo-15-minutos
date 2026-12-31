@@ -395,14 +395,14 @@ func _process(dt: float) -> void:
 	_dinheiro.text = "Dinheiro livre" if jogo.livre else Dados.dinheiro(floorf(jogo.dinheiro))
 	_conta_t -= dt
 	if _conta_t <= 0.0:      # as contas da fábrica passam por todas as linhas: cinco vezes por segundo basta
-		_conta_t = 0.2
+		_conta_t = 0.5 if jogo.planta.ligada else 0.2
 		_meta.text = _diz_meta()
 		if jogo.tem.has("fabrica"):
 			_taxas = jogo.linhas.taxas()
 			_pior = jogo.linhas.gargalo()
 			_faltas = jogo.linhas.paradas()
 			for q: String in jogo.linhas.pecas.keys() + ["panela", "galinheiro", "envasadora", "caminhonete"]:
-				_fluxos[q] = jogo.linhas.fluxo.numeros(q)
+				_fluxos[q] = jogo.linhas.fluxo.numeros(q, _faltas)
 	_meta.visible = _qual != "loja"
 	_saindo.visible = _saindo.visible and _meta.visible
 	if _qual == "loja":
