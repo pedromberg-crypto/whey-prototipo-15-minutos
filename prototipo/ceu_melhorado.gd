@@ -40,4 +40,4 @@ func atualizar(hora: float) -> void:
 	_mat.set_shader_parameter("dir_sol", Vector3(cos(ang), sin(ang), 0.45).normalized())
 	_mat.set_shader_parameter("brilho", ouro)
 	_mat.set_shader_parameter("forca", lerpf(0.95, 0.5, noite))
-	_mat.set_shader_parameter("vento", Vector2(hora * 0.03, hora * 0.011))      # sai da hora: todos veem as mesmas nuvens
+	_mat.set_shader_parameter("vento", Vector2(hora / 24.0, 0.0))      # sai da hora: todos veem as mesmas nuvens, e à meia-noite elas não pulam
