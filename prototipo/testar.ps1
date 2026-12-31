@@ -1,13 +1,14 @@
 ﻿# Roda todos os testes do protótipo e escreve um relatório. Uso: TESTAR.bat [-So nome] [-Juntos 8]
 # Relatório: producao/testes/resultado.md. Registros e fotos: producao/testes/saida (fora do Git).
-param([string]$So = "", [int]$Juntos = 0, [int]$Janelas = 2)
+param([string]$So = "", [int]$Juntos = 0, [int]$Janelas = 0)
 $raiz = Split-Path $PSScriptRoot
 Set-Location $raiz
 $v = "Godot_v4.7.2-stable_win64"
 $g = @("D:\ferramentas\godot-4.7.2\$v.exe", "$raiz\godot\$v.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $g) { Write-Host "Godot não encontrado. Rode o JOGAR.bat uma vez."; exit 2 }
 $nucleos = [Environment]::ProcessorCount
-if ($Juntos -le 0) { $Juntos = [Math]::Max(2, [int][Math]::Floor($nucleos / 3)) }
+if ($Juntos -le 0) { $Juntos = [Math]::Max(2, [int][Math]::Floor($nucleos / 2)) }      # um por núcleo de verdade
+if ($Janelas -le 0) { $Janelas = [Math]::Max(2, [int][Math]::Floor($nucleos / 4)) }
 $saida = "$raiz\producao\testes\saida"
 New-Item -ItemType Directory -Force "$saida\fotos" | Out-Null
 
@@ -33,9 +34,9 @@ function Read-Registro($n) { if (Test-Path "$saida\$n.log") { [IO.File]::ReadAll
 
 function Start-Teste($t) {
 	$fim = switch ($t.tipo) {
-		"regra" { "--headless --path . " + $t.args }
+		"regra" { "--headless --fixed-fps 60 --path . " + $t.args }
 		"robo" { "--headless --fixed-fps 60 --path . prototipo/robo.tscn -- " + $t.args }
-		"janela" { "--path . prototipo/fotos_linhas.tscn -- `"pasta=" + ($saida -replace "\\", "/") + "/fotos`" " + $t.args }
+		"janela" { "--fixed-fps 60 --disable-vsync --path . prototipo/fotos_linhas.tscn -- `"pasta=" + ($saida -replace "\\", "/") + "/fotos`" " + $t.args }
 	}
 	Remove-Item "$saida\$($t.nome).log" -ErrorAction SilentlyContinue
 	# minimizada, a janela não desenha em alguns computadores, e o teste espera a foto para sempre
@@ -59,7 +60,7 @@ else {
 			$jan = @($rodando | Where-Object { $_.tipo -eq "janela" }).Count
 			if ($rodando.Count -lt $Juntos -and ($t.tipo -ne "janela" -or $jan -lt $Janelas)) { Start-Teste $t; $rodando += $t; $fila.Remove($t) }
 		}
-		Start-Sleep -Milliseconds 500
+		Start-Sleep -Milliseconds 100
 		foreach ($t in @($rodando)) {
 			$t.seg = [int]((Get-Date) - $t.inicio).TotalSeconds
 			if ($t.p.HasExited) {

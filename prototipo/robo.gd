@@ -133,9 +133,11 @@ func _ligar() -> bool:
 	var li := j.linhas
 	for tipo: String in Linhas.LIGA:
 		for par: Array in Linhas.LIGA[tipo]:
+			if li.ligada(par[0], par[1]):
+				continue
 			var a := li.porta(tipo, par[0], true)
 			var b := li.porta(tipo, par[1], false)
-			if not a or not b or li.ligada(par[0], par[1]) or j.dinheiro < (a.pos.distance_to(b.pos) * 1.5 + 8.0) * Linhas.PRECO_METRO:
+			if not a or not b or j.dinheiro < (a.pos.distance_to(b.pos) * 1.5 + 8.0) * Linhas.PRECO_METRO:
 				continue
 			var vai: Vector3 = b.pos if _pegou else a.pos
 			var d := vai - j.jogador.position

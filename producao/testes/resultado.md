@@ -1,26 +1,26 @@
 # Resultado dos testes
 
-- **Versão:** 2ab5536 da branch etapa-2
-- **Quando:** 31/12/2026 12:33
-- **Máquina:** 16 núcleos, 5 testes ao mesmo tempo
+- **Versão:** 5b1360c da branch etapa-2, com mudanças ainda não guardadas
+- **Quando:** 31/12/2026 12:44
+- **Máquina:** 16 núcleos, 8 testes ao mesmo tempo
 - **Resultado:** 14 de 14 passaram
 
 | Teste | Resultado | Segundos | Observação |
 |---|---|---|---|
-| regras-fazenda-completa | passou | 14 |  |
+| regras-fazenda-completa | passou | 19 |  |
 | regras-fabrica | passou | 4 |  |
-| regras-cento | passou | 5 |  |
-| regras-exporta | passou | 7 |  |
-| robo-ordenhadeira | passou | 136 |  |
-| robo-fabrica | passou | 70 |  |
-| robo-exporta | passou | 67 |  |
-| janela-mouse | passou | 8 |  |
-| janela-junta | passou | 49 |  |
-| janela-cresce | passou | 32 |  |
-| janela-espera | passou | 32 |  |
-| janela-exporta | passou | 57 |  |
-| janela-milho | passou | 77 |  |
-| janela-fazenda-completa | passou | 27 |  |
+| regras-cento | passou | 6 |  |
+| regras-exporta | passou | 9 |  |
+| robo-ordenhadeira | passou | 67 |  |
+| robo-fabrica | passou | 32 |  |
+| robo-exporta | passou | 22 |  |
+| janela-mouse | passou | 7 |  |
+| janela-junta | passou | 31 |  |
+| janela-cresce | passou | 17 |  |
+| janela-espera | passou | 21 |  |
+| janela-exporta | passou | 40 |  |
+| janela-milho | passou | 51 |  |
+| janela-fazenda-completa | passou | 29 |  |
 
 ## Números
 
@@ -76,7 +76,7 @@ PRONTO true
 PRONTO true em 37 s, vale 21708 taxas { "Leite": 181.863561245748, "Ovos": 189.469185129179, "Misturador": 195.0, "Caminhonete": 193.170731707317 }
 [janela-fazenda-completa]
 CAMINHÕES bateram {  }
-MUDOU (-31.3, 0.0, 9.5) para (-30.5, 0.0, 9.5) linhas 64 64 falta '' aviso Pronto, com as ligações junto
-COM A ESTEIRA NA MÃO, ms por quadro 11.55955
-SEM, ms por quadro 9.10251666666667
+MUDOU (-31.3, 0.0, 9.5) para (-30.5, 0.0, 10.0) linhas 64 64 falta '' aviso Pronto, com as ligações junto
+COM A ESTEIRA NA MÃO, ms por quadro 13.6013333333333
+SEM, ms por quadro 11.4137666666667
 ```

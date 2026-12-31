@@ -163,6 +163,8 @@ var telas: TelasProto
 var ceu := CeuMelhorado.new()
 var alvo := ""                # vaca, venda, fogao ou nada
 var robo := false
+var cego := false             # o robô sem janela: ninguém vê, e o que é só desenho roda uma vez a cada CEGO_PULA imagens
+const CEGO_PULA := 30
 var _ultimo_botao := -1
 var ritmo := 0.0              # 0 a 1: quão rápido os botões estão se alternando
 var movendo := false          # a vaca ou o galinheiro está sendo levado, procurando lugar
@@ -217,6 +219,7 @@ static func _hora_inicial() -> float:
 
 
 func _ready() -> void:
+	cego = robo and DisplayServer.get_name() == "headless"
 	var inicio := _hora_inicial()
 	Rede.relogio = func() -> float: return (inicio + tempo / 60.0 * 0.45) * 60.0      # o dia passa devagar: o teste termina antes da noite
 	Partida.jogando = false
@@ -233,6 +236,8 @@ func _ready() -> void:
 		return [Paisagem.no_gramado(Rect2(VENDA.x - 2.6, VENDA.z - 2.0, 5.2, 3.4)), Paisagem.no_gramado(Rect2(FOGAO.x - 1.8, FOGAO.z - 1.15, 3.5, 2.3))] + _pisado() + e2.construido() + linhas.construido()
 	paisagem.quem = func() -> Node3D: return jogador
 	add_child(paisagem)
+	if cego:
+		paisagem.gramado.set_process(false)
 	var piso := StaticBody3D.new()
 	Malhas.colisao(piso, Vector3(400, 2, 400), Vector3(0, -1, 0))
 	add_child(piso)
@@ -1278,7 +1283,7 @@ func _input(e: InputEvent) -> void:
 
 ## Clicar fora da janela não pausa: só o Esc. O mouse se solta, e um clique no jogo prende de novo.
 func _notification(o: int) -> void:
-	if o == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not robo and not parado:
+	if o == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not robo and not direto and not parado:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -1336,6 +1341,11 @@ func _mirar() -> void:
 		alvo = "porta"
 
 
+## Esta imagem não precisa ser desenhada? Só para o robô sem janela: as regras não passam por aqui.
+func pula() -> bool:
+	return cego and Engine.get_process_frames() % CEGO_PULA != 0
+
+
 func _process(dt: float) -> void:
 	if not parado:
 		if movendo:
@@ -1350,8 +1360,9 @@ func _process(dt: float) -> void:
 			linhas.pedir_esquadro()
 		_andar(dt)      # a cada imagem, e não 60 vezes por segundo: em tela de 120 Hz o passo tremia
 	_vigiar(dt)
-	ceu.atualizar(Partida.hora())
-	Som.ambiente(Partida.hora(), paisagem.dentro)
+	if not pula():
+		ceu.atualizar(Partida.hora())
+		Som.ambiente(Partida.hora(), paisagem.dentro)
 	esquadro.noite = Ceu.escuro(Partida.hora())
 	_jato_t -= dt
 	if _jato_t <= 0.0:

@@ -86,6 +86,7 @@ var _poupa := false          # o ligador automático desvia das entradas livres,
 var somar := false           # do meio de uma linha: trazer mais para ela, em vez de levar dela
 var _juncoes := []
 var _base := {}              # o plano das linhas prontas, para conferir a que está na mão. Vazio: refazer
+var _pares := {}             # as ligações prontas, "de>para". Vazio: refazer
 var _livres := {}            # o que já se conferiu com estas linhas
 static var largo := {}        # o lado de cada construção numerada
 var mudancas := 0            # sobe a cada linha feita ou guardada
@@ -124,6 +125,7 @@ var _mesas: Array[Node3D] = []      # onde duas linhas se encontram
 var _espera_de := {}          # o trecho da cozinha, enquanto ninguém ligou nele
 var _na_mao := {}
 var _bocas_t := 0.0
+var _bocas_de := -1
 
 
 func _ready() -> void:
@@ -427,7 +429,12 @@ func _pode(tipo: String, o: Array, q: String) -> bool:
 
 
 func ligada(de: String, para: String) -> bool:
-	return linhas.any(func(l: Dictionary) -> bool: return l.para != "" and ([l.de, l.para] if l.sai else [l.para, l.de]) == [de, para])
+	if _pares.is_empty():
+		_pares[""] = true
+		for l in linhas:
+			if l.para != "":
+				_pares[l.de + ">" + l.para if l.sai else l.para + ">" + l.de] = true
+	return _pares.has(de + ">" + para)
 
 
 ## Quantas das quatro ligações já estão feitas.
@@ -962,6 +969,7 @@ func construir(l: Dictionary, f: Dictionary, virado: bool, h := 0.0) -> String:
 		l.merge({"id": _ultima, "ini": 0, "fim": 0})
 		linhas.append(l)
 	_base = {}
+	_pares.clear()
 	_livres.clear()
 	if not jogo.preparando:
 		Som.aqui("por", l.pontos[-1])
@@ -998,6 +1006,7 @@ func _guardar(l: Dictionary) -> float:
 	mudancas += 1
 	jogo.dinheiro += volta
 	_base = {}
+	_pares.clear()
 	_livres.clear()
 	if not jogo.preparando and not _calado:
 		_desenhar_todas()
@@ -1081,6 +1090,7 @@ var custo_da_mudanca := 0.0
 
 func redesenhar() -> void:
 	_base = {}
+	_pares.clear()
 	_livres.clear()
 	_desenhar_todas()
 
@@ -1838,12 +1848,17 @@ func _mostrar() -> void:
 
 
 func _process(dt: float) -> void:
+	if jogo.pula():
+		return
+	if jogo.cego:
+		dt *= Prototipo.CEGO_PULA
 	var tipo := tipo_na_mao()
 	for t: String in _na_mao:
 		_na_mao[t].visible = t == tipo
 	_pisca += dt
 	_bocas_t -= dt
-	if _bocas_t <= 0.0 or not jogo.planta.ligada:      # com muitas máquinas não precisa ser a cada quadro: sem ferramenta na mão, três vezes por segundo bastam
+	if _bocas_t <= 0.0 or tipo and not jogo.planta.ligada or _bocas_de != mudancas:      # com muitas máquinas não precisa ser a cada quadro: sem ferramenta na mão, três vezes por segundo bastam
+		_bocas_de = mudancas
 		_bocas_t = 0.05 if tipo else 0.3
 		_mostrar_bocas(tipo)
 	_mostrar_previa(tipo)

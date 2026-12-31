@@ -95,6 +95,9 @@ func _ready() -> void:
 	_faixa = Campo.coluna(_raiz, -4)
 	_centro(_faixa, -218)
 	_faixa.visible = false
+	if jogo.cego:
+		_mira.set_process(false)
+		_bussola.set_process(false)
 	if not jogo.robo:
 		inicio()
 
@@ -390,6 +393,12 @@ func _centro(c: Control, y: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if jogo.pula():
+		return
+	if jogo.cego:
+		dt *= Prototipo.CEGO_PULA
+		_mira._process(dt)
+		_bussola._process(dt)
 	_vivo.visible = not jogo.parado
 	_placar.visible = not jogo.parado or _qual == "loja"
 	_dinheiro.text = "Dinheiro livre" if jogo.livre else Dados.dinheiro(floorf(jogo.dinheiro))
