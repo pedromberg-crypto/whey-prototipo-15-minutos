@@ -7,7 +7,7 @@ extends RefCounted
 
 const LINHAS := [
 	{"nome": "Linha 1", "diz": "leite e ovos", "x": -35.8, "nivel": 1, "curral": 2, "vacas": 5, "granja": 4},
-	{"nome": "Linha 2", "diz": "as mesmas máquinas, nível 2", "x": -20.6, "nivel": 2, "curral": 2, "vacas": 8, "granja": 5},
+	{"nome": "Linha 2", "diz": "as mesmas máquinas, nível 2", "x": -20.6, "nivel": 2, "curral": 2, "vacas": 8, "granja": 5, "leste": 4.1},
 	{"nome": "Linha 3", "diz": "com milho e ração", "x": -4.4, "nivel": 3, "curral": 3, "vacas": 8, "granja": 5, "milho": true},
 	{"nome": "Linha 4", "diz": "com hipercalórico, refino e caixas", "nobre": true, "x": 14.2, "nivel": 4, "curral": 4, "vacas": 10, "granja": 5, "milho": true, "extratora": true},
 	{"nome": "Linha 5", "diz": "tudo no nível 5", "nobre": true, "x": 33.6, "nivel": 5, "curral": 5, "vacas": 14, "granja": 5, "milho": true, "extratora": true}]
@@ -36,7 +36,7 @@ static func montar(jogo: Prototipo) -> void:
 	for x: Dictionary in LINHAS:
 		var n: int = x.nivel
 		var c: float = -4.0 if x.curral == 2 else -4.5 if x.curral == 3 else -5.0      # o meio do curral, a partir do meio da linha
-		var g: float = 5.3 if x.curral == 5 else 5.0 if x.curral == 4 else 4.5
+		var g: float = x.get("leste", 5.3 if x.curral == 5 else 4.85 if x.curral == 4 else 4.5)      # e o do galinheiro, com espaço para a curva da esteira
 		var q := {}
 		q.curral = pl.por("curral", Vector3(x.x + c, 0, 19), x.curral)
 		pl.fichas[q.curral].vacas = x.vacas
@@ -50,7 +50,7 @@ static func montar(jogo: Prototipo) -> void:
 		q.envase = pl.por("envase", Vector3(x.x, 0, z), n)
 		q.doca = pl.por("doca", Vector3(x.x, 0, -20.5 if nobre else -10.5), n)
 		if nobre:
-			q.organizador = pl.por("organizador", Vector3(x.x + g, 0, 13.3), n)
+			q.organizador = pl.por("organizador", Vector3(x.x + g, 0, 12.9), n)
 			ligar.append_array([["esteira", q.granja, q.organizador], ["esteira", q.organizador, q.deposito]])
 			q.refinadora = pl.por("refinadora", Vector3(x.x + 1.0, 0, -3.5), n)
 			q.encaixotadora = pl.por("encaixotadora", Vector3(x.x, 0, -15.0), n)

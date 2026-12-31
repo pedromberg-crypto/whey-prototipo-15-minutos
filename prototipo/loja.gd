@@ -476,7 +476,9 @@ func _cartao(m: String, x: float) -> void:
 		_ico(_cena, "cadeado", Vector2(x + 20, 598), 20, Campo.OURO_LETRA)
 		_tx(_cena, q.espera, 17, Vector2(x + 48, 596), Campo.OURO_LETRA, 700, w - 68)
 		return
-	_tx(_cena, q.faz, 17, Vector2(x + 20, 590))
+	var faz := _tx(_cena, q.faz, 17, Vector2(x + 20, 590))      # o texto inteiro está no pé da tela
+	faz.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	faz.size.x = w - 36
 	var tem: Array[String] = []
 	if q.tem:
 		tem.append("você tem %d" % q.tem)

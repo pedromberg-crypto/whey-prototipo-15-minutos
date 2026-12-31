@@ -31,6 +31,14 @@ func _initialize() -> void:
 		await physics_frame
 	var li: Node = j.linhas
 	_confere("tudo ligado", li.faltam().is_empty(), li.faltam())
+	var quinas := []
+	for l: Dictionary in li.linhas:
+		if l.tipo == "esteira":
+			for p: Node3D in l.partes:
+				for r: float in p.raios:
+					if r < 0.8:
+						quinas.append([l.de, l.para, snappedf(r, 0.01)])
+	_confere("nenhuma curva quadrada, nem na boca", quinas.is_empty(), quinas)
 	# o desenho final: cano livre das esteiras
 	var pl: Dictionary = li._plano
 	var prontos := []
