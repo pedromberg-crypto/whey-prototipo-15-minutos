@@ -53,6 +53,7 @@ O script confere as principais. Se criar uma adaptação nova no jogo, ponha na 
 | Céu | O mesmo relógio e as mesmas cores, agora com nuvens de duas cores, disco do sol e brilho no pôr do sol. `-- hora=17` começa o dia em outra hora, para testar | `ceu_melhorado.gd`, `ceu_melhorado.gdshader` |
 | Sons | Cada som sai do lugar da coisa e some com a distância. Poucos ao mesmo tempo. O volume fica na pausa | `scripts/som.gd`, `sons/`; as chamadas `Som.` em `jogo.gd`, `etapa2.gd` e `linhas.gd` |
 | Caminhonete | Arranca e freia aos poucos, inclina na curva, abaixa com a carga e vira as rodas da frente. Na volta passa da vaga, para e entra de ré, já vazia. O tempo da viagem é o mesmo de antes: o que ela perde nas curvas sai do tempo na cidade. Não usa a física do motor, para nunca bater nem atrasar a entrega | `trajeto.gd` (o caminho com hora marcada), `molas.gd` (o balanço), `etapa2.gd`: `_tracar()`, `_rodar()` |
+| Serra e mata | Fora da cerca: serra com picos e vales, capões de mata, araucárias em taça, jerivás e arbustos. As árvores sobem os morros. Só enfeite, sem colisão. Para mudar, edite e rode `producao/3d/blender/paisagem.py`; os picos estão na lista `PICOS` | `modelos/fazenda/horizonte`; `scripts/paisagem.gd`: `_relevo()` |
 | Vaca muda de lugar | Com a corda, desde o começo. Nunca vende. Recusa cerca, casa e a frente da venda e do fogão | `jogo.gd`: `soltar_vaca()`, `por_vaca()`, `_lugar_livre()` |
 
 ### Números
