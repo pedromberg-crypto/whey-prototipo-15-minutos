@@ -1934,6 +1934,7 @@ func _process(dt: float) -> void:
 	_mostrar_previa(tipo)
 	if _simplificando and (not is_instance_valid(_simplificando) or _simplificando.simplificou()):
 		_simplificando = null
+		Linha3D.recolher()
 	if _a_simplificar and not _simplificando and _pisca > _simplifica_em:
 		var p: Variant = _a_simplificar.pop_back()
 		if is_instance_valid(p) and not p.is_queued_for_deletion():

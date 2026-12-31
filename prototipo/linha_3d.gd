@@ -21,6 +21,7 @@ static var _dobras := {}               # as curvas já feitas, com o zero na qui
 static var _vidro: ShaderMaterial
 static var _previas := {}
 static var _da_sombra: StandardMaterial3D
+static var _soltas: Array[int] = []
 
 var caminho: Array[Vector3] = []      # por onde anda o que a linha leva
 var tipo := ""
@@ -393,8 +394,16 @@ static func _simplificar_fora(listas: Array, feito: Dictionary) -> void:
 
 
 func _notification(o_que: int) -> void:
-	if o_que == NOTIFICATION_PREDELETE and _tarefa >= 0:      # tarefa começada tem de ser esperada
-		WorkerThreadPool.wait_for_task_completion(_tarefa)
+	if o_que == NOTIFICATION_PREDELETE and _tarefa >= 0:      # tarefa começada tem de ser esperada, mas não aqui: travaria o jogo
+		_soltas.append(_tarefa)
+
+
+## Dá baixa nas tarefas das linhas que foram guardadas antes de a conta acabar. Chamar de vez em quando.
+static func recolher() -> void:
+	for t: int in _soltas.duplicate():
+		if WorkerThreadPool.is_task_completed(t):
+			WorkerThreadPool.wait_for_task_completion(t)
+			_soltas.erase(t)
 
 
 ## Quem faz a sombra é uma caixa comprida por dentro da linha: a sombra é a mesma, e a placa de vídeo não redesenha cada parafuso.
@@ -420,9 +429,8 @@ func _por_sombra() -> void:
 	l[Mesh.ARRAY_VERTEX] = p
 	var malha := ArrayMesh.new()
 	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, l)
-	if not _da_sombra:
-		_da_sombra = StandardMaterial3D.new()
-		_da_sombra.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if not _da_sombra:      # um material que o jogo já usa: um novo faria a placa de vídeo parar para prepará-lo na primeira linha
+		_da_sombra = Fazenda3D._mat.get("faz_fosco", StandardMaterial3D.new())
 	malha.surface_set_material(0, _da_sombra)
 	_sombra = MeshInstance3D.new()
 	_sombra.mesh = malha
