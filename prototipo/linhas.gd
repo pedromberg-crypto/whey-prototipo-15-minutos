@@ -2,7 +2,9 @@ class_name Linhas
 extends Node3D
 ## Terceira etapa: a fábrica roda sozinha. Receptor de leite, depósito de ovos, e os canos e esteiras que o jogador liga à mão.
 ## Cada entrada e saída tem o seu encaixe na máquina: amarelo sai, azul entra.
-## Os comandos são os do jogo: segurar o botão esquerdo, arrastar e soltar. O direito cancela. R vira a esquina.
+## Os comandos são os do jogo: segurar o botão esquerdo, arrastar e soltar. O direito cancela. R vira a esquina, e o scroll muda a altura.
+## Na mesma altura, duas linhas se juntam. Em alturas diferentes, uma passa por cima da outra.
+## Uma linha também pode sair do meio de outra, ou terminar nela: ini e fim guardam o número da outra linha.
 
 const PRECO_METRO := 40.0
 const CABE_LEITE := 240.0
@@ -47,6 +49,11 @@ const PONTA_COR := Color("f08a24")
 const ENTRA_COR := Color("3d9bd6")
 const OVO_ENTRA := Vector3(-9.2, 0, -42.6)
 const MESA := 0.5             # metade do lado da mesa em que as esteiras se encontram
+const ALTURAS := [0.0, 0.8, 2.0]      # quanto a linha sobe: no chão, por cima de outra, e alta para passar andando embaixo
+const NOME_ALTURA := ["no chão", "por cima", "alta"]
+const INCLINA := {"cano": 1.2, "esteira": 0.6}      # metros que a rampa sobe em cada metro
+const FOLGA := 0.55           # metros retos antes e depois da rampa
+const IMA_LINHA := 0.9        # a que distância a ponta gruda no meio de outra linha
 const PONTE := Vector2(0.4, 0.37)      # do cano que passa por cima de outro: metade do trecho alto, e quanto sobe
 const ENCHE := 3.5            # metros por segundo do leite que entra em um cano vazio
 const WHEY := [Color("f0cf6e"), Color("dcae48")]      # o que sai do segundo misturador
@@ -58,7 +65,7 @@ var corpos := {}
 var marcas := {}
 var leite := 0.0
 var ovos := 0
-var linhas: Array[Dictionary] = []      # {tipo, de, sai, para, pontos, nos, pago}. para vazio: ainda solta
+var linhas: Array[Dictionary] = []      # {tipo, de, sai, para, pontos, nos, pago, id, ini, fim}. para vazio: ainda solta. O y dos pontos é quanto a linha subiu
 var gratis := {"cano": 0, "esteira": 0}
 var vacas := {}               # quantas em cada curral
 var do_curral := {}           # litros de cada um esperando o cano
@@ -73,6 +80,9 @@ var _choca := 0.0
 var lote_auto := false        # o leite que está na panela veio pelo cano
 var metros := 0
 var vira := false
+var nivel := 0                # a altura escolhida no scroll
+var _ultima := 0              # o número da última linha feita
+var _juntos: Array[Vector3] = []      # onde já tem mesa ou junção
 var _traco := {}              # o trecho na mão: {linha, novo}
 var _espera := 0.0
 var _anda := 0.0
@@ -163,7 +173,12 @@ func construido() -> Array:
 		for i in l.pontos.size() - 1:
 			var a := Vector2(l.pontos[i].x, l.pontos[i].z)
 			var b := Vector2(l.pontos[i + 1].x, l.pontos[i + 1].z)
+			if maxf(l.pontos[i].y, l.pontos[i + 1].y) > 0.3:      # no alto, só os pilares abrem a terra
+				continue
 			cs.append([Transform2D((b - a).angle(), (a + b) / 2.0), Vector2(a.distance_to(b), 0.28 if l.tipo == "cano" else 0.6)])
+		for p: Linha3D in l.partes:
+			for q in p.pes:
+				cs.append([Transform2D(0.0, q), Vector2.ONE * (0.3 if l.tipo == "cano" else 0.8)])
 	return cs
 
 
@@ -266,8 +281,17 @@ func _tem_par(tipo: String, p: Dictionary) -> bool:
 
 ## Dá para ligar a linha que começou ali com esta outra ponta?
 func _combina(l: Dictionary, p: Dictionary) -> bool:
-	var par: Array = [l.de, p.q] if l.sai else [p.q, l.de]
-	return p.sai != l.sai and par in LIGA[l.tipo] and not ligada(par[0], par[1])
+	return _opcoes(l).any(func(o: Array) -> bool: return p.sai != o[1] and _pode(l.tipo, o, p.q))
+
+
+## O que esta linha pode ser: [de, sai]. A que nasce no meio de outra só se decide quando chega em algum lugar.
+static func _opcoes(l: Dictionary) -> Array:
+	return l.get("opcoes", [[l.de, l.sai]])
+
+
+func _pode(tipo: String, o: Array, q: String) -> bool:
+	var par: Array = [o[0], q] if o[1] else [q, o[0]]
+	return par in LIGA[tipo] and not ligada(par[0], par[1])
 
 
 func ligada(de: String, para: String) -> bool:
@@ -285,42 +309,123 @@ func tipo_na_mao() -> String:
 	return jogo.ferramenta if jogo.ferramenta in LIGA else ""
 
 
-## Onde o jogador mira no chão.
-func mira() -> Vector3:
+## Onde o jogador mira no chão, ou no plano desta altura.
+func mira(y := 0.0) -> Vector3:
 	var de := jogo.camera.global_position
 	var d := -jogo.camera.global_basis.z
 	var plano := Vector2(d.x, d.z)
-	var t := -de.y / d.y if d.y < -0.02 else INF
+	var t := (y - de.y) / d.y if absf(d.y) > 0.02 and (y - de.y) / d.y > 0.0 else INF
 	t = minf(t, LONGE / maxf(plano.length(), 0.01))
 	return Vector3(de.x + d.x * t, 0, de.z + d.z * t)
 
 
-## O fim do trecho: gruda na entrada ou na saída que serve.
+static func _chao(p: Vector3) -> Vector3:
+	return Vector3(p.x, 0, p.z)
+
+
+## A que distância da mira está este ponto da linha. No alto, vale mirar na peça ou no chão embaixo dela.
+func _longe(p: Vector3, tipo: String) -> float:
+	var d := _chao(p).distance_to(mira())
+	return minf(d, _chao(p).distance_to(_chao(mira(p.y + Linha3D.ALTO[tipo])))) if p.y > 0.1 else d
+
+
+## O ponto desta linha mais perto da mira: {p, d}. emenda: só onde cabe uma mesa ou uma junção.
+func _ponto_em(l: Dictionary, emenda := false) -> Dictionary:
+	var achou := {"p": Vector3.ZERO, "d": INF, "lado": Vector3.ZERO}
+	for i in l.pontos.size() - 1:
+		var a: Vector3 = l.pontos[i]
+		var b: Vector3 = l.pontos[i + 1]
+		if emenda:
+			if absf(a.y - b.y) > 0.01 or a.distance_to(b) < 1.5:
+				continue
+			var d := (b - a).normalized() * 0.7
+			a += d
+			b -= d
+		for y: float in [0.0, maxf(a.y, b.y) + Linha3D.ALTO[l.tipo]]:
+			var m := _chao(mira(y))
+			var q := Geometry3D.get_closest_point_to_segment(m, _chao(a), _chao(b))
+			if q.distance_to(m) < achou.d:
+				achou = {"p": Vector3(q.x, lerpf(a.y, b.y, _chao(a).distance_to(q) / maxf(_chao(a).distance_to(_chao(b)), 0.01)), q.z), "d": q.distance_to(m), "lado": (b - a).normalized()}
+				if emenda:
+					for j in _juntos:      # já tem uma mesa quase aqui: usa a mesma
+						if j.distance_to(achou.p) < 1.1 and Geometry3D.get_closest_point_to_segment(j, l.pontos[i], l.pontos[i + 1]).distance_to(j) < 0.05:
+							achou.p = j
+			if maxf(a.y, b.y) < 0.1:
+				break
+	return achou
+
+
+func _da(id: int) -> Dictionary:
+	for l in linhas:
+		if l.id == id:
+			return l
+	return {}
+
+
+## O fim do trecho: gruda na entrada ou na saída que serve, ou no meio de uma linha que vai para o mesmo lugar.
 func _fim(l: Dictionary) -> Dictionary:
 	var m := mira()
-	var melhor := {"pos": m, "q": ""}
+	var melhor := {"pos": m + Vector3(0, ALTURAS[nivel], 0), "q": ""}
 	var perto := IMA
 	for p in portas(l.tipo):
 		if _combina(l, p) and p.pos.distance_to(m) < perto:
 			perto = p.pos.distance_to(m)
 			melhor = p
+	if melhor.q:
+		return melhor
+	perto = IMA_LINHA
+	for o in linhas:
+		if o.tipo != l.tipo or o.para == "" or is_same(o, l) or o.id == l.get("ini", 0):
+			continue
+		for op: Array in _opcoes(l):
+			var q := _destino(o) if op[1] else _origem(o)
+			if _pode(l.tipo, op, q):
+				var e := _ponto_em(o, true)
+				if e.d < perto:
+					perto = e.d
+					melhor = {"pos": e.p, "q": q, "sai": not op[1], "em": o.id}
 	return melhor
 
 
-## Uma ponta solta, ou uma entrada ou saída livre, perto da mira.
+## Uma ponta solta, uma entrada ou saída livre, ou o meio de uma linha pronta, perto da mira.
 func _comeco(tipo: String) -> Dictionary:
 	var m := mira()
 	var perto := IMA
 	var achou := {}
 	for l in linhas:
-		if l.tipo == tipo and l.para == "" and l.pontos[-1].distance_to(m) < perto:
-			perto = l.pontos[-1].distance_to(m)
+		if l.tipo == tipo and l.para == "" and _longe(l.pontos[-1], tipo) < perto:
+			perto = _longe(l.pontos[-1], tipo)
 			achou = l
 	for p in portas(tipo):
 		if not _ocupada(tipo, p) and p.pos.distance_to(m) < perto:
 			perto = p.pos.distance_to(m)
 			achou = {"tipo": tipo, "de": p.q, "sai": p.sai, "para": "", "pontos": [p.pos], "nos": [], "pago": 0.0, "livres": 0}
+	if achou:
+		return achou
+	perto = IMA_LINHA
+	for l in linhas:
+		if l.tipo == tipo and l.para:
+			var ops := _ramos(l)
+			var e := _ponto_em(l, true)
+			if ops and e.d < perto:
+				perto = e.d
+				achou = {"tipo": tipo, "de": ops[0][0], "sai": ops[0][1], "opcoes": ops, "ini": l.id, "para": "", "pontos": [e.p], "nos": [], "pago": 0.0, "livres": 0}
 	return achou
+
+
+## O que dá para tirar do meio desta linha: levar o que ela leva para outro lugar, ou trazer mais para onde ela vai.
+func _ramos(l: Dictionary) -> Array:
+	return [[_origem(l), true], [_destino(l), false]].filter(func(o: Array) -> bool:
+		return LIGA[l.tipo].any(func(par: Array) -> bool:
+			return par[0 if o[1] else 1] == o[0] and not ligada(par[0], par[1]) and porta(l.tipo, par[0], true) and porta(l.tipo, par[1], false)))
+
+
+## O scroll com um trecho na mão muda a altura. Sem trecho, quem usa o scroll é o jogo.
+func rodar(passo: int) -> bool:
+	if not _traco or not tipo_na_mao():
+		return false
+	nivel = clampi(nivel + passo, 0, ALTURAS.size() - 1)
+	return true
 
 
 func apertou() -> void:
@@ -329,8 +434,12 @@ func apertou() -> void:
 	var l := _comeco(tipo_na_mao())
 	if l:
 		_traco = {"linha": l, "novo": true}
+		nivel = 0
+		for i in ALTURAS.size():
+			if absf(ALTURAS[i] - l.pontos[-1].y) < absf(ALTURAS[nivel] - l.pontos[-1].y):
+				nivel = i
 	else:
-		jogo.telas.avisar("Comece em uma SAÍDA amarela ou em uma ENTRADA azul")
+		jogo.telas.avisar("Comece em uma SAÍDA amarela, em uma ENTRADA azul ou no meio de uma linha que possa se dividir")
 
 
 ## Soltou no mesmo lugar: só marcou o começo. Soltou longe: constrói o trecho.
@@ -339,11 +448,11 @@ func soltou() -> void:
 		return
 	var l: Dictionary = _traco.linha
 	var f := _fim(l)
-	if f.pos.distance_to(l.pontos[-1]) < 0.8:
+	if _chao(f.pos).distance_to(_chao(l.pontos[-1])) < 0.8:
 		_traco.novo = false
 		return
 	_traco.novo = false
-	var erro := construir(l, f, vira)
+	var erro := construir(l, f, vira, ALTURAS[nivel])
 	if erro:
 		jogo.telas.avisar(erro)
 	elif l.para:
@@ -358,22 +467,19 @@ func cancelar() -> void:
 		return
 	var l := mirada()
 	if l:
-		jogo.telas.avisar("%s de volta: %s" % ["Cano" if l.tipo == "cano" else "Esteira", Dados.dinheiro(l.pago)])
-		_guardar(l)
+		var antes := linhas.size()
+		var volta := _guardar(l)
+		jogo.telas.avisar("%s de volta%s: %s" % ["Cano" if l.tipo == "cano" else "Esteira", " com o que saía do meio" if linhas.size() < antes - 1 else "", Dados.dinheiro(volta)])
 
 
 ## A linha mais perto da mira, do tipo que está na mão. É esta que o botão direito guarda.
 func mirada() -> Dictionary:
-	var m := mira()
 	var perto := 0.8
 	var achou := {}
 	for l in linhas:
-		if l.tipo == tipo_na_mao():
-			for i in l.pontos.size() - 1:
-				var d := Geometry3D.get_closest_point_to_segment(m, l.pontos[i], l.pontos[i + 1]).distance_to(m)
-				if d < perto:
-					perto = d
-					achou = l
+		if l.tipo == tipo_na_mao() and _ponto_em(l).d < perto:
+			perto = _ponto_em(l).d
+			achou = l
 	return achou
 
 
@@ -394,6 +500,95 @@ func caminho(a: Vector3, b: Vector3, virado: bool) -> Array[Vector3]:
 	return [a, Vector3(b.x, 0, a.z) if (d.x > d.z) != virado else Vector3(a.x, 0, b.z), b]
 
 
+## O caminho com as rampas: sai da altura de a, anda em h e chega na altura de b. Vazio quando não há espaço para subir ou descer.
+func rota(tipo: String, a: Vector3, b: Vector3, virado: bool, h: float) -> Array[Vector3]:
+	var c := caminho(_chao(a), _chao(b), virado)
+	var quinas: Array[float] = [0.0]
+	for i in c.size() - 1:
+		quinas.append(quinas[-1] + c[i].distance_to(c[i + 1]))
+	var marcas_ := []      # [metro, altura]
+	var livre := 0.0
+	var r: float = absf(h - a.y) / INCLINA[tipo]
+	if r > 0.01:
+		var s := INF
+		for i in c.size() - 1:
+			if quinas[i + 1] - quinas[i] >= r + FOLGA * 2.0:
+				s = quinas[i] + FOLGA
+				break
+		if s == INF:
+			return []
+		marcas_.append_array([[s, a.y], [s + r, h]])
+		livre = s + r
+	r = absf(h - b.y) / INCLINA[tipo]
+	if r > 0.01:
+		var s := INF
+		for i in range(c.size() - 2, -1, -1):
+			if quinas[i + 1] - quinas[i] >= r + FOLGA * 2.0:
+				s = quinas[i + 1] - FOLGA
+				break
+		if s == INF or s - r < livre + 0.1:
+			return []
+		marcas_.append_array([[s - r, h], [s, b.y]])
+	var l: Array[Vector3] = []
+	var tudo := marcas_.duplicate()
+	for i in c.size():
+		var y := a.y
+		for m: Array in marcas_:
+			if m[0] <= quinas[i]:
+				y = m[1]
+		tudo.append([quinas[i], y])
+	tudo.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	for m: Array in tudo:
+		l.append(_no_trilho(c, m[0]) + Vector3(0, m[1], 0))
+	return l
+
+
+## O trecho até f. Nas emendas, e para não voltar por cima do trecho anterior, a esquina vira sozinha para o lado que serve.
+func _rota_ate(l: Dictionary, f: Dictionary, virado: bool, h: float) -> Array[Vector3]:
+	var c := rota(l.tipo, l.pontos[-1], f.pos, virado, h)
+	var volta: bool = l.pontos.size() > 1 and c.size() > 1 and _chao(c[1] - c[0]).normalized().dot(_chao(l.pontos[-1] - l.pontos[-2]).normalized()) < -0.9
+	if volta or (f.get("em", 0) or l.get("ini", 0) and l.pontos.size() == 1) and _problema(l, f, c):
+		var outra := rota(l.tipo, l.pontos[-1], f.pos, not virado, h)
+		if not _problema(l, f, outra):
+			return outra
+	return c
+
+
+## Por que este trecho não dá. Vazio quando dá.
+func _problema(l: Dictionary, f: Dictionary, c: Array[Vector3]) -> String:
+	if c.is_empty():
+		return "Falta espaço para a rampa. Puxe mais longe ou baixe no scroll"
+	for p: Array in [[l.get("ini", 0) if l.pontos.size() == 1 else 0, c[0], c[1]], [f.get("em", 0), c[-1], c[-2]]]:
+		var o := _da(p[0]) if p[0] else {}
+		if o:
+			for i in o.pontos.size() - 1:
+				if Geometry3D.get_closest_point_to_segment(p[1], o.pontos[i], o.pontos[i + 1]).distance_to(p[1]) < 0.05 and absf((o.pontos[i + 1] - o.pontos[i]).normalized().dot((p[2] - p[1]).normalized())) > 0.5:
+					return "Na emenda, a linha entra ou sai de lado"
+	if not cabe(l.tipo, c):
+		return "Tem alguma coisa no caminho. R vira a esquina, ou faça em pedaços"
+	var t := _trilho(_nova(l, f, c), false)
+	for o in linhas:
+		if is_same(o, l):
+			continue
+		for x: Dictionary in _cruzes(t, _trilho(o)):
+			if o.tipo == l.tipo:
+				var d := absf(x.a - x.b)
+				if d < (0.5 if l.tipo == "esteira" else 0.36) and not (d < 0.05 and x.plano):
+					return "Bate na outra linha. Mude a altura no scroll, ou cruze mais longe dela"
+			else:
+				var cano: float = x.a if l.tipo == "cano" else x.b
+				var correia: float = x.b if l.tipo == "cano" else x.a
+				if correia - cano < 0.24 and cano - correia < 0.45:
+					return "Bate na outra linha. Mude a altura no scroll, ou cruze mais longe da rampa"
+	return ""
+
+
+## Como a linha fica só com este trecho, para a prévia e para as contas.
+func _nova(l: Dictionary, f: Dictionary, c: Array[Vector3]) -> Dictionary:
+	var solta: bool = l.pontos.size() > 1      # continua uma ponta solta: o começo já está feito
+	return {"id": -1, "tipo": l.tipo, "de": "" if solta else l.de, "sai": not f.sai if f.q else l.sai, "para": f.q, "pontos": c, "ini": 0 if solta else l.get("ini", 0), "fim": f.get("em", 0)}
+
+
 static func _comprido(c: Array) -> float:
 	var s := 0.0
 	for i in c.size() - 1:
@@ -408,18 +603,20 @@ func preco(tipo: String, c: Array) -> float:
 func cabe(tipo: String, c: Array[Vector3]) -> bool:
 	for i in c.size() - 1:
 		var d := c[i + 1] - c[i]
+		var alto := maxf(c[i].y, c[i + 1].y)      # no alto, o chão embaixo também tem de estar livre, por causa dos pilares
 		if absf(c[i + 1].x) > 47.0 or absf(c[i + 1].z) > 47.0:
 			return false
-		if not jogo.vago(Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), (c[i] + c[i + 1]) / 2.0), Vector3(LARGO[tipo] * 0.9, 1.2, d.length())):
+		if not jogo.vago(Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), _chao((c[i] + c[i + 1]) / 2.0) + Vector3(0, alto / 2.0, 0)), Vector3(LARGO[tipo] * 0.9, 1.2 + alto, _chao(d).length())):
 			return false
 	return true
 
 
 ## Vazio quando deu certo. Senão, o motivo.
-func construir(l: Dictionary, f: Dictionary, virado: bool) -> String:
-	var c := caminho(l.pontos[-1], f.pos, virado)
-	if not cabe(l.tipo, c):
-		return "Tem alguma coisa no caminho. R vira a esquina, ou faça em pedaços"
+func construir(l: Dictionary, f: Dictionary, virado: bool, h := 0.0) -> String:
+	var c := _rota_ate(l, f, virado, h)
+	var erro := _problema(l, f, c)
+	if erro:
+		return erro
 	var custa := preco(l.tipo, c)
 	var andou := int(ceilf(_comprido(c) - 0.01))
 	if jogo.dinheiro < custa:
@@ -431,8 +628,18 @@ func construir(l: Dictionary, f: Dictionary, virado: bool) -> String:
 	gratis[l.tipo] -= mini(andou, gratis[l.tipo])
 	c.remove_at(0)
 	l.pontos.append_array(c)
-	l.para = f.q
-	if l not in linhas:
+	if f.q:
+		if l.has("opcoes"):      # só agora se sabe se ela leva ou traz
+			for o: Array in l.opcoes:
+				if o[1] != f.sai and _pode(l.tipo, o, f.q):
+					l.de = o[0]
+					l.sai = o[1]
+			l.erase("opcoes")
+		l.para = f.q
+		l.fim = f.get("em", 0)
+	if not l.has("id"):
+		_ultima += 1
+		l.merge({"id": _ultima, "ini": 0, "fim": 0})
 		linhas.append(l)
 	_desenhar_todas()
 	_assentar(l)
@@ -446,23 +653,31 @@ func construir(l: Dictionary, f: Dictionary, virado: bool) -> String:
 	return ""
 
 
-func _guardar(l: Dictionary) -> void:
-	jogo.dinheiro += l.pago
-	gratis[l.tipo] += l.livres
-	for n: Node in l.nos:
-		n.queue_free()
-	linhas.erase(l)
+## Tira a linha e as que nascem ou terminam no meio dela. Devolve quanto foi pago.
+func _guardar(l: Dictionary) -> float:
+	var volta := 0.0
+	var fila: Array[Dictionary] = [l]
+	while fila:
+		var x: Dictionary = fila.pop_back()
+		for o in linhas:
+			if x.id in [o.ini, o.fim] and not fila.any(func(y: Dictionary) -> bool: return y.id == o.id):
+				fila.append(o)
+		volta += x.pago
+		gratis[x.tipo] += x.livres
+		for n: Node in x.nos:
+			n.queue_free()
+		linhas = linhas.filter(func(o: Dictionary) -> bool: return o.id != x.id)
+	jogo.dinheiro += volta
 	_desenhar_todas()
+	return volta
 
 
 ## A peça mudou de lugar: as linhas dela voltam para a mão, com o dinheiro.
 func mudou(q: String, avisa := true) -> void:
 	var volta := 0.0
 	for l in linhas.duplicate():
-		if l.de == q or l.para == q:
-			volta += l.pago
-			_guardar(l)
-			volta += 0.01      # avisa mesmo quando foi tudo de graça
+		if (l.de == q or l.para == q) and _da(l.id):
+			volta += _guardar(l) + 0.01      # avisa mesmo quando foi tudo de graça
 	if volta > 0.0 and avisa:
 		jogo.telas.avisar("As ligações foram guardadas: %s de volta. É só ligar de novo" % Dados.dinheiro(volta))
 
@@ -472,7 +687,7 @@ func tapa(meio: Vector3, largo: float, menos: String) -> bool:
 	for l in linhas:
 		if menos == "" or l.de != menos and l.para != menos:
 			for i in l.pontos.size() - 1:
-				if Geometry3D.get_closest_point_to_segment(Vector3(meio.x, 0, meio.z), l.pontos[i], l.pontos[i + 1]).distance_to(Vector3(meio.x, 0, meio.z)) < largo / 2.0 + 0.4:
+				if Geometry3D.get_closest_point_to_segment(Vector3(meio.x, 0, meio.z), _chao(l.pontos[i]), _chao(l.pontos[i + 1])).distance_to(Vector3(meio.x, 0, meio.z)) < largo / 2.0 + 0.4:
 					return true
 	return false
 
@@ -493,7 +708,7 @@ func _boca(tipo: String, q: String, sai: bool) -> Transform3D:
 
 
 func _toca(l: Dictionary, tipo: String, q: String, sai: bool) -> bool:
-	return l.tipo == tipo and (l.de == q and l.sai == sai or l.para == q and l.sai != sai)
+	return l.tipo == tipo and (l.de == q and l.sai == sai and not l.get("ini", 0) or l.para == q and l.sai != sai and not l.get("fim", 0))
 
 
 ## Uma linha mais antiga já usa esta boca? Então esta sai do meio dela, em uma derivação.
@@ -520,17 +735,22 @@ func _ate_a_panela(tipo: String) -> Array[Vector3]:
 func _trilho(l: Dictionary, sobe := true) -> Array[Vector3]:
 	var c: Array[Vector3] = []
 	c.append_array(l.pontos)
-	if l.de and not _deriva(l, l.de, l.sai):
+	if l.de and not l.get("ini", 0) and not _deriva(l, l.de, l.sai):
 		c.push_front(_boca(l.tipo, l.de, l.sai).origin)
-	if l.para and not _deriva(l, l.para, not l.sai):
+	if l.para and not l.get("fim", 0) and not _deriva(l, l.para, not l.sai):
 		c.append(_boca(l.tipo, l.para, not l.sai).origin)
 	for i in c.size():
 		c[i].y += Linha3D.ALTO[l.tipo]
 	if not l.sai:
 		c.reverse()
-	if sobe and "panela" in [l.de, l.para]:
+	if sobe and _na_panela(l):
 		c.append_array(_ate_a_panela(l.tipo))
 	return c
+
+
+## Esta linha entra na boca da cozinha?
+static func _na_panela(l: Dictionary) -> bool:
+	return l.de == "panela" and not l.get("ini", 0) or l.para == "panela" and not l.get("fim", 0)
 
 
 ## Uma linha nova ou guardada muda as que se juntam, se dividem ou se cruzam com ela.
@@ -547,10 +767,45 @@ func _desenhar_todas() -> void:
 			if linhas[i].tipo == linhas[k].tipo:
 				_encontrar(linhas[i], linhas[k], trilhos[i], trilhos[k], mesas[i], pontes[i], mesas[k], encontros)
 	for i in linhas.size():
-		_desenhar(linhas[i], _com_pontes(trilhos[i], pontes[i], encontros), mesas[i])
+		_desenhar(linhas[i], _com_pontes(trilhos[i], pontes[i], encontros), mesas[i], _vaos(trilhos[i], linhas[i], trilhos))
+	_juntos.clear()
 	for p: Array in encontros:
 		if _mesas.all(func(n: Node3D) -> bool: return n.position.distance_to(p[1]) > 0.3):
-			_mesas.append(Fazenda3D.por(self, "linhas/" + p[0], p[1]))
+			_mesas.append(_por_peca(self, p[0], p[1]))
+			_juntos.append(p[1])
+
+
+## Uma peça da linha. No alto, os pés dela descem até o chão.
+static func _por_peca(pai: Node3D, nome: String, p: Vector3) -> Node3D:
+	if p.y < 0.05:
+		return Fazenda3D.por(pai, "linhas/" + nome, p)
+	var n := Formas.grupo(pai, p)
+	var m := Linha3D.no_alto(nome, p.y)
+	m.name = "corpo"
+	n.add_child(m)
+	return n
+
+
+## O que passa embaixo da parte alta desta linha: ali não vai pilar.
+func _vaos(t: Array[Vector3], l: Dictionary, trilhos: Array) -> Array:
+	var r := []
+	for i in t.size() - 1:
+		if maxf(t[i].y, t[i + 1].y) < Linha3D.ALTO[l.tipo] + 0.3:
+			continue
+		var a := Vector2(t[i].x, t[i].z)
+		var b := Vector2(t[i + 1].x, t[i + 1].z)
+		for k in linhas.size():
+			if is_same(linhas[k], l):
+				continue
+			var o: Array = trilhos[k]
+			for j in o.size() - 1:
+				if minf(o[j].y, o[j + 1].y) > maxf(t[i].y, t[i + 1].y) - 0.3:
+					continue
+				var v := [Vector2(o[j].x, o[j].z), Vector2(o[j + 1].x, o[j + 1].z), LARGO[linhas[k].tipo] / 2.0]
+				var q := Geometry2D.get_closest_points_between_segments(a, b, v[0], v[1])
+				if q[0].distance_to(q[1]) < 1.1 and v not in r:
+					r.append(v)
+	return r
 
 
 ## Onde a linha nova se junta ou se cruza com uma mais antiga, e com que peça.
@@ -559,11 +814,11 @@ func _encontrar(nova: Dictionary, velha: Dictionary, t: Array[Vector3], t_velha:
 	if nova.tipo == "cano":
 		for p: Vector3 in juntas:
 			encontros.append(["cano_juncao", p])
-		for p in _cruzam(t, t_velha):
+		for p in _cruzam(nova.tipo, t, t_velha):
 			if juntas.all(func(o: Vector3) -> bool: return o.distance_to(p) > 0.4):
 				pontes.append(p)
 		return
-	for p: Vector3 in juntas + _cruzam(t, t_velha):
+	for p: Vector3 in juntas + _cruzam(nova.tipo, t, t_velha):
 		for l: Array in [mesas, mesas_velha]:
 			if l.all(func(o: Vector3) -> bool: return o.distance_to(p) > 0.3):
 				l.append(p)
@@ -573,22 +828,40 @@ func _encontrar(nova: Dictionary, velha: Dictionary, t: Array[Vector3], t_velha:
 ## As bocas que as duas linhas dividem, no ponto em que uma sai da outra.
 func _bocas_juntas(a: Dictionary, b: Dictionary) -> Array[Vector3]:
 	var l: Array[Vector3] = []
-	for p: Array in [[a.de, a.sai, a.pontos[0]], [a.para, not a.sai, a.pontos[-1]]]:
-		if p[0] and _toca(b, a.tipo, p[0], p[1]):
+	for p: Array in [[a.de, a.sai, a.pontos[0], a.ini], [a.para, not a.sai, a.pontos[-1], a.fim]]:
+		if p[3]:
+			if p[3] == b.id:
+				l.append(p[2])
+		elif p[0] and _toca(b, a.tipo, p[0], p[1]):
 			l.append(p[2])
+	for p: Array in [[b.ini, b.pontos[0]], [b.fim, b.pontos[-1]]]:
+		if p[0] and p[0] == a.id:
+			l.append(p[1])
 	return l
 
 
-## Onde dois caminhos se cruzam no chão. O trecho que sobe para a panela não conta.
-static func _cruzam(a: Array[Vector3], b: Array[Vector3]) -> Array[Vector3]:
-	var l: Array[Vector3] = []
+## Onde dois caminhos se cruzam, vistos de cima: {p, a, b, plano}. a e b são as alturas de cada um ali.
+static func _cruzes(a: Array[Vector3], b: Array[Vector3]) -> Array:
+	var l := []
 	for i in a.size() - 1:
 		for k in b.size() - 1:
-			if maxf(a[i].y, a[i + 1].y) > 0.7 or maxf(b[k].y, b[k + 1].y) > 0.7:
-				continue
-			var p: Variant = Geometry2D.segment_intersects_segment(Vector2(a[i].x, a[i].z), Vector2(a[i + 1].x, a[i + 1].z), Vector2(b[k].x, b[k].z), Vector2(b[k + 1].x, b[k + 1].z))
+			var a0 := Vector2(a[i].x, a[i].z)
+			var a1 := Vector2(a[i + 1].x, a[i + 1].z)
+			var b0 := Vector2(b[k].x, b[k].z)
+			var b1 := Vector2(b[k + 1].x, b[k + 1].z)
+			var p: Variant = Geometry2D.segment_intersects_segment(a0, a1, b0, b1)
 			if p != null:
-				l.append(Vector3(p.x, 0, p.y))
+				l.append({"p": p, "a": lerpf(a[i].y, a[i + 1].y, a0.distance_to(p) / maxf(a0.distance_to(a1), 0.001)), "b": lerpf(b[k].y, b[k + 1].y, b0.distance_to(p) / maxf(b0.distance_to(b1), 0.001)),
+					"plano": absf(a[i].y - a[i + 1].y) < 0.01 and absf(b[k].y - b[k + 1].y) < 0.01})
+	return l
+
+
+## Os cruzamentos na mesma altura. O y é quanto as linhas subiram.
+static func _cruzam(tipo: String, a: Array[Vector3], b: Array[Vector3]) -> Array[Vector3]:
+	var l: Array[Vector3] = []
+	for x: Dictionary in _cruzes(a, b):
+		if x.plano and absf(x.a - x.b) < 0.05:
+			l.append(Vector3(x.p.x, x.a - Linha3D.ALTO[tipo], x.p.y))
 	return l
 
 
@@ -603,7 +876,7 @@ func _com_pontes(c: Array[Vector3], pontes: Array, encontros: Array) -> Array[Ve
 		var onde: Array[float] = []
 		for p: Vector3 in pontes:
 			var q := Vector3(p.x, a.y, p.z)
-			if absf(d.y) < 0.05 and Geometry3D.get_closest_point_to_segment(q, a, b).distance_to(q) < 0.02:
+			if absf(d.y) < 0.05 and absf(p.y + Linha3D.ALTO.cano - a.y) < 0.05 and Geometry3D.get_closest_point_to_segment(q, a, b).distance_to(q) < 0.02:
 				if a.distance_to(q) > 1.1 and b.distance_to(q) > 1.1:
 					onde.append(a.distance_to(q))
 				else:
@@ -655,11 +928,11 @@ static func _entre(c: Array[Vector3], de: float, ate: float) -> Array[Vector3]:
 	return l
 
 
-func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array) -> void:
-	var pontas := [not _deriva(l, l.de, l.sai), l.para != "" and not _deriva(l, l.para, not l.sai)]
+func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array, vaos: Array) -> void:
+	var pontas := [not l.ini and not _deriva(l, l.de, l.sai), l.para != "" and not l.fim and not _deriva(l, l.para, not l.sai)]
 	if not l.sai:
 		pontas.reverse()
-	var chave := str([c, mesas, pontas, l.para])
+	var chave := str([c, mesas, pontas, l.para, vaos])
 	if l.get("chave", "") == chave:      # esta não mudou
 		return
 	l.chave = chave
@@ -670,13 +943,15 @@ func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array) -> void:
 	l.partes = []
 	l.trilho = c
 	if l.tipo == "cano":
-		l.partes.append(Linha3D.criar("cano", c, pontas, RAMPA, l.para != ""))
+		l.partes.append(Linha3D.criar("cano", c, pontas, 1.0, l.para != "", vaos, _comprido(c) - _comprido(_ate_a_panela("cano")) if _na_panela(l) else INF))
 		if tipo_de(_origem(l)) == "misturador":
 			l.partes[0].pintar(WHEY[0], WHEY[1])
 		l.partes[0].encher_ate(l.get("frente", 0.0))
 	else:
-		for p: Array[Vector3] in _pedacos(c, mesas):
-			l.partes.append(Linha3D.criar("esteira", p, [false, false], RAMPA))
+		var ps := _pedacos(c, mesas)
+		for p: Array[Vector3] in ps:
+			var sobe: bool = _na_panela(l) and is_same(p, ps[-1])
+			l.partes.append(Linha3D.criar("esteira", p, [false, false], RAMPA if sobe else 1.0, false, vaos, _comprido(p) - _comprido(_ate_a_panela("esteira")) if sobe else INF))
 		if l.partes:
 			var t: Array[Vector3] = [c[0]]
 			for p: Linha3D in l.partes:
@@ -686,13 +961,15 @@ func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array) -> void:
 	for p: Linha3D in l.partes:
 		n.add_child(p)
 	if l.para == "":
-		var p := Fazenda3D.por(n, "linhas/ponta_" + l.tipo, l.pontos[-1])
+		var alto: float = l.pontos[-1].y
+		var p := Formas.grupo(n, _chao(l.pontos[-1]))
 		p.name = "ponta"
+		_por_peca(p, "ponta_" + l.tipo, Vector3(0, alto, 0))
 		var d: Vector3 = l.pontos[-1] - l.pontos[-2]
 		p.rotation.y = atan2(d.x, d.z)
 		_por_setas(p, PONTA_COR, l.sai)
 		p.get_node("setas").position.y = 0.2      # fora do canteiro das máquinas o chão ondula
-		_nome(p, "CONTINUE DAQUI", PONTA_COR, 1.55)
+		_nome(p, "CONTINUE DAQUI", PONTA_COR, 1.55 + alto)
 	elif l.tipo == "esteira":      # os ovos. O leite aparece nas janelas do cano
 		var vai := Formas.grupo(n)
 		vai.name = "vai"
@@ -711,6 +988,10 @@ static func _no_trilho(c: Array, s: float) -> Vector3:
 
 static func _origem(l: Dictionary) -> String:
 	return l.de if l.sai else l.para
+
+
+static func _destino(l: Dictionary) -> String:
+	return l.para if l.sai else l.de
 
 
 ## Está passando alguma coisa por esta linha agora?
@@ -815,7 +1096,9 @@ func _assentar(l: Dictionary) -> void:
 	n.create_tween().tween_property(n, "scale:y", 1.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if l.para == "":
 		return
-	for p: Array in [[l.de, l.sai], [l.para, not l.sai]]:
+	for p: Array in [[l.de, l.sai, l.ini], [l.para, not l.sai, l.fim]]:
+		if p[2]:      # no meio de outra linha não tem boca
+			continue
 		var b: Node3D = _bocas.get("%s %s %s" % [l.tipo, p[0], p[1]]) if is_instance_valid(_bocas.get("%s %s %s" % [l.tipo, p[0], p[1]])) else null
 		if not b:
 			continue
@@ -870,7 +1153,7 @@ func _mostrar_bocas(tipo: String) -> void:
 			var b: Node3D = _bocas[k]
 			var toca := linhas.any(func(l: Dictionary) -> bool: return _toca(l, t, p.q, p.sai))
 			var serve := t == tipo and not jogo.parado and (_combina(_traco.linha, p) if _traco else not _ocupada(t, p))
-			var da_linha: bool = not _traco.is_empty() and t == tipo and _traco.linha.de == p.q and _traco.linha.sai == p.sai
+			var da_linha: bool = not _traco.is_empty() and t == tipo and _traco.linha.de == p.q and _traco.linha.sai == p.sai and not _traco.linha.get("ini", 0)
 			b.visible = toca or _tem_par(t, p)      # sem ninguém do outro lado, ainda não serve para nada
 			b.get_node("tampa").visible = not toca
 			if p.q == "panela":
@@ -920,15 +1203,15 @@ func _mostrar_previa(tipo: String) -> void:
 	var c: Array[Vector3] = []
 	if tipo != "" and _traco and not jogo.parado:
 		c = _trecho()
-	if c.is_empty() or c[0].distance_to(c[-1]) < 0.8:
+	if c.is_empty() or _chao(c[0]).distance_to(_chao(c[-1])) < 0.8:
 		if _previa:
 			_previa.queue_free()
 			_previa = null
 		_previa_de = ""
 		return
 	var f := _fim(_traco.linha)
-	var ok := cabe(tipo, c) and jogo.dinheiro >= preco(tipo, c)
-	var chave := "%s %s %s %s" % [tipo, ok, f.q, c.map(func(p: Vector3) -> Vector3: return p.snappedf(0.1))]
+	var ok: bool = not _traco.erro and jogo.dinheiro >= preco(tipo, c)
+	var chave := "%s %s %s %s %s" % [tipo, ok, f.q, f.get("em", 0), c.map(func(p: Vector3) -> Vector3: return p.snappedf(0.1))]
 	if chave == _previa_de or _pisca - _previa_em < 0.06:      # a mira treme: refaz só quando muda, e no máximo 16 vezes por segundo
 		return
 	_previa_de = chave
@@ -937,7 +1220,7 @@ func _mostrar_previa(tipo: String) -> void:
 		_previa.queue_free()
 	_previa = Formas.grupo(self)
 	var l: Dictionary = _traco.linha
-	var nova := {"tipo": tipo, "de": "" if linhas.any(func(o: Dictionary) -> bool: return is_same(o, l)) else l.de, "sai": l.sai, "para": f.q, "pontos": c}
+	var nova := _nova(l, f, c)
 	var encontros := []
 	var t := _trilho(nova, false)
 	var mesas := []
@@ -945,25 +1228,31 @@ func _mostrar_previa(tipo: String) -> void:
 	for o in linhas:
 		if o.tipo == tipo and not is_same(o, l):
 			_encontrar(nova, o, t, _trilho(o), mesas, pontes, [], encontros)
+	var vaos := _vaos(t, l, linhas.map(_trilho))
 	t = _com_pontes(t, pontes, encontros)
 	var cor := Color(0.5, 1.0, 0.5) if ok else Color(1.0, 0.3, 0.22)
 	for i in c.size() - 1:      # a faixa no chão, que aparece de longe
-		var d := c[i + 1] - c[i]
+		var d := _chao(c[i + 1] - c[i])
 		if d.length() > 0.05:
-			var faixa := Malhas.caixa(_previa, Vector3(1.1, 0.02, d.length() + 1.1), (c[i] + c[i + 1]) / 2.0 + Vector3(0, 0.12 + i * 0.01, 0), Color.WHITE)
+			var faixa := Malhas.caixa(_previa, Vector3(1.1, 0.02, d.length() + 1.1), _chao((c[i] + c[i + 1]) / 2.0) + Vector3(0, 0.12 + i * 0.01, 0), Color.WHITE)
 			faixa.rotation.y = atan2(d.x, d.z)
 			faixa.material_override = Malhas.material(Color(cor, 0.32), 0.0, true)
 			faixa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for p: Array in encontros:
-		Linha3D.previa(Fazenda3D.por(_previa, "linhas/" + p[0], p[1]).get_node("corpo"), cor)
+		Linha3D.previa(_por_peca(_previa, p[0], p[1]).get_node("corpo"), cor)
 	for p: Array[Vector3] in ([t] if tipo == "cano" else _pedacos(t, mesas)):
-		var n := Linha3D.criar(tipo, p, [false, false], RAMPA)
+		var n := Linha3D.criar(tipo, p, [false, false], 1.0, false, vaos)
 		_previa.add_child(n)
 		n.virar_previa(cor)
 
 
+## O trecho na mão, do jeito que ficaria. O motivo, quando não dá, fica em _traco.erro.
 func _trecho() -> Array[Vector3]:
-	return caminho(_traco.linha.pontos[-1], _fim(_traco.linha).pos, vira)
+	var l: Dictionary = _traco.linha
+	var f := _fim(l)
+	var c := _rota_ate(l, f, vira, ALTURAS[nivel])
+	_traco.erro = _problema(l, f, c)
+	return c if c else caminho(_chao(l.pontos[-1]), _chao(f.pos), vira)      # sem espaço para a rampa: mostra no chão, em vermelho
 
 
 func _guarda_qual() -> Array:
@@ -980,17 +1269,17 @@ func comandos() -> Array:
 			return [["", "Tudo ligado"]] + _guarda_qual()
 		return [["Segure o esquerdo", "Puxar de uma SAÍDA até uma ENTRADA"]] + _guarda_qual()
 	var c := _trecho()
-	if c[0].distance_to(c[-1]) < 0.8:
+	if _chao(c[0]).distance_to(_chao(c[-1])) < 0.8:
 		return [["", "Ande e mire até onde quer levar"], ["Botão direito", "Largar"]]
 	var chega: bool = _fim(_traco.linha).q != ""
 	var cs := [["Solte" if _traco.novo else "Clique", "%s: %s" % ["Ligar" if chega else "Pôr até aqui", Dados.dinheiro(preco(tipo, c)) if preco(tipo, c) > 0.0 else "de graça"]]]
-	if not cabe(tipo, c):
-		cs = [["", "Tem alguma coisa no caminho"]]
+	if _traco.erro:
+		cs = [["", _traco.erro.get_slice(". ", 0)]]      # na barra só cabe o motivo
 	elif jogo.dinheiro < preco(tipo, c):
 		cs = [["", "Custa %s: faltam %s" % [Dados.dinheiro(preco(tipo, c)), Dados.dinheiro(ceilf(preco(tipo, c) - jogo.dinheiro))]]]
 	if c.size() > 2:
 		cs.append(["R", "Virar a esquina"])
-	return cs + [["Botão direito", "Largar"]]
+	return cs + [["Scroll", "Altura: %s" % NOME_ALTURA[nivel]], ["Botão direito", "Largar"]]
 
 
 # ------------------------------------------------------------------ passo

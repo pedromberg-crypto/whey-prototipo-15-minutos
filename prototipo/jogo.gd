@@ -1167,9 +1167,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		linhas.soltou()
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_rodar(1)
+			if not linhas.rodar(-1):
+				_rodar(1)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_rodar(-1)
+			if not linhas.rodar(1):
+				_rodar(-1)
 		elif movendo and e.button_index == MOUSE_BUTTON_LEFT:
 			por_vaca()
 		elif movendo and e.button_index == MOUSE_BUTTON_RIGHT:
