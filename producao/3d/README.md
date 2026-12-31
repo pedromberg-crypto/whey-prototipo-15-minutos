@@ -4,6 +4,8 @@ Para a máquina que faz os modelos. Tudo o que você precisa está aqui e em [`i
 
 O protótipo usa formas simples, montadas no código (`prototipo/formas.gd`). Queremos trocar por modelos com a mesma cara dos que já existem em `modelos/fazenda/`.
 
+> **Entregues:** lotes 1 a 7. O último foi o [depósito de ovos](PEDIDO-DEPOSITO-DE-OVOS.md). Nenhum pedido aberto.
+
 ## Comece por aqui
 
 ```

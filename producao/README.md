@@ -45,6 +45,8 @@ O script confere as principais. Se criar uma adaptação nova no jogo, ponha na 
 | Colher por ritmo | O mesmo clique mexe a panela. Segurar não mexe mais | `jogo.gd`: `_colherada()`, `mexer()` |
 | Ferramentas | 1 balde, 2 caixa de whey, 3 carrinho, 4 corda. A roda do mouse também troca | `jogo.gd`: `FERRAMENTAS`, `pegar()` |
 | Cargas separadas | Cada ferramenta guarda a sua. O pote pronto espera no balcão. A venda compra só o que está na mão | `jogo.gd`: `cargas`, `potes`, `potes_balcao` |
+| Canos, esteiras e encaixes | A linha segue qualquer caminho e para quando não há o que levar. Cada entrada e saída de máquina tem o seu encaixe: amarelo sai, azul entra. Máquina nova com linha ganha a sua posição em `_boca()` | `prototipo/linha_3d.gd`, `linhas.gd`; `modelos/fazenda/linhas`, feitos em `producao/3d/blender/linhas.py` |
+| Gramado | O chão é grama florida. Em volta de cada construção ficam terra e grama pisada, no tamanho dela. Para uma peça nova abrir a terra, ponha ela na lista de `construido()`. Longe da câmera as plantas vão rareando, para pesar menos: `CHEIO` e `RALA` dizem quanto | `scripts/gramado.gd`, `chao.gdshader`, `planta.gdshader`; `etapa2.gd`: `construido()` |
 | Mini mapa | Redondo, gira com o jogador, e o N corre pela borda. Mostra vaca, venda, cozinha, praça e o destino da seta amarela | `scripts/mini_mapa.gd`, `telas.gd`: `_montar_mapa()` |
 | Casa por dentro | E, de frente para a porta. Quarto, sala e cozinha, uma versão por patente. A parede do norte passou para a paisagem | `scripts/interior.gd`, `scripts/paisagem.gd`: `passar_porta()` |
 | Pracinha | No meio da fazenda, uma por patente; aqui, sempre a primeira. O que fica embaixo da vaca some até ela sair | `scripts/praca.gd` |

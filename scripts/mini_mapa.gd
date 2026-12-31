@@ -9,7 +9,7 @@ const ESCALA := RAIO / ALCANCE
 const MARGEM := 20.0
 const BEIRA := RAIO - 25.0      # até onde vão as marcas presas: não encostam no N
 const GRAMA := Color("5f7f3a")
-const PATIO := Color("b5764f")      # a terra batida da fazenda
+const PATIO := Color("7fa653")      # o gramado de dentro da cerca
 const TERRA := Color("dcc096")
 const MILHO := Color("b9a03c")
 const CERCA := Color("f3e6c8")
@@ -171,6 +171,9 @@ func _icone(p: Vector2, qual: String, cor: Color) -> void:
 			_cima.draw_line(p + Vector2(-7, -1), p + Vector2(7, -1), b, 2.0)      # alças
 			_cima.draw_rect(Rect2(p + Vector2(-5, -2), Vector2(10, 7)), b)
 			_cima.draw_line(p + Vector2(-4, -5), p + Vector2(4, -5), b, 2.0)
+		"ovo":
+			_cima.draw_circle(p + Vector2(0, 1.5), 5.0, b, true, -1.0, true)
+			_cima.draw_circle(p + Vector2(0, -2), 3.6, b, true, -1.0, true)
 		"caminhao":
 			_cima.draw_rect(Rect2(p + Vector2(-7, -5), Vector2(8, 8)), b)
 			_cima.draw_rect(Rect2(p + Vector2(2, -2), Vector2(5, 5)), b)

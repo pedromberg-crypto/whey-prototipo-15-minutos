@@ -15,7 +15,8 @@ uniform vec2 vento;
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
 
 float monte(vec2 p) {
-	return textureLod(ruido, p, 0.0).r * 0.72 + textureLod(ruido, p * 3.1 + 0.37, 0.0).r * 0.28;
+	// o 3 é inteiro para o desenho fechar a volta à meia-noite
+	return textureLod(ruido, p, 0.0).r * 0.72 + textureLod(ruido, p * 3.0 + 0.37, 0.0).r * 0.28;
 }
 
 void sky() {

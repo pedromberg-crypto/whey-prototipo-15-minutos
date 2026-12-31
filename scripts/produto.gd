@@ -2,7 +2,8 @@ class_name Produto
 extends RigidBody3D
 ## Pote de whey, com física.
 
-const BATE := 1 | 4 | 16
+const LATERAL := 128      # a lateral das esteiras, que não puxa (peca.gd)
+const BATE := 1 | 4 | 16 | LATERAL
 
 var segurado := false
 var espera := false       # parado na esteira, porque o caminhão está fora ou o da frente espera
