@@ -13,6 +13,7 @@ func _ready() -> void:
 		if a.begins_with("parte="):
 			parte = a.trim_prefix("parte=")
 	j = Prototipo.new()
+	j.direto = true
 	add_child(j)
 	await _fis(10)
 	if parte == "cresce":

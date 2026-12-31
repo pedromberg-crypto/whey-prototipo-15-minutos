@@ -62,7 +62,6 @@ const RAMPA := 0.62           # a largura da esteira que sobe até a panela
 var jogo: Prototipo
 var pecas := {}               # receptor e deposito
 var corpos := {}
-var marcas := {}
 var leite := 0.0
 var ovos := 0
 var linhas: Array[Dictionary] = []      # {tipo, de, sai, para, pontos, nos, pago, id, ini, fim}. para vazio: ainda solta. O y dos pontos é quanto a linha subiu
@@ -118,8 +117,6 @@ func comprar(id: String) -> void:
 	var n := Fazenda3D.por(self, MODELOS[id], onde)
 	pecas[id] = n
 	corpos[id] = Formas.parede(n, Vector3(tam(id) - 0.4, 2.6, tam(id) - 0.4), Vector3(0, 1.3, 0))
-	marcas[id] = Malhas.cilindro(n, tam(id) * 0.71, 0.02, Vector3(0, 0.05, 0), Color.WHITE)
-	marcas[id].visible = false
 	if DE_GRACA.has(id):
 		gratis[DE_GRACA[id][0]] += DE_GRACA[id][1]
 	if tipo_de(id) == "curral":
@@ -365,7 +362,8 @@ func _da(id: int) -> Dictionary:
 ## O fim do trecho: gruda na entrada ou na saída que serve, ou no meio de uma linha que vai para o mesmo lugar.
 func _fim(l: Dictionary) -> Dictionary:
 	var m := mira()
-	var melhor := {"pos": m + Vector3(0, ALTURAS[nivel], 0), "q": ""}
+	var a := _chao(l.pontos[-1])      # a ponta solta anda de quadro em quadro, contando de onde a linha saiu
+	var melhor := {"pos": a + Esquadro.encaixar(m - a) + Vector3(0, ALTURAS[nivel], 0), "q": ""}
 	var perto := IMA
 	for p in portas(l.tipo):
 		if _combina(l, p) and p.pos.distance_to(m) < perto:
@@ -486,6 +484,13 @@ func mirada() -> Dictionary:
 ## "do receptor à entrada do misturador"
 static func trajeto(de: String, para: String) -> String:
 	return "%s à entrada %s" % [NOMES[de], NOMES[para]]
+
+
+## O quadriculado em volta de onde a linha vai. Com um trecho na mão, passa por onde ele começou.
+func pedir_esquadro() -> void:
+	var m := mira()
+	var p := jogo.jogador.position
+	jogo.esquadro.em(p + (m - p).limit_length(12.0), _chao(_traco.linha.pontos[-1]) if _traco else Vector3.ZERO)
 
 
 func largar() -> void:
@@ -1432,7 +1437,7 @@ func sugestao() -> Dictionary:
 				return mais_uma(q)
 	var ids: Array = {"": [], "Leite": ["curral", "curral2"], "Ovos": ["galinheiro3", "galinheiro4", "granja"], "Misturador": ["misturador", "misturador3"], "Caminhonete": ["motor", "cliente", "caminhonete2", "caminhonete3"]}[g]
 	for id: String in ids:
-		if not jogo.tem.has(id):
+		if not jogo.comprado(id):
 			return Prototipo.COMPRAS.filter(func(c: Dictionary) -> bool: return c.id == id)[0]
 	return {}
 
