@@ -149,7 +149,11 @@ func _ready() -> void:
 	Partida.jogando = false
 	add_child(ceu)
 	paisagem.ocupado = func() -> Array:      # a vaca na praça: o que está embaixo dela sai
-		return [Rect2(_curral.position.x - 1.8, _curral.position.z - 1.8, 3.6, 3.6)] if _curral else []
+		if not _curral:
+			return []
+		var m := _curral.to_global(_curral_meio)
+		var l := _curral_largo + 1.0
+		return [Rect2(m.x - l / 2.0, m.z - l / 2.0, l, l)]
 	paisagem.quem = func() -> Node3D: return jogador
 	add_child(paisagem)
 	var piso := StaticBody3D.new()

@@ -86,7 +86,7 @@ func _plantar() -> void:
 	var ts: Array[Transform3D] = []
 	for i in 2600:
 		var p := Vector3(r.randf_range(-48, 48), 0, r.randf_range(-46, 48))
-		if r.randf() * CAPIM_BONUS < _capim(p) * 0.8:
+		if p.distance_to(Praca.CENTRO) > Praca.RAIOS[0] + 1.0 and r.randf() * CAPIM_BONUS < _capim(p) * 0.8:
 			ts.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.3, 0.6)), p))
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -223,6 +223,16 @@ func alvos() -> Array:
 	if caminhao == "parada":
 		a.append(["caminhonete", _carro.to_global(Vector3(0, 1.1, 1.9))])
 	return a
+
+
+## As marcas do mini mapa.
+func no_mapa() -> Array:
+	var l := []
+	if _galinheiro:
+		l.append({"pos": _galinheiro.global_position, "icone": "ovo", "cor": Color("d9a93a"), "preso": true})
+	if _carro and caminhao != "fora":
+		l.append({"pos": _carro.global_position, "icone": "caminhao", "cor": Color("2f7f7a"), "preso": true})
+	return l
 
 
 ## Os lugares onde o jogador fica em pé: a vaca não pode tapar.

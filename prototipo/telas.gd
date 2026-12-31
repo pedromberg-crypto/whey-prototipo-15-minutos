@@ -77,9 +77,12 @@ func _montar_mapa() -> void:
 			{"pos": Prototipo.VENDA, "icone": "venda", "cor": Estilo.VERDE, "preso": true}]
 		if jogo.tem.has("panela"):
 			l.append({"pos": Prototipo.FOGAO, "icone": "panela", "cor": Color("c4622a"), "preso": true})
+		l.append_array(jogo.e2.no_mapa())
 		return l
 	_mapa.alvo = jogo.destino
 	_raiz.add_child(_mapa)
+	_mapa.offset_top -= 135.0      # acima das dicas do rodapé, que são largas
+	_mapa.offset_bottom -= 135.0
 
 
 ## Rodapé fixo: a ação do momento, as ferramentas com os números e os comandos gerais.
