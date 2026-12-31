@@ -96,6 +96,9 @@ var casa: Node3D
 var _de := {}                 # quem recebe de cada uma: nome -> [nomes]
 var _vem := {}                # e de quem cada uma recebe
 var _marca := -1
+var _falta := {}              # o que falta ligar em cada uma, e quem está ligado com quem: só muda com as linhas
+var _grupos := []
+var _grupos_de := 0           # quantas máquinas havia quando eles foram feitos
 var _estoque_t := 0.0
 var _fila: Array[String] = []      # as máquinas na ordem em que trabalham
 var _t := 0.0
@@ -311,6 +314,8 @@ func contratado(q: String, funcao: String) -> bool:
 
 
 func _ajuda(q: String) -> float:
+	if equipe.is_empty():      # perguntam centenas de vezes a cada conta
+		return 1.0
 	for f: String in EQUIPE:
 		if fichas[q].tipo in EQUIPE[f].onde:
 			return EQUIPE[f].mais if contratado(q, f) else 1.0
@@ -558,6 +563,8 @@ func _ver_linhas() -> void:
 	_marca = li.mudancas
 	_de.clear()
 	_vem.clear()
+	_falta.clear()
+	_grupos = []
 	for l in li.linhas:
 		if l.para == "":
 			continue
@@ -573,6 +580,7 @@ func _ver_linhas() -> void:
 				fichas[q].grao = g
 				fichas[q].est.clear()
 				fichas[q].sai = {"n": 0.0, "v": 0.0}
+	_falta.clear()
 
 
 func recebe_de(q: String) -> Array:
@@ -808,6 +816,12 @@ func agora(q: String) -> float:
 
 func falta(q: String) -> String:
 	_ver_linhas()
+	if not _falta.has(q):
+		_falta[q] = _ver_falta(q)
+	return _falta[q]
+
+
+func _ver_falta(q: String) -> String:
 	var tipo: String = fichas[q].tipo
 	for p: Array in PRECISA.get(tipo, []):
 		if not recebe_de(q).any(func(d: String) -> bool: return Linhas.tipo_de(d) in p[1]) and not (tipo == "envase" and recebe_de(q + "_b")):
@@ -848,6 +862,8 @@ func _diz_motivo(q: String) -> String:
 ## Todas as máquinas ligadas entre si formam uma linha de produção.
 func grupos() -> Array:
 	_ver_linhas()
+	if _grupos and _grupos_de == fichas.size():
+		return _grupos
 	var visto := {}
 	var gs := []
 	for q: String in fichas:
@@ -865,6 +881,8 @@ func grupos() -> Array:
 					visto[o] = true
 					fila.append(o)
 		gs.append(g)
+	_grupos = gs
+	_grupos_de = fichas.size()
 	return gs
 
 
@@ -1175,14 +1193,27 @@ func _mostrar_estoque() -> void:
 			"silo": jogo.linhas.pecas[q].get_node("nivel").scale.y = maxf(0.02, f.est.get("milho", 0.0) / _cabe(q, "milho"))
 			"receptor", "deposito":
 				var r: String = TIPOS[f.tipo].guarda
-				for i in 4:
-					(jogo.linhas.pecas[q].get_node(("nivel_%d" if r == "leite" else "ovos_%d") % (i + 1)) as Node3D).visible = f.est.get(r, 0.0) / _cabe(q, r) > i / 4.0 + 0.01
+				var cheio: float = f.est.get(r, 0.0) / _cabe(q, r)
+				var n := 0
+				while n < 4 and cheio > n / 4.0 + 0.01:
+					n += 1
+				_mostrar_ate(q, "nivel_%d" if r == "leite" else "ovos_%d", 4, n)
 			"granja":
-				for i in 6:
-					(jogo.linhas.pecas[q].get_node("ovo_%d" % (i + 1)) as Node3D).visible = i < 4
+				_mostrar_ate(q, "ovo_%d", 6, 4)
 			"doca":
-				for i in 8:
-					(jogo.linhas.pecas[q].get_node("caixa_%d" % (i + 1)) as Node3D).visible = i < (f.est.get("potes", 0.0) / _cabe(q, "potes") + f.est.get("caixas", 0.0) / _cabe(q, "caixas")) * 8.0
+				_mostrar_ate(q, "caixa_%d", 8, clampi(ceili((f.est.get("potes", 0.0) / _cabe(q, "potes") + f.est.get("caixas", 0.0) / _cabe(q, "caixas")) * 8.0), 0, 8))
+
+
+## Mostra as n primeiras de tantas partes desta máquina. Só mexe nelas quando a conta muda, ou quando a máquina troca de modelo.
+func _mostrar_ate(q: String, parte_n: String, tantas: int, n: int) -> void:
+	var f: Dictionary = fichas[q]
+	var no: Node3D = jogo.linhas.pecas[q]
+	if f.get("mostra_n", -1) == n and f.get("mostra_de") == no.get_instance_id():
+		return
+	f.mostra_n = n
+	f.mostra_de = no.get_instance_id()
+	for i in tantas:
+		(no.get_node(parte_n % (i + 1)) as Node3D).visible = i < n
 
 
 func _no_lugar(q: String) -> void:

@@ -2067,32 +2067,43 @@ func _levar(l: Dictionary) -> void:
 		return
 	var olho := jogo.camera.global_position
 	var frente := -jogo.camera.global_basis.z
-	if l.trilho.all(func(p: Vector3) -> bool: return frente.dot(p - olho) < -3.0):      # nas costas do jogador ninguém vê
+	var atras := frente.dot(olho) - 3.0
+	var ve := false
+	for p: Vector3 in l.trilho:
+		if frente.dot(p) >= atras:
+			ve = true
+			break
+	if not ve:      # nas costas do jogador ninguém vê
 		return
 	l.posto = andou
 	var marcos: Array = l.marcos
 	var trilho: Array = l.trilho
 	var quantos: int = l.quantos
 	var total: float = marcos[-1]
+	var ultimo := marcos.size() - 2
 	var onde := PackedVector3Array()
+	onde.resize(quantos)
 	for i in quantos:
 		var s := andou - i * total / quantos
 		if s < 0.0:      # cada um só aparece depois de entrar pela boca
-			onde.append(Vector3(0, -50, 0))
+			onde[i] = Vector3(0, -50, 0)
 			continue
 		s = fposmod(s, total)
 		var k := 0
-		while k < marcos.size() - 2 and s > marcos[k + 1]:
+		while k < ultimo and s > marcos[k + 1]:
 			k += 1
-		onde.append(trilho[k].lerp(trilho[k + 1], (s - marcos[k]) / maxf(marcos[k + 1] - marcos[k], 0.001)) + Vector3(0, 0.137, 0))
+		var de: Vector3 = trilho[k]
+		var aqui: float = marcos[k]
+		onde[i] = de.lerp(trilho[k + 1], (s - aqui) / maxf(marcos[k + 1] - aqui, 0.001)) + Vector3(0, 0.137, 0)
 	for x: Array in l.leva:
 		var p: PackedFloat32Array = x[3]
 		var o: Vector3 = x[1]
-		for i in quantos:
-			var v := onde[i] + o
-			p[i * 12 + 3] = v.x
-			p[i * 12 + 7] = v.y
-			p[i * 12 + 11] = v.z
+		var c := 3
+		for v in onde:
+			p[c] = v.x + o.x
+			p[c + 4] = v.y + o.y
+			p[c + 8] = v.z + o.z
+			c += 12
 		x[0].buffer = p
 
 
@@ -2167,7 +2178,8 @@ func _process(dt: float) -> void:
 	if jogo.parado:
 		return
 	for l in linhas:
-		if l.para and _passa(l):      # sem nada para levar, a correia e o leite param
+		var passa: bool = l.para and _passa(l)
+		if passa:      # sem nada para levar, a correia e o leite param
 			for p: Linha3D in l.partes:
 				p.andar(dt * CORRE)
 			l.andou = l.get("andou", 0.0) + dt * CORRE
@@ -2176,7 +2188,7 @@ func _process(dt: float) -> void:
 				l.partes[0].encher_ate(l.frente)
 		if l.para and l.tipo == "esteira":
 			var vai: Node3D = l.nos[0].get_node("vai")
-			vai.visible = _passa(l) or tipo_de(_origem(l)) in ["galinheiro", "granja"]      # com o depósito cheio, os ovos esperam na esteira
+			vai.visible = passa or tipo_de(_origem(l)) in ["galinheiro", "granja"]      # com o depósito cheio, os ovos esperam na esteira
 			if vai.visible:
 				_levar(l)
 	_mostrar()

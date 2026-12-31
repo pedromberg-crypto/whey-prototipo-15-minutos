@@ -13,18 +13,28 @@ const DIVIDEM := ["receptor", "deposito", "moinho"]      # o silo escolhe nele m
 var li: Linhas
 var prefere := {}             # origem -> destino que recebe primeiro. Sem nada: partes iguais
 var _passou := {}             # "de>para" -> Array com o que passou em cada balde
+var _sai := {}                # as mesmas Arrays do _passou, juntas por origem e por destino: a tela pergunta de todas as máquinas
+var _chega := {}
+var _atalho := {}             # origem -> {destino: a mesma Array}, para não montar o nome a cada conta
 var _balde := 0
 var _t := 0.0
 var _medindo := 0.0
 
 
 func conta(de: String, para: String, n: float) -> void:
+	var daqui: Dictionary = _atalho.get_or_add(de, {})
+	if daqui.has(para):
+		daqui[para][_balde] += n
+		return
 	var k := "%s>%s" % [de.trim_suffix("_b"), para]
 	if not _passou.has(k):
 		var l := []
 		l.resize(BALDES)
 		l.fill(0.0)
 		_passou[k] = l
+		_sai.get_or_add(k.get_slice(">", 0), []).append(l)
+		_chega.get_or_add(k.get_slice(">", 1), []).append(l)
+	daqui[para] = _passou[k]
 	_passou[k][_balde] += n
 
 
@@ -41,10 +51,12 @@ func passo(dt: float) -> void:
 ## Por minuto. de ou para vazio: a soma de todos.
 func por_minuto(de: String, para: String) -> float:
 	var s := 0.0
-	for k: String in _passou:
-		if (de == "" or k.get_slice(">", 0) == de) and (para == "" or k.get_slice(">", 1) == para):
-			for n: float in _passou[k]:
-				s += n
+	var quais: Array = _sai.get(de, []) if para == "" else _chega.get(para, []) if de == "" else [_passou.get("%s>%s" % [de, para], [])]
+	if de == "" and para == "":
+		quais = _passou.values()
+	for l: Array in quais:
+		for n: float in l:
+			s += n
 	return s * 60.0 / maxf(minf(_medindo, BALDE_S * (BALDES - 1) + _t), 30.0)      # menos que isso, um lote só pareceria muito
 
 
