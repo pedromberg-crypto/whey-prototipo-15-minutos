@@ -513,7 +513,7 @@ func _rota_ate(l: Dictionary, f: Dictionary, virado: bool, h: float) -> Array[Ve
 ## Por que este trecho não dá. Vazio quando dá.
 func _problema(l: Dictionary, f: Dictionary, c: Array[Vector3]) -> String:
 	if c.is_empty():
-		return "Falta espaço para a rampa: puxe mais longe ou baixe no scroll"
+		return "Falta espaço para a rampa. Puxe mais longe ou baixe no scroll"
 	for p: Array in [[l.get("ini", 0) if l.pontos.size() == 1 else 0, c[0], c[1]], [f.get("em", 0), c[-1], c[-2]]]:
 		var o := _da(p[0]) if p[0] else {}
 		if o:
@@ -530,12 +530,12 @@ func _problema(l: Dictionary, f: Dictionary, c: Array[Vector3]) -> String:
 			if o.tipo == l.tipo:
 				var d := absf(x.a - x.b)
 				if d < (0.5 if l.tipo == "esteira" else 0.36) and not (d < 0.05 and x.plano):
-					return "As linhas batem na rampa. Mude a altura no scroll, ou cruze mais longe dela"
+					return "Bate na outra linha. Mude a altura no scroll, ou cruze mais longe dela"
 			else:
 				var cano: float = x.a if l.tipo == "cano" else x.b
 				var correia: float = x.b if l.tipo == "cano" else x.a
 				if correia - cano < 0.24 and cano - correia < 0.45:
-					return "O cano e a esteira batem. Mude a altura no scroll, ou cruze mais longe da rampa"
+					return "Bate na outra linha. Mude a altura no scroll, ou cruze mais longe da rampa"
 	return ""
 
 
@@ -1221,7 +1221,7 @@ func comandos() -> Array:
 	var chega: bool = _fim(_traco.linha).q != ""
 	var cs := [["Solte" if _traco.novo else "Clique", "%s: %s" % ["Ligar" if chega else "Pôr até aqui", Dados.dinheiro(preco(tipo, c)) if preco(tipo, c) > 0.0 else "de graça"]]]
 	if _traco.erro:
-		cs = [["", _traco.erro]]
+		cs = [["", _traco.erro.get_slice(". ", 0)]]      # na barra só cabe o motivo
 	elif jogo.dinheiro < preco(tipo, c):
 		cs = [["", "Custa %s: faltam %s" % [Dados.dinheiro(preco(tipo, c)), Dados.dinheiro(ceilf(preco(tipo, c) - jogo.dinheiro))]]]
 	if c.size() > 2:
