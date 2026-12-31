@@ -25,8 +25,8 @@ const CARREGA_S := 0.5        # segundos para cada pote ir do palete para a cami
 const LUGARES_ENVASE := [Vector3(-11.5, 0, -45.6), Vector3(-12.5, 0, -38.0), Vector3(-19, 0, -37.5)]
 # caminhonete
 const CABE_CAMINHAO := 24
-const VEL := 14.0
-const VEL_2 := 22.0           # com o motor novo
+const VEL := 11.2             # 20% mais devagar que antes (14): andava depressa demais para o tamanho da fazenda
+const VEL_2 := 17.6           # com o motor novo
 const FORA_S := 8.0           # segundos na cidade
 const FORA_S_2 := 3.0         # com cliente fixo
 const VAGA := Vector3(-14, 0, -42)
