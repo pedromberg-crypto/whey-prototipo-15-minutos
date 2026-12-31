@@ -86,6 +86,7 @@ var renda: Array = []         # [segundo, valor] de cada venda
 
 var jogador := CharacterBody3D.new()
 var camera := Camera3D.new()
+var paisagem := Paisagem.new()
 var telas: TelasProto
 var ceu := Ceu.new()
 var alvo := ""                # vaca, venda, fogao ou nada
@@ -128,11 +129,14 @@ func _ready() -> void:
 	Rede.relogio = func() -> float: return (8.5 + tempo / 60.0 * 0.45) * 60.0      # o dia passa devagar: o teste termina antes da noite
 	Partida.jogando = false
 	add_child(ceu)
-	add_child(Paisagem.new())
+	paisagem.ocupado = func() -> Array:      # a vaca na praça: o que está embaixo dela sai
+		return [Rect2(_curral.position.x - 1.8, _curral.position.z - 1.8, 3.6, 3.6)] if _curral else []
+	paisagem.quem = func() -> Node3D: return jogador
+	add_child(paisagem)
 	var piso := StaticBody3D.new()
 	Malhas.colisao(piso, Vector3(400, 2, 400), Vector3(0, -1, 0))
 	add_child(piso)
-	for g in 4:
+	for g in [1, 2, 3]:      # a do norte fica com a paisagem: a casa está no meio dela
 		Formas.parede(self, Vector3(104, 44, 2) if g % 2 == 0 else Vector3(2, 44, 104), Vector3(0, 20, -51).rotated(Vector3.UP, g * PI / 2.0))
 	_montar_vaca()
 	Formas.venda(self, VENDA)
@@ -182,7 +186,7 @@ func _montar_vaca() -> void:
 
 func _montar_jogador() -> void:
 	jogador.collision_layer = 2
-	jogador.collision_mask = 1
+	jogador.collision_mask = 1 | 16 | Praca.CAMADA      # 16: a cerca do norte e a casa
 	var c := CollisionShape3D.new()
 	var s := CapsuleShape3D.new()
 	s.radius = 0.32
@@ -348,6 +352,7 @@ func usar() -> void:
 	match alvo:
 		"venda": _na_venda()
 		"fogao": _no_fogao()
+		"porta": paisagem.passar_porta(jogador, Rede.nome)
 		"vaca":
 			if ferramenta == "corda":
 				soltar_vaca()
@@ -657,6 +662,9 @@ func _mirar() -> void:
 	alvo = ""
 	if movendo:
 		return
+	if paisagem.dentro:
+		alvo = "porta" if paisagem.na_porta(jogador) else ""
+		return
 	var melhor := 0.35
 	var frente := -camera.global_basis.z
 	for o: Array in [["vaca", vaca_em(Vector3(0, 0.7, 0.2))], ["venda", VENDA + Vector3(0, 1.1, 0.6)], ["fogao", FOGAO + Vector3(-0.3, 0.9, 0)]]:
@@ -668,6 +676,8 @@ func _mirar() -> void:
 		if reto > melhor:
 			melhor = reto
 			alvo = o[0]
+	if alvo == "" and paisagem.na_porta(jogador):
+		alvo = "porta"
 
 
 func _process(dt: float) -> void:

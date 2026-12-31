@@ -16,6 +16,8 @@ Na primeira vez ele baixa o Godot 4.7.2 do site oficial e prepara os modelos. De
 - Na vaca e na panela, alternar os botões esquerdo e direito: quanto mais rápido, mais rende.
 - E: vender o que está na mão, abrir a loja, pôr leite na panela e pegar os potes.
 - Corda na mão e E na vaca: levar para outro lugar. R gira, E põe, botão direito devolve.
+- E, de frente para a porta da casa: entrar e sair.
+- O mini mapa, no canto de baixo à direita, gira com o jogador. O N mostra o norte.
 - O rodapé mostra os comandos de cada lugar.
 - Esc: parar e ajustar a velocidade do mouse.
 

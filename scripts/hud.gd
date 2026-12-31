@@ -87,6 +87,7 @@ var _pergunta_voz: Control     # a primeira vez que há com quem conversar
 var _mic: Label
 var _so_minha: Array[Control] = []      # quadros que não valem na fazenda dos outros
 var _gente: Control            # quem está na fazenda agora
+var _mapa: MiniMapa
 var _gente_t: Label
 var _gente_n: Label
 var _falas: Control
@@ -338,6 +339,7 @@ func _montar_jogo() -> void:
 	_barra_f.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_so_minha.assign([a.get_parent(), b.get_parent(), _barra_f])
 	_montar_gente()
+	_montar_mapa()
 	# mira, dica e aviso
 	var m := Panel.new()
 	m.add_theme_stylebox_override("panel", _fundo(Color(1, 1, 1, 0.85), 3, 0))
@@ -350,6 +352,27 @@ func _montar_jogo() -> void:
 	_perto_loja = _faixa(0.25, 18, Color(Color("5a3a22"), 0.92))
 	_perto_loja.text = "Aperte B para abrir a loja"
 	_perto_loja.visible = false
+
+
+## O mini mapa: a loja, os caminhões que estão na fazenda, as peças e quem mais está aqui.
+func _montar_mapa() -> void:
+	_mapa = MiniMapa.new()
+	_mapa.patente = func() -> int: return mundo.paisagem.patente
+	_mapa.pecas = func() -> Array:
+		return mundo.pecas.map(func(p: Peca) -> Array: return [Rect2(p.area()), MiniMapa.CORES.get(p.tipo, MiniMapa.MAQUINA)])
+	_mapa.marcas = func() -> Array:
+		var l := []
+		if not mundo.visitando:
+			var casa := Paisagem.casa_em(mundo.paisagem.patente)
+			l.append({"pos": Vector3(casa.get_center().x, 0, casa.end.y), "icone": "loja", "cor": MiniMapa.TELHADO, "preso": true})
+		for c: Caminhao in mundo.caminhoes:
+			if not c.fora:
+				l.append({"pos": c.global_position, "icone": "caminhao", "cor": Color("2f6fae"), "preso": c == mundo.caminhao})
+		for v: Visitante in mundo.sala.gente.values():
+			if v.visible:
+				l.append({"pos": v.global_position, "icone": "gente", "cor": Estilo.OURO, "preso": true})
+		return l
+	_jogo.add_child(_mapa)
 
 
 ## Quem está na fazenda, a última fala e as falas prontas da tecla C.
@@ -1448,6 +1471,7 @@ func _process(dt: float) -> void:
 	get_viewport().disable_3d = _tela.visible and Partida.jogando      # o menu cobre tudo: sobra força para a fábrica
 	if not _jogo.visible:
 		return
+	_mapa.quem = mundo.jogador
 	_pintar_voz()
 	_ouvi_t -= dt
 	_ouvi.visible = _ouvi_t > 0.0
@@ -1456,7 +1480,9 @@ func _process(dt: float) -> void:
 		_pintar_dia()
 		_pintar_visita()
 		_passar_avisos(dt)
-		_dica.visible = false
+		_dica.visible = mundo.jogador.na_porta() and not _janela_aberta()
+		if _dica.visible:
+			_dica.text = mundo.jogador.dica()
 		_chama.visible = false
 		_feita.visible = false
 		return

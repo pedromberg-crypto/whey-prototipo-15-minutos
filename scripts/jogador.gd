@@ -47,7 +47,7 @@ var _derrubou := ""              # o tipo do que acabou de cair, até soltar o b
 
 func _init() -> void:
 	collision_layer = 2
-	collision_mask = 1 | 16
+	collision_mask = 1 | 16 | Praca.CAMADA
 	var c := CollisionShape3D.new()
 	var s := CapsuleShape3D.new()
 	s.radius = 0.32
@@ -197,6 +197,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.physical_keycode == KEY_F5:
 		if e.pressed and not e.echo:
 			trocar_vista()
+	elif e is InputEventKey and e.physical_keycode == KEY_E and na_porta():
+		if e.pressed and not e.echo:
+			interagir()
 	elif mundo.visitando:      # visita só anda e olha
 		return
 	elif e is InputEventMouseButton:
@@ -259,7 +262,17 @@ func _botao_direito(apertou: bool) -> void:
 		cancelar()
 
 
+## Dá para passar pela porta da casa agora. De fora, com as mãos livres e sem uma peça na mira.
+func na_porta() -> bool:
+	if not mundo.paisagem.na_porta(self):
+		return false
+	return mundo.paisagem.dentro or not segurando and construindo == "" and not (alvo is Peca or alvo is Vaca or alvo is Caminhao)
+
+
 func interagir() -> void:
+	if na_porta():
+		mundo.paisagem.passar_porta(self, str(Rede.visita.get("nome", "")) if mundo.visitando else Rede.nome)
+		return
 	if alvo is Caminhao:
 		var carga: int = alvo.potes
 		if not alvo.despachar():
@@ -738,6 +751,8 @@ func _no_meio(o: Vector3, p: Produto) -> Array:
 
 
 func dica() -> String:
+	if na_porta():
+		return "[E] Sair de casa" if mundo.paisagem.dentro else "[E] Entrar em casa"
 	if construindo != "":
 		var nao := _nao_cabe()
 		if nao != "":

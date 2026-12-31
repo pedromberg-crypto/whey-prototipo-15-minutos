@@ -18,6 +18,7 @@ var _ritmo_nome: Label
 var _aviso: Label
 var _aviso_t := 0.0
 var _mira: Label
+var _mapa: MiniMapa
 var _faixa: VBoxContainer
 var _faixa_tween: Tween
 var _janela: Control
@@ -44,6 +45,7 @@ func _ready() -> void:
 	r.get_parent().offset_top = 18
 	_relogio = Estilo.texto(r, "00:00", 28, Estilo.TINTA, true)
 	_montar_rodape()
+	_montar_mapa()
 	_mira = Estilo.texto(_raiz, "•", 22, Color.WHITE)
 	_centro(_mira, 0)
 	_barra(_mexer, Estilo.OURO, 260)
@@ -64,6 +66,20 @@ func _ready() -> void:
 	_faixa.visible = false
 	if not jogo.robo:
 		inicio()
+
+
+## O mini mapa do jogo, com a vaca, a venda e a cozinha. O círculo amarelo é o mesmo destino da seta amarela.
+func _montar_mapa() -> void:
+	_mapa = MiniMapa.new()
+	_mapa.quem = jogo.jogador
+	_mapa.marcas = func() -> Array:
+		var l := [{"pos": jogo.vaca_em(Vector3.ZERO), "icone": "vaca", "cor": Color("7a4b28"), "preso": true},
+			{"pos": Prototipo.VENDA, "icone": "venda", "cor": Estilo.VERDE, "preso": true}]
+		if jogo.tem.has("panela"):
+			l.append({"pos": Prototipo.FOGAO, "icone": "panela", "cor": Color("c4622a"), "preso": true})
+		return l
+	_mapa.alvo = jogo.destino
+	_raiz.add_child(_mapa)
 
 
 ## Rodapé fixo: a ação do momento, as ferramentas com os números e os comandos gerais.
@@ -212,6 +228,7 @@ func _process(dt: float) -> void:
 	_ritmo_nome.visible = _ritmo.visible
 	_ritmo_nome.text = "RITMO MÁXIMO!" if jogo.ritmo > 0.85 else "Ritmo +%d%%" % roundi(jogo.ritmo * Prototipo.RITMO_BONUS * 100.0)
 	_mira.visible = not jogo.parado
+	_mapa.visible = not jogo.parado
 	_mexer.visible = jogo.alvo == "fogao" and jogo.na_panela > 0.0 and not jogo.parado
 	_mexer.value = jogo.mexido
 	_aviso_t -= dt
@@ -226,6 +243,8 @@ func _comandos() -> Array:
 	var f := jogo.ferramenta
 	var cs := []
 	match jogo.alvo:
+		"porta":
+			return [["E", "Sair de casa" if jogo.paisagem.dentro else "Entrar em casa"]]
 		"vaca":
 			if f == "corda":
 				return [["E", "Levar a vaca para outro lugar"], ["1", "Balde"]]

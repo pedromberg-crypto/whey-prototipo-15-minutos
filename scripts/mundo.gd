@@ -55,6 +55,8 @@ func _ready() -> void:
 	add_child(ceu)
 	_montar_terreno()
 	paisagem = Paisagem.new()
+	paisagem.ocupado = func() -> Array: return pecas.map(func(p: Peca) -> Rect2: return Rect2(p.area()))
+	paisagem.quem = func() -> Node3D: return jogador
 	add_child(paisagem)
 	Partida.promovido.connect(func(n: int) -> void:
 		paisagem.promover(n)
@@ -117,7 +119,7 @@ func _montar_terreno() -> void:
 	# parede invisível: segura o jogador e os objetos dentro da cerca
 	var parede := StaticBody3D.new()
 	parede.collision_layer = 16
-	for g in 4:
+	for g in [1, 2, 3]:      # a do norte fica com a paisagem: a casa está no meio dela
 		var d := Vector3(0, 20, -51).rotated(Vector3.UP, g * PI / 2.0)
 		Malhas.colisao(parede, Vector3(104, 44, 2) if g % 2 == 0 else Vector3(2, 44, 104), d)
 	add_child(parede)
