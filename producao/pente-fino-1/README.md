@@ -84,7 +84,9 @@ Entregue de cada modelo: a tela de construções, a de ferramentas e um lote fec
 
 **Pronto quando:** alguém que nunca jogou aponta, em 3 segundos, o que é construção, o que é melhoria e o que é ferramenta.
 
-### [ ] V2. Evolução das ferramentas
+### [x] V2. Evolução das ferramentas
+
+> **Escolhido pelo Pedro em 31/12/2026: potes A (Marcenaria), ovos B (Bandeja) e a pipa de 60 L.** Como ligar: [LIGAR.md](LIGAR.md).
 
 **Pedido:** a caixa de potes trava em 12 desde sempre. Criar uma evolução consistente, que ajude e possa virar estratégia de speedrun. A cesta de ovos também. No leite, a sequência já existe e serve de exemplo.
 
@@ -102,7 +104,9 @@ As capacidades novas (24 e 48) são proposta da Regra e podem mudar. A forma de 
 - Os potes e os ovos continuam aparecendo dentro, um a um. Diga a posição de cada lugar.
 - Depois da escolha: `.glb` em `modelos/fazenda/inicio/`, ícone cheio e vazio em `prototipo/icones/`.
 
-### [ ] V3. Melhorias com imagem própria
+### [x] V3. Melhorias com imagem própria
+
+> **Escolhido pelo Pedro em 31/12/2026: B, Placa esmaltada.** Já aplicada nas 16 melhorias, em `prototipo/vitrine.gd`.
 
 **Pedido:** "Mão firme" não pode ser representada por uma vaca, e sim por uma mão forte.
 
@@ -110,7 +114,9 @@ As capacidades novas (24 e 48) são proposta da Regra e podem mudar. A forma de 
 - **Mesmo problema em outras:** motor novo, cliente fixo, caminhonete reforçada e carroceria alta giram a mesma caminhonete na loja. Misturador nível 2 usa a panela grande. Ver `MODELO`, em `prototipo/vitrine.gd`.
 - **Fazer:** 3 estilos para a melhoria, aplicados em mão firme, motor novo e cliente fixo. O escolhido vale para as outras. A ideia é bater o olho e saber que é melhoria, não construção.
 
-### [ ] V4. Mão livre e painel lateral
+### [x] V4. Mão livre e painel lateral
+
+> **Escolhido pelo Pedro em 31/12/2026: A, Tela limpa.** A peça está pronta. Como ligar: [LIGAR.md](LIGAR.md).
 
 **Pedido:** falta poder ficar com a mão livre, sem balde nem caixa. E a ferramenta que já evoluiu não precisa mais aparecer no painel: com o carrinho de leite, o balde some.
 
@@ -123,7 +129,9 @@ O painel passa a ter um lugar por família, sempre na evolução mais alta:
 - **Fazer:** 3 modelos do conjunto: o que se vê na tela com a mão livre (nada, mãos aparecendo de leve ou outra ideia), o ícone dela e o painel com os 8 lugares.
 - O painel continua discreto: ícone e número, com o nome sumindo sozinho.
 
-### [ ] V5. Mudar uma construção com as linhas junto
+### [x] V5. Mudar uma construção com as linhas junto
+
+> **Escolhido pelo Pedro em 31/12/2026: A, A linha pronta.** A peça está pronta. Como ligar: [LIGAR.md](LIGAR.md).
 
 **Pedido:** ao mudar uma construção de lugar, os canos e as esteiras se desligam. Eles devem acompanhar e se adaptar ao lugar novo, se houver dinheiro para esticar.
 
