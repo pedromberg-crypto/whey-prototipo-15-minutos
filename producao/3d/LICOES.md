@@ -41,3 +41,11 @@ Leia antes de mexer em modelo, acabamento ou foto. Erro novo entra aqui no mesmo
 | Correia sumiu na foto | Peça que o jogo desenha não tem modelo novo, e o código tentava abrir | Só abre o modelo novo se ele existe. A foto procura `SCRIPT ERROR` |
 | Foto com a terra ainda fechada | O chão pisado abre aos poucos e a foto saía antes | Esperar 1,2 s depois de montar a cena |
 | Peça de linha acusada de escura sem estar | O conferidor não via as vizinhas de cada metro | Medir e conferir a peça com as vizinhas ao lado |
+| Mão e manga do martelo com veio e lasca | A cor da pele parecia madeira | `pinta` diz pela cor o que é: pele, pano, vidro, farol, ferro preto |
+| Papelão e gelo tratados como tinta velha | Sem dizer o material, tudo vira pintado | Papelão, gelo, peixe e produto são "liso" |
+| Gelo e clara do ovo pretos ou cinzas | Face pequena tinha um ponto de medida só, e ele caía debaixo de outra peça | Com `aberto`, a face pequena mede também perto das pontas. Sem medida nenhuma não vale como preto |
+| Assoalho do caminhão era uma tábua gigante | A peça é uma só no modelo | `tabuas` corta em tiras de 0,2 m, cada uma com o seu veio |
+| Panela preta e cercado branco marrons | Poeira do pé na peça inteira | Peça de mão usa material com `poeira` 0,12. Vale também ao ligar no jogo |
+| Letra lascando na placa da venda e na porta | A tábua atrás da letra gastava como as outras | As faces atrás das letras têm gasto de no máximo 0,3 |
+| Conferidor disse ok sem olhar 12 modelos | O script dividia em 8 partes e só rodava 6 | O número de conferidos tem que bater com o de gerados |
+| Peça cortada ou de costas na foto | O centro do modelo não é o meio da peça, e a frente muda de peça para peça | A foto centraliza pela medida e usa o giro de `VIRA`. Olhar a folha antes de mostrar |

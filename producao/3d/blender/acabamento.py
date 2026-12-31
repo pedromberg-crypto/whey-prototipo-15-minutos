@@ -121,7 +121,7 @@ def direcoes(n):
     return l
 
 
-def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos=False, some=True, gasto=1.0, fixo=None, liso=None, solo=False, fino=0.0035, texto=None, linha=False, cortes=()):
+def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos=False, some=True, gasto=1.0, fixo=None, liso=None, solo=False, fino=0.0035, texto=None, linha=False, cortes=(), aberto=False, pinta=(), tabuas=False):
     me = ob.data
     metal = ["metal" in m.name for m in me.materials]
     luz = [cor_de(m.name.split("faz_luz_")[1][:6]) if "faz_luz_" in m.name else None for m in me.materials]
@@ -148,7 +148,7 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
         n = f.normal * s
         q = n.to_track_quat("Z", "Y")
         m, vs = f.calc_center_median(), f.verts[:]
-        ps = [m] + ([m.lerp(v.co, 0.7) for v in vs[::max(1, len(vs) // 4)]] if f.calc_area() > 0.02 else [])
+        ps = [m] + ([m.lerp(v.co, 0.7) for v in vs[::max(1, len(vs) // 4)]] if f.calc_area() > (0.0004 if aberto else 0.02) else [])
         return sum(not arvore.ray_cast(p + n * 0.0015, q @ d, 6.0)[0] for p in ps for d in ds) / len(ps)
     # pedaço do avesso: o jogo desenhava os dois lados e não se notava, mas a luz e a sombra precisam do lado certo
     for g in ilhas(b):
@@ -208,17 +208,43 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
     uv = b.loops.layers.uv.new("detalhe")
     u2 = b.loops.layers.uv.new("sombra")
     novos = []
+    if tabuas:      # assoalho feito de uma peça só vira tábuas: cada tira de 0,2 m ganha o seu veio
+        for g in ilhas(b):
+            m, (d, u, w), t = medida(g)
+            if t[1] < 0.5 or t[2] > 0.3 or tipo(g, c, metal, luz) != 1:
+                continue
+            for i in range(-15, 16):
+                fs = [f for f in g if f.is_valid]
+                r = bmesh.ops.bisect_plane(b, geom=fs + list({e for f in fs for e in f.edges}) + list({v for f in fs for v in f.verts}), plane_co=m + u * i * 0.2, plane_no=u)
+                g = list({f for f in g if f.is_valid} | {f for f in r["geom"] if isinstance(f, bmesh.types.BMFace)})
+        b.normal_update()
+    atras = set()      # as faces atrás de cada letra
+    if texto and len(texto[0]) == 2:
+        b.faces.ensure_lookup_table()
+        b.faces.index_update()
+        aqui = BVHTree.FromBMesh(b)
+        for p, n in texto:
+            for s in (1, -1):
+                h = aqui.ray_cast(p + n * s * 0.002, n * s, 0.08)
+                if h[0]:
+                    atras.add(h[2])
     for g in ilhas(b):
         m, (d, u, w), t = medida(g)
         if linha and (d.y < -0.5 or abs(d.y) <= 0.5 and d.z < -0.5):      # o detalhe anda sempre no sentido da linha, e o jogo o emenda de um metro para o outro
             d = -d
         k = tipo(g, c, metal, luz)
-        if liso is not None and k != 3:      # água, planta, ovo, ração: sem veio, sem lasca, sem ferrugem
+        mole = liso == "mole" and (k == 0 or k == 1 and 0.02 < t[0] < 0.16 and min(t) > 0.4 * t[0])      # pote e ovo dentro de caixa de madeira
+        if (mole if liso == "mole" else liso is not None and k != 3 and not (liso == 0.0 and metal[g[0].material_index])):      # água, planta, ovo, ração: sem veio, sem lasca, sem ferrugem
             k = 4
         elif solo and k != 3 and no_chao(g, *([(0.2, 0.4)] if solo == "leira" else [])):
             k = 5
         usa = gasto
-        if texto:      # a tábua atrás das letras mora no corpo: não lasca, senão a lasca parece acento
+        for cor, novo, u_ in pinta:      # vidro, farol, pele e pano: a cor diz o que é
+            if k != 3 and max(abs(x - y) for x, y in zip(cor, g[0].loops[0][c])) < 0.025:
+                k, usa = novo, u_
+        if atras:
+            usa = min(usa, 0.3) if any(f.index in atras for f in g) else usa
+        elif texto and len(texto[0]) == 3:      # a tábua atrás das letras mora no corpo: não lasca, senão a lasca parece acento
             a = [min(v.co[i] for f in g for v in f.verts) for i in range(3)]
             z = [max(v.co[i] for f in g for v in f.verts) for i in range(3)]
             if all(a[i] - 0.06 < texto[0][i] and z[i] + 0.06 > texto[1][i] for i in range(3)) and (z[2] - a[2]) < 0.75:
@@ -232,8 +258,10 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
                     for v in ((0.25, -0.25) if max(t[1], t[2]) > 0.11 else (0,)):
                         novos.append((m + d * s * (t[0] / 2 - 0.07) + larga * v * max(t[1], t[2]) + chata * lado * (e + 0.001), chata * lado))
         redondo = len(g) > 24
+        larga = tabuas and k == 1 and t[1] >= 0.5 and t[2] <= 0.3
         for f in g:
             n = f.normal
+            tira = math.floor((f.calc_center_median() - m).dot(u) / 0.2) if larga else 0
             for l in f.loops:
                 p = l.vert.co - m
                 x = p.dot(d) if not linha else l.vert.co.dot(d)
@@ -243,9 +271,9 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
                     y = p.dot(u) if abs(n.dot(w)) >= abs(n.dot(u)) else p.dot(w)
                     if abs(n.dot(d)) > 0.8:
                         x, y = p.dot(u) * 0.25, p.dot(w)
-                l[uv].uv = (x / 1.1 + (0.0 if linha else so[0]), y / 0.62 + so[1])
+                l[uv].uv = (x / 1.1 + tira * 0.61 + (0.0 if linha else so[0]), y / 0.62 + so[1] + tira * 0.37)
                 l[u2].uv = (1.0, k + 0.9 * f[quina])
-                l[c] = (*(luz[f.material_index] or l[c])[:3], liso if k == 4 else usa)
+                l[c] = (*(luz[f.material_index] or l[c])[:3], (0.0 if liso in ("mole", None) else liso) if k == 4 else usa)
     for p, n in novos:
         q = n.to_track_quat("Z", "Y").to_matrix().to_4x4()
         k = bmesh.ops.create_cone(b, cap_ends=True, segments=6, radius1=0.013, radius2=0.008, depth=0.007)["verts"]
@@ -291,10 +319,10 @@ def acabar(ob, arvore, chao, artesanal, corta=(), canto=0.016, torto=0.0, pregos
                     if dist is not None:
                         s += d.z * (1 - dist / 0.7)
                 medidas.append(1 - s / peso)
-            vivas = sorted(k for k in medidas if k > 0.12) or medidas or [0.0]
+            vivas = sorted(k for k in medidas if k > 0.12) or medidas or [0.6 if aberto else 0.0]      # sem medida nenhuma não é preto: é não saber
             for l in f.loops:
                 if l.vert is v:
-                    l[u2].uv = (vivas[-1 if linha else len(vivas) // 2], l[u2].uv.y)      # na linha vale o mais aberto: reta e curva têm de ter o mesmo tom
+                    l[u2].uv = (vivas[-1 if linha or aberto else len(vivas) // 2], l[u2].uv.y)      # na linha vale o mais aberto: reta e curva têm de ter o mesmo tom
     for f in b.faces:      # face reta: a ponta que ficou escondida atrás de outra peça segue as que se veem
         v = [l[u2].uv.x for l in f.loops]
         if len(v) > (2 if solo else 3) and f.calc_area() > 0.03 and max(v) > 0.5:
@@ -456,7 +484,7 @@ ENFEITE = {
     "deposito_ovos": dict(relogio=None, luz=None),      # a placa ocupa a parede toda; o 4 e o 5 já têm luz dentro
     "galinheiro": dict(relogio=None, luz=(1.75, 2.45), onde={4: [-1.35], 5: [-1.35]}, faixa=(-1.72, -1.0)),
     "tanque": dict(relogio=None, luz="placa"), "lavoura": dict(relogio=None, luz="placa"),
-    "curral": dict(relogio=None, luz=None), "ordenhadeira": dict(relogio=None, luz=None), "plantas": dict(relogio=None, luz=None)}
+    "nada": dict(relogio=None, luz=None), "curral": dict(relogio=None, luz=None), "ordenhadeira": dict(relogio=None, luz=None), "plantas": dict(relogio=None, luz=None)}
 
 
 def vivo(nome, nivel, arvore, caixa_letreiro, placa=None):
@@ -551,7 +579,7 @@ def lote(de, nivel, saida=None):
         ys, zs = [v.z for v in le], [-v.y for v in le]
         longe = ((min(ys) + max(ys)) / 2, (min(zs) + max(zs)) / 2, 0.16)
     placa = (max(v.x for v in le), max(ys) + 0.07, sum(zs) / len(zs)) if le else None
-    novos = vivo(tipo_, nivel, arvore_de(corpo + [o for o in obs if o.name in ("letreiro", "lampada")]), longe, placa)
+    novos = vivo("nada" if de in LOTE_4 else tipo_, nivel, arvore_de(corpo + [o for o in obs if o.name in ("letreiro", "lampada")]), longe, placa)
     bpy.context.view_layer.update()
     tudo = arvore_de(obs + novos)
     total = 0
@@ -576,8 +604,27 @@ def lote(de, nivel, saida=None):
                     luzes[de].append(g)
         if tipo_ == "ordenhadeira":      # baixinha: a poeira do pé cobria a peça toda e o pneu ficava marrom
             k.update(gasto=GASTO[nivel - 1] * 0.45)
+        onde, chao = tudo, 0.0
+        if de in LOTE_4:
+            q = LOTE_4[de]
+            k = dict(k, **{x: y for x, y in q.items() if x not in ("nivel", "mao")})
+            if q.get("mao"):      # anda na mão ou no lombo: o chão não faz sombra nela
+                chao = -99.0
+            if parte.startswith("roda"):      # a roda gira: sombra do chão e da lataria rodaria junto
+                onde, chao = arvore_de([o]), -99.0
+                k.update(solo=False)
+            elif parte == "caixa":      # as caixas aparecem uma a uma, e papelão não tem veio
+                onde = arvore_de(corpo + [o])
+                k.update(liso=0.0)
+            elif parte == "leite":
+                k.update(canto=0.0, liso=0.0)
+            elif o.name == "corpo" and any(x.name.startswith("caixa_") for x in obs):
+                onde = parado
+            k.update(texto=[(x.matrix_world @ p.center, (x.matrix_world.to_3x3() @ p.normal).normalized()) for x in obs if x.name == "letreiro" for p in x.data.polygons] or None)
+            if o.name == "letreiro":
+                k.update(canto=0.0, gasto=min(0.3, q["gasto"]))
         k.setdefault("gasto", GASTO[nivel - 1] if o.name != "letreiro" else GASTO[nivel - 1] * 0.6 if de in [x[0] for x in LOTE_1] else min(0.3, GASTO[nivel - 1]))
-        total += acabar(o, tudo, 0.0, True, fixo=parado, **k)
+        total += acabar(o, onde, chao, True, fixo=parado, **k)
     vs = [o.matrix_world @ v.co for o in corpo for v in o.data.vertices]
     vs = [v for v in vs if not (v.x > 0.6 and v.y > 0.45)]
     topo = max(v.z for v in vs)
@@ -617,6 +664,25 @@ F_ = "fabrica/"
 LOTE_2 = [(F_ + "curral_%d" % n, n) for n in range(1, 6)] + [("inicio/galinheiro", 1)] + [(F_ + "galinheiro_%d" % n, n) for n in range(2, 6)]
 LOTE_2 += [(p % n, n) for p in ("pecas/receptor_%d", F_ + "deposito_ovos_%d", F_ + "silo_%d", F_ + "tanque_%d", F_ + "lavoura_%d") for n in range(1, 6)]
 LOTE_2 += [("inicio/ordenhadeira", 1), (F_ + "ordenhadeira_2", 2)] + [(F_ + "plantas_" + g, 3) for g in ("milho", "soja", "amendoim")]
+
+
+# ------------------------------------------------------------------ lote 4: começo do jogo, ferramentas, potes e caminhões
+def _p(gasto, **k):      # peça pequena, que anda na mão
+    return dict(dict(nivel=1, gasto=gasto, canto=0.007, fino=0.0016, mao=True, aberto=True), **k)
+
+
+VIDRO, FAROL, FERRO = (0.87, 0.93, 0.94), (0.98, 0.96, 0.85), ((0.44, 0.36, 0.33), 0, 0.15)      # ferro preto não é madeira escura
+LOTE_4 = {"pecas/caminhao_%d" % n: dict(nivel=n, gasto=GASTO[n - 1] * 0.85, aberto=True, tabuas=True, pinta=[(VIDRO, 2, 0.03), (FAROL, 3 if n > 3 else 0, 0.05), FERRO]) for n in range(1, 6)}      # o 4 e o 5 acendem o farol
+LOTE_4 |= {"inicio/venda": dict(nivel=1, gasto=0.6), "inicio/cozinha": dict(nivel=1, gasto=0.7), "inicio/caminhonete": dict(nivel=1, gasto=0.8, tabuas=True, pinta=[(VIDRO, 2, 0.03), (FAROL, 0, 0.05), FERRO]), "inicio/cercado": dict(nivel=1, gasto=0.3)}
+LOTE_4 |= {"inicio/" + n: _p(g) for n, g in dict(balde=0.6, cesta=0.5, corda=0.4, banquinho=0.8, caixote=0.7, estaca=0.8, martelo=0.6, martelo_so=0.6,
+                                                panela_pequena=0.5, panela_grande=0.5, mexedor=0.5, carrinho=0.7, leite_60=0.35).items()}
+LOTE_4 |= {"inicio/%s_%d" % (q, n): _p(0.55 - n * 0.1, liso="mole") for q in ("potes", "ovos") for n in range(1, 5)}
+LOTE_4["inicio/panela_pequena"].update(pinta=[FERRO])
+LOTE_4["inicio/martelo"].update(pinta=[(x, 4, 0.0) for x in ((0.89, 0.76, 0.65), (0.85, 0.71, 0.59), (0.5, 0.63, 0.69), (0.53, 0.68, 0.75))])      # mão e manga
+LOTE_4 |= {"inicio/ovo_caipira": _p(0.0, liso=0.0, canto=0.0), "inicio/ovo_em_pe": _p(0.0, liso=0.0, canto=0.0)}
+LOTE_4 |= {"mao/pote_" + n: _p(0.1, liso=0.0) for n in ("whey", "ovo", "nobre", "soja", "hiper", "oleo", "amendoim", "omega", "colageno")}
+LOTE_4 |= {F_ + n: _p(0.3, liso=0.0) for n in ("caixa_4", "saca_milho", "saca_soja", "saca_amendoim")}
+LOTE_4 |= {F_ + "caixa_peixe": _p(0.4, pinta=[(x, 4, 0.0) for x in ((0.94, 0.96, 0.96), (0.97, 0.98, 0.98), (0.91, 0.94, 0.95), (0.94, 0.95, 0.93), (0.73, 0.82, 0.84), (0.64, 0.74, 0.76), (0.77, 0.84, 0.8), (0.9, 0.76, 0.63), (0.91, 0.76, 0.71))]), F_ + "palete": dict(nivel=2, gasto=0.6, canto=0.01), F_ + "conteiner": dict(nivel=4, gasto=0.4)}
 
 
 # ------------------------------------------------------------------ lote 3: as peças das linhas
@@ -689,6 +755,7 @@ if __name__ == "__main__":
     for i in range(8):
         T["lote2_%d" % i] = lambda i=i: roda(2, LOTE_2, i)
     for i in range(6):
+        T["lote4_%d" % i] = lambda i=i: roda(4, [(n, q["nivel"]) for n, q in LOTE_4.items()], i, 6)
         T["lote3_%d" % i] = lambda i=i: [linha(n) for n in list(LOTE_3)[i::6]]
     for l in "ab":
         T["maquina_" + l] = lambda l=l: peca("maquina", F("maquina"), l, corta=(0.4,))

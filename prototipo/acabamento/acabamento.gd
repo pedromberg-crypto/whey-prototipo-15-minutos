@@ -3,6 +3,7 @@ extends Node3D
 ## Abrir: ACABAMENTO.bat. Tab troca o modelo, H troca a hora. Medir: MEDIR_ACABAMENTO.bat.
 ## Uso do programador: -- exporta (peças de hoje, para o Blender) | fotos=C:/onde | medir
 
+const VIRA := {"inicio/caminhonete": -90, "inicio/cozinha": 28, "inicio/venda": 15}      # para onde cada peça olha na foto
 const O := Vector3(24, 0, -43.6)
 const NOMES := ["Hoje", "A. Limpo", "B. Artesanal", "C. Vivo"]
 const HORAS := [["dia", 10.0], ["fim da tarde", 17.35], ["noite", 21.0]]
@@ -450,6 +451,7 @@ func _fotos(pasta: String, quais: String) -> void:
 func _fotos_lote(lista: String, pasta: String, args: Dictionary) -> void:
 	var gira := deg_to_rad(float(args.get("gira", "0")))      # vira a frente do item para a câmera
 	var alto := float(args.get("alto", "3.44"))
+	var longe_ := 0.0
 	var modos: Array = [0] if args.has("so_hoje") else [0, 3]
 	get_window().size = Vector2i(1000, 1000)
 	for c in _conjuntos:
@@ -481,6 +483,16 @@ func _fotos_lote(lista: String, pasta: String, args: Dictionary) -> void:
 					if x.name.begins_with("luminaria"):      # a sombra dela caía em cima do letreiro
 						x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.rotation.y = gira
+			if args.has("cabe"):      # a câmera se ajeita sozinha ao tamanho da peça
+				n.rotation.y = deg_to_rad(float(VIRA.get(id, rad_to_deg(gira))))
+				var t := Vitrine.tamanho(n)
+				alto = t.size.y
+				longe_ = t.size.length() * 0.5 / float(args.cabe)
+				_meia = maxf(t.size.x, t.size.z) * 0.5 + 0.1
+				_o = O + Vector3(1.0, 0, 0.7) * maxf(0.0, _meia - 1.05)
+				n.position = _o - n.basis * Vector3(t.get_center().x, 0, t.get_center().z) - Vector3(0, minf(0.0, t.position.y), 0)
+				_mats[1].set_shader_parameter("poeira", 1.0 if longe_ > 0.9 else 0.12)
+				await get_tree().create_timer(1.2).timeout
 			if "lavoura" in id:      # a lavoura nunca aparece sem planta
 				var pe: Node3D
 				if m == 0:
@@ -529,7 +541,9 @@ func _fotos_lote(lista: String, pasta: String, args: Dictionary) -> void:
 						luzes.append(o)
 				camera.fov = 46.0
 				var longe := maxf(_meia / 1.05 * (0.86 if _meia < 1.5 else 0.7), alto / 3.44)
-				camera.look_at_from_position(_o + Vector3(4.2, 0, 2.9) * longe + Vector3(0, alto * 0.5 + 0.88 * longe, 0), _o + Vector3(0.1, alto * 0.5, 0.0))
+				if longe_:
+					longe = longe_
+				camera.look_at_from_position(_o + Vector3(4.2, 0, 2.9) * longe + Vector3(0, alto * 0.5 + (1.7 if longe_ else 0.88) * longe, 0), _o + Vector3(0.0 if longe_ else 0.1, alto * 0.5, 0.0))
 				for i in 16:
 					await get_tree().process_frame
 				await RenderingServer.frame_post_draw

@@ -4,6 +4,7 @@ render_mode cull_disabled;      // há peças de uma parede só, vistas pelos do
 // O que vem em cada vértice está explicado em producao/3d/blender/acabamento.py.
 uniform sampler2D detalhe : filter_linear_mipmap_anisotropic, repeat_enable;      // R = veio, G = riscos, B = manchas
 uniform float nivel = 0.0;
+uniform float poeira = 1.0;      // o que anda na mão pega menos poeira do chão
 uniform float acesa = 0.9;      // o brilho das lâmpadas
 
 varying vec3 mundo;
@@ -71,6 +72,7 @@ void fragment() {
 			aspero = mix(0.74, 0.92, m.b);
 		}
 		float pe = 1.0 - smoothstep(0.02, 0.62, mundo.y + (m.b - 0.5) * 0.45);
+		pe *= poeira;
 		c = mix(c, vec3(0.62, 0.485, 0.35), pe * mix(0.22, 0.55, uso) * mix(0.45, 1.0, smoothstep(0.02, 0.10, dot(COLOR.rgb, vec3(0.33)))));
 		aspero = mix(aspero, 0.95, pe);
 	}
