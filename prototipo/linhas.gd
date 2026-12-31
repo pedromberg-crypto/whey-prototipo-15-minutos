@@ -6,6 +6,7 @@ extends Node3D
 ## Na mesma altura, duas linhas se juntam. Em alturas diferentes, uma passa por cima da outra.
 ## Uma linha também pode sair do meio de outra, ou terminar nela: ini e fim guardam o número da outra linha.
 
+const CRIAS := Milho.CRIACAO
 const PRECO_METRO := 40.0
 const CABE_LEITE := 240.0
 const CABE_OVOS := 48
@@ -18,11 +19,12 @@ const ALTO := {"cano": 0.46, "esteira": 0.62}      # do molde verde
 const CORRE := 1.6            # metros por segundo do leite e dos ovos, só no desenho
 const LARGO := {"cano": 0.4, "esteira": 1.0}
 const LIGA := {
-	"cano": [["vaca", "receptor"], ["receptor", "panela"], ["curral", "receptor"], ["receptor", "misturador"], ["misturador", "envasadora"], ["curral2", "receptor"], ["receptor", "misturador3"], ["misturador3", "envasadora"]],
-	"esteira": [["galinheiro", "deposito"], ["deposito", "panela"], ["deposito", "misturador"], ["granja", "deposito"], ["deposito", "misturador3"]]}
+	"cano": [["vaca", "receptor"], ["receptor", "panela"], ["curral", "receptor"], ["receptor", "misturador"], ["misturador", "envasadora"], ["curral2", "receptor"], ["receptor", "misturador3"], ["misturador3", "envasadora"], ["extratora", "envasadora"]],
+	"esteira": [["galinheiro", "deposito"], ["deposito", "panela"], ["deposito", "misturador"], ["granja", "deposito"], ["deposito", "misturador3"],
+		["lavoura", "silo"], ["lavoura2", "silo"], ["silo", "moinho"], ["silo", "extratora"], ["moinho", "curral"], ["moinho", "galinheiro"], ["moinho", "granja"], ["moinho", "curral2"]]}
 const BASE := [["vaca", "receptor"], ["receptor", "panela"], ["galinheiro", "deposito"], ["deposito", "panela"]]      # com estas, a fábrica roda sozinha
-const DE_GRACA := {"receptor": ["cano", 25], "deposito": ["esteira", 20], "curral": ["cano", 15], "misturador": ["cano", 15], "curral2": ["cano", 25], "granja": ["esteira", 15], "misturador3": ["cano", 15]}      # metros que vêm com a peça
-const NOMES := {"vaca": "da ordenhadeira", "receptor": "do receptor", "panela": "do misturador", "galinheiro": "do galinheiro", "deposito": "do depósito", "curral": "do curral", "misturador": "do segundo misturador", "envasadora": "da envasadora", "curral2": "do segundo curral", "granja": "do segundo galinheiro", "misturador3": "do terceiro misturador"}
+const DE_GRACA := {"receptor": ["cano", 25], "deposito": ["esteira", 20], "curral": ["cano", 15], "misturador": ["cano", 15], "curral2": ["cano", 25], "granja": ["esteira", 15], "misturador3": ["cano", 15], "lavoura": ["esteira", 15], "silo": ["esteira", 10], "moinho": ["esteira", 25], "extratora": ["esteira", 20], "lavoura2": ["esteira", 20]}      # metros que vêm com a peça
+const NOMES := {"vaca": "da ordenhadeira", "receptor": "do receptor", "panela": "do misturador", "galinheiro": "do galinheiro", "deposito": "do depósito", "curral": "do curral", "misturador": "do segundo misturador", "envasadora": "da envasadora", "curral2": "do segundo curral", "granja": "do segundo galinheiro", "misturador3": "do terceiro misturador", "lavoura": "da lavoura", "lavoura2": "da segunda lavoura", "silo": "do silo", "moinho": "do moinho", "extratora": "da extratora"}
 const LUGARES := {
 	"receptor": [Vector3(-3.5, 0, -36.5), Vector3(-1, 0, -34), Vector3(2, 0, -36), Vector3(-4, 0, -30), Vector3(4, 0, -26)],
 	"deposito": [Vector3(-9, 0, -36.5), Vector3(-9.5, 0, -32), Vector3(-7, 0, -30), Vector3(-12, 0, -28), Vector3(-4, 0, -24)],
@@ -30,19 +32,26 @@ const LUGARES := {
 	"misturador": [Vector3(-13.5, 0, -36), Vector3(-14, 0, -32), Vector3(1.5, 0, -37), Vector3(-2, 0, -29), Vector3(6, 0, -22)],
 	"curral2": [Vector3(14, 0, -22), Vector3(-6, 0, -10), Vector3(20, 0, -10), Vector3(6, 0, -4), Vector3(28, 0, -22), Vector3(-20, 0, 4)],
 	"granja": [Vector3(-17, 0, -22), Vector3(-22, 0, -17), Vector3(-10, 0, -20), Vector3(-26, 0, -28), Vector3(-14, 0, -12), Vector3(-28, 0, 2)],
-	"misturador3": [Vector3(-14, 0, -31), Vector3(-10, 0, -27), Vector3(1.5, 0, -32), Vector3(-2, 0, -29), Vector3(-6, 0, -22), Vector3(10, 0, -16)]}
-const MODELOS := {"receptor": "pecas/receptor_1", "deposito": "fabrica/deposito_ovos_1", "curral": "fabrica/curral_2", "misturador": "fabrica/misturador_1", "curral2": "fabrica/curral_2", "granja": "fabrica/galinheiro_4", "misturador3": "fabrica/misturador_1"}
-const IGUAL := {"curral2": "curral", "misturador3": "misturador"}      # a segunda peça do mesmo tipo funciona como a primeira
+	"misturador3": [Vector3(-14, 0, -31), Vector3(-10, 0, -27), Vector3(1.5, 0, -32), Vector3(-2, 0, -29), Vector3(-6, 0, -22), Vector3(10, 0, -16)],
+	"lavoura": [Vector3(26, 0, -19), Vector3(27, 0, -28), Vector3(36, 0, -22), Vector3(30, 0, 2), Vector3(18, 0, 4), Vector3(36, 0, 14)],
+	"lavoura2": [Vector3(34, 0, -19), Vector3(36, 0, -28), Vector3(27, 0, -29), Vector3(38, 0, 2), Vector3(18, 0, 12), Vector3(28, 0, 14)],
+	"silo": [Vector3(20.5, 0, -15), Vector3(21, 0, -25), Vector3(22, 0, -32), Vector3(9, 0, -14), Vector3(12, 0, 2), Vector3(24, 0, 8)],
+	"moinho": [Vector3(8.5, 0, -14), Vector3(9, 0, -29), Vector3(-2, 0, -14), Vector3(20, 0, -29), Vector3(8, 0, 2), Vector3(2, 0, 8)],
+	"extratora": [Vector3(8, 0, -31), Vector3(6, 0, -36), Vector3(14, 0, -30), Vector3(-6, 0, -22), Vector3(20, 0, -34), Vector3(2, 0, 2)]}
+const MODELOS := {"receptor": "pecas/receptor_1", "deposito": "fabrica/deposito_ovos_1", "curral": "fabrica/curral_2", "misturador": "fabrica/misturador_1", "curral2": "fabrica/curral_2", "granja": "fabrica/galinheiro_4", "misturador3": "fabrica/misturador_1", "lavoura": "fabrica/lavoura_1", "lavoura2": "fabrica/lavoura_1", "silo": "fabrica/silo_1", "moinho": "fabrica/moinho_1", "extratora": "fabrica/prensa_1"}
+const IGUAL := {"curral2": "curral", "lavoura2": "lavoura", "misturador3": "misturador"}      # a segunda peça do mesmo tipo funciona como a primeira
 # crescer
 const META := 60.0            # potes por minuto que cada parte da fábrica precisa aguentar
 const META_2 := 120.0         # a meta seguinte, para quem continua
+const META_3 := 180.0         # na etapa do milho a meta é em dinheiro: aqui é só o tamanho das barras
 const GRANJA_S := 0.95        # segundos para cada ovo do segundo galinheiro
 const FIRME_S := 20.0         # e por quanto tempo, para fechar o teste
 const VACAS_NO_CURRAL := 10
 const VACA_PRECO := 700.0
-const VACA_SOBE := 1.25       # cada vaca custa mais que a anterior
+const VACA_SOBE := 1.35       # cada vaca custa mais que a anterior
 const LOTE := 60.0            # litros de cada vez no segundo misturador
 const LOTE_S := 8.0
+const LOTE_S_2 := 4.8         # com o motor forte
 const LEITE_ENTRA := Vector3(-4.35, 0, -42.6)
 const SAI_COR := Color("f2b632")
 const PONTA_COR := Color("f08a24")
@@ -111,7 +120,7 @@ func _ready() -> void:
 func comprar(id: String) -> void:
 	var onde: Vector3 = LUGARES[id][-1]
 	for p: Vector3 in LUGARES[id]:
-		if jogo.vago(Transform3D(Basis(), p), Vector3(tam(id), 1.4, tam(id) + 1.6)) and not tapa(p, tam(id), ""):
+		if jogo.vago(Transform3D(Basis(), p), Vector3(tam(id), 1.4, tam(id) + 1.6)) and not tapa(p, tam(id), "") and not _encosta(p, tam(id)):
 			onde = p
 			break
 	var n := Fazenda3D.por(self, MODELOS[id], onde)
@@ -119,6 +128,10 @@ func comprar(id: String) -> void:
 	corpos[id] = Formas.parede(n, Vector3(tam(id) - 0.4, 2.6, tam(id) - 0.4), Vector3(0, 1.3, 0))
 	if DE_GRACA.has(id):
 		gratis[DE_GRACA[id][0]] += DE_GRACA[id][1]
+		if not jogo.robo and not jogo.preparando and jogo.guardados.is_empty():      # com mais peça guardada, o martelo fica
+			jogo.pega_ja = DE_GRACA[id][0]      # a ferramenta de ligar já vem para a mão
+	if jogo.milho.montou(id, n):
+		return
 	if tipo_de(id) == "curral":
 		_total[id] = Malhas.texto(n, "", Vector3(0.7, 2.03, -2.95), 40, Color.WHITE, Vector3(0, 180, 0))
 		_por_no_curral(id)
@@ -140,9 +153,14 @@ func comprar(id: String) -> void:
 		jogo.telas.anunciar("DEPÓSITO DE OVOS", "Tecla 7: ligue o galinheiro nele, e ele no misturador")
 
 
+## As peças compradas nesta mesma hora ainda não contam para a física: aqui se confere pela distância.
+func _encosta(p: Vector3, largo: float) -> bool:
+	return pecas.keys().any(func(q: String) -> bool: return maxf(absf(p.x - pecas[q].position.x), absf(p.z - pecas[q].position.z)) < (largo + tam(q)) / 2.0 + 0.6)
+
+
 func alvos() -> Array:
 	return pecas.keys().map(func(q: String) -> Array:
-		if tipo_de(q) != "curral":
+		if tipo_de(q) not in ["curral", "lavoura"]:
 			return [q, pecas[q].to_global(Vector3(0, 1.1, 0))]
 		var p: Vector3 = pecas[q].to_local(jogo.jogador.position)      # o curral é grande: vale o lado mais perto
 		return [q, pecas[q].to_global(Vector3(clampf(p.x, -2.4, 2.4), 1.1, clampf(p.z, -2.4, 2.4)))])
@@ -158,7 +176,7 @@ static func tipo_de(q: String) -> String:
 
 ## O lado do quadrado que a peça ocupa, com folga.
 static func tam(q: String) -> float:
-	return 6.4 if tipo_de(q) == "curral" else 4.4 if q == "granja" else 2.4
+	return 6.4 if tipo_de(q) == "curral" else 5.6 if tipo_de(q) == "lavoura" else 4.4 if q == "granja" else 2.4
 
 
 ## No tamanho exato, para o gramado abrir a terra em volta.
@@ -181,6 +199,8 @@ func construido() -> Array:
 
 ## Guarda ali o que o jogador trouxe na mão. Serve enquanto falta ligar um lado.
 func usar(q: String) -> void:
+	if jogo.milho.usar(q):
+		return
 	if tipo_de(q) == "curral":
 		jogo.telas.avisar("São %d de %d vacas" % [vacas[q], VACAS_NO_CURRAL])
 		return
@@ -188,7 +208,7 @@ func usar(q: String) -> void:
 		jogo.telas.avisar("Os ovos daqui só saem pela esteira. São 63 por minuto")
 		return
 	if tipo_de(q) == "misturador":
-		jogo.telas.avisar("Faz 6 potes a cada %d segundos, com o leite e os ovos que chegam pelas ligações" % int(LOTE_S))
+		jogo.telas.avisar("Faz 6 potes a cada %d segundos, com o leite e os ovos que chegam pelas ligações" % roundi(lote_s()))
 		return
 	if q == "receptor":
 		var l := cabe_da_mao()
@@ -241,7 +261,7 @@ func porta(tipo: String, q: String, sai: bool) -> Dictionary:
 		"galinheiro":
 			if not jogo.e2.casa_das_galinhas():
 				return {}
-			pos = jogo.e2.casa_das_galinhas().to_global(Vector3(2.6, 0, -0.2))
+			pos = jogo.e2.casa_das_galinhas().to_global(Vector3(2.6 if sai else -2.6, 0, -0.2))
 		"panela": pos = LEITE_ENTRA if tipo == "cano" else OVO_ENTRA
 		"envasadora":
 			if not jogo.e2.envase():
@@ -250,11 +270,15 @@ func porta(tipo: String, q: String, sai: bool) -> Dictionary:
 		"curral":
 			if not pecas.has(q):
 				return {}
-			pos = pecas[q].to_global(Vector3(-0.5, 0, -3.6))
+			pos = pecas[q].to_global(Vector3(-0.5, 0, -3.6 if sai else 3.6))
+		"lavoura":
+			if not pecas.has(q):
+				return {}
+			pos = pecas[q].to_global(Vector3(-0.5, 0, -3.2))
 		"granja":
 			if not pecas.has(q):
 				return {}
-			pos = pecas[q].to_global(Vector3(2.6, 0, -0.2))
+			pos = pecas[q].to_global(Vector3(2.6 if sai else -2.6, 0, -0.2))
 		_:
 			if not pecas.has(q):
 				return {}
@@ -654,6 +678,8 @@ func construir(l: Dictionary, f: Dictionary, virado: bool, h := 0.0) -> String:
 			jogo.telas.anunciar("TUDO LIGADO!", "Solte as ferramentas: agora a fábrica trabalha")
 		else:
 			jogo.telas.avisar("Ligado!" + (" Falta mais %d" % faltam().size() if faltam() else ""))
+		if faltam() and not jogo.robo and faltam().all(func(p: Array) -> bool: return p not in LIGA[l.tipo]):
+			jogo.pega_ja = "esteira" if l.tipo == "cano" else "cano"      # o que falta é com a outra ferramenta
 		jogo.relatorio()
 	return ""
 
@@ -703,11 +729,12 @@ func tapa(meio: Vector3, largo: float, menos: String) -> bool:
 func _boca(tipo: String, q: String, sai: bool) -> Transform3D:
 	match tipo_de(q):
 		"vaca": return jogo._curral.global_transform * Transform3D(Basis(), Vector3(1.7, 0, 1.3))
-		"galinheiro": return jogo.e2.casa_das_galinhas().global_transform * Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(1.99, 0, -0.2))
+		"galinheiro": return jogo.e2.casa_das_galinhas().global_transform * Transform3D(Basis(Vector3.UP, PI / 2.0 if sai else -PI / 2.0), Vector3(1.99 if sai else -1.99, 0, -0.2))
 		"panela": return Transform3D(Basis(), (LEITE_ENTRA if tipo == "cano" else OVO_ENTRA) + Vector3(0, 0, -0.62))
 		"envasadora": return jogo.e2.envase().global_transform * Transform3D(Basis(), Vector3(-0.5, 0, 0.97))
-		"granja": return pecas[q].global_transform * Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(1.99, 0, -0.2))
-		"curral": return pecas[q].global_transform * Transform3D(Basis(Vector3.UP, PI), Vector3(-0.5, 0, -2.98))
+		"granja": return pecas[q].global_transform * Transform3D(Basis(Vector3.UP, PI / 2.0 if sai else -PI / 2.0), Vector3(1.99 if sai else -1.99, 0, -0.2))
+		"curral": return pecas[q].global_transform * Transform3D(Basis(Vector3.UP, PI if sai else 0.0), Vector3(-0.5, 0, -2.98 if sai else 2.98))
+		"lavoura": return pecas[q].global_transform * Transform3D(Basis(Vector3.UP, PI), Vector3(-0.5, 0, -2.5))
 	var x := 0.5 if tipo_de(q) == "misturador" and tipo == "esteira" else -0.5
 	return pecas[q].global_transform * Transform3D(Basis(Vector3.UP, PI if sai else 0.0), Vector3(x, 0, -0.97 if sai else 0.97))
 
@@ -951,6 +978,8 @@ func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array, vaos: Array) -> v
 		l.partes.append(Linha3D.criar("cano", c, pontas, 1.0, l.para != "", vaos, _comprido(c) - _comprido(_ate_a_panela("cano")) if _na_panela(l) else INF))
 		if tipo_de(_origem(l)) == "misturador":
 			l.partes[0].pintar(WHEY[0], WHEY[1])
+		elif _origem(l) == "extratora":
+			l.partes[0].pintar(Milho.PO[0], Milho.PO[1])
 		l.partes[0].encher_ate(l.get("frente", 0.0))
 	else:
 		var ps := _pedacos(c, mesas)
@@ -979,7 +1008,10 @@ func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array, vaos: Array) -> v
 		var vai := Formas.grupo(n)
 		vai.name = "vai"
 		for k in maxi(2, roundi(_comprido(l.trilho) / 1.6)):
-			Malhas.esfera(vai, 0.11, Vector3.ZERO, Color("f1d9b5")).scale = Vector3(1, 1.25, 1)
+			if tipo_de(_origem(l)) in ["lavoura", "silo", "moinho"]:
+				Fazenda3D.por(Formas.grupo(vai), "fabrica/saca_milho", Vector3(0, -0.1, 0), false).scale = Vector3.ONE * 0.75
+			else:
+				Malhas.esfera(vai, 0.11, Vector3.ZERO, Color("f1d9b5")).scale = Vector3(1, 1.25, 1)
 
 
 static func _no_trilho(c: Array, s: float) -> Vector3:
@@ -1007,6 +1039,10 @@ func _passa(l: Dictionary) -> bool:
 		"curral": return leite < CABE_LEITE
 		"misturador": return lotes.has(_origem(l))
 		"galinheiro", "granja": return ovos < CABE_OVOS
+		"lavoura": return jogo.milho.graos < Milho.CABE_SILO - 0.5
+		"silo": return jogo.milho.moendo if _destino(l) == "moinho" else jogo.milho.prensando
+		"moinho": return jogo.milho.moendo
+		"extratora": return jogo.milho.prensando
 	return ovos > 0
 
 
@@ -1263,7 +1299,7 @@ func _trecho() -> Array[Vector3]:
 func _guarda_qual() -> Array:
 	var l := mirada()
 	if not l:
-		return [["Botão direito", "Mire em uma linha para guardar"]]
+		return [["Botão direito", "Guardar linha"]]
 	return [["Botão direito", "Guardar a " + ("ponta solta" if l.para == "" else "linha " + (trajeto(l.de, l.para) if l.sai else trajeto(l.para, l.de)))]]
 
 
@@ -1297,7 +1333,7 @@ func passo(dt: float) -> void:
 			jogo.tanque -= l
 			leite += l
 	for q: String in vacas:
-		do_curral[q] = minf(120.0, do_curral.get(q, 0.0) + vacas[q] * Prototipo.AUTO_LPS * dt)
+		do_curral[q] = minf(120.0, do_curral.get(q, 0.0) + vacas[q] * Prototipo.AUTO_LPS * jogo.milho.rende(q) * dt)
 		if ligada(q, "receptor"):
 			var l := minf(minf(do_curral[q], VAZAO * 2.0 * dt), CABE_LEITE - leite)
 			if l > 0.0:
@@ -1305,7 +1341,7 @@ func passo(dt: float) -> void:
 				do_curral[q] -= l
 				leite += l
 	if pecas.has("granja") and ligada("granja", "deposito") and ovos < CABE_OVOS:
-		_choca += dt
+		_choca += dt * jogo.milho.rende("granja")
 		if _choca >= GRANJA_S:
 			_choca -= GRANJA_S
 			ovos += 1
@@ -1334,6 +1370,7 @@ func passo(dt: float) -> void:
 	for q: String in pecas:
 		if tipo_de(q) == "misturador":
 			_lote(q, dt)
+	jogo.milho.passo(dt)
 	while feitos and feitos[0] < jogo.tempo - 60.0:
 		feitos.pop_front()
 	if jogo.tem.has("fabrica") and not dobrou:
@@ -1342,12 +1379,17 @@ func passo(dt: float) -> void:
 			_firme = 0.0
 			if jogo.fim:
 				dobrou = true
+				jogo.tem["cento"] = true
 				jogo.anotar("dobro", "120 potes por minuto")
-				jogo.telas.anunciar("120 POTES POR MINUTO!", "O dobro da primeira meta")
+				jogo.telas.anunciar("120 POTES POR MINUTO!", "Tem novidade na venda: a lavoura de milho")
 				jogo.relatorio()
 			else:
 				jogo.anotar("sessenta", "60 potes por minuto")
 				jogo.terminar()
+
+
+func lote_s() -> float:
+	return LOTE_S_2 if jogo.tem.has("turbo") else LOTE_S
 
 
 ## Os misturadores novos pegam leite e ovos dos mesmos depósitos e mandam os potes para a envasadora.
@@ -1356,7 +1398,7 @@ func _lote(q: String, dt: float) -> void:
 		var lote: Dictionary = lotes[q]
 		lote.t += dt
 		var n := roundi(lote.l / Prototipo.LITROS_POTE)
-		if lote.t >= LOTE_S and jogo.e2.vaga_no_palete() >= n:
+		if lote.t >= lote_s() and jogo.e2.vaga_no_palete() >= n:
 			jogo.e2.envasar(jogo.e2.potes_de(n, lote.ovos, lote.capim, base()))
 			jogo.potes_feitos += n
 			jogo.telas.flutuar("+%d potes" % n, pecas[q].to_global(Vector3(0, 3.2, 0)), Color("fffdf2"), 1.4)
@@ -1382,7 +1424,8 @@ func faltam() -> Array:
 	for tipo: String in LIGA:
 		for par: Array in LIGA[tipo]:
 			if not ligada(par[0], par[1]) and porta(tipo, par[0], true) and porta(tipo, par[1], false):
-				l.append(par)
+				if par[0] != "moinho" or not CRIAS.any(func(q: String) -> bool: return ligada("moinho", q)) and par[1] == "curral":      # basta uma criação com ração. As outras, liga quem quiser
+					l.append(par)
 	return l
 
 
@@ -1391,7 +1434,7 @@ func base() -> bool:
 
 
 func meta() -> float:
-	return META_2 if jogo.fim else META
+	return META_3 if dobrou else META_2 if jogo.fim else META
 
 
 ## Todas as ligações desta peça estão feitas?
@@ -1406,16 +1449,16 @@ func taxas() -> Dictionary:
 		l += Prototipo.AUTO_LPS * Etapa2.VACAS_2
 	for q: String in vacas:
 		if ligada(q, "receptor"):
-			l += Prototipo.AUTO_LPS * vacas[q]
+			l += Prototipo.AUTO_LPS * vacas[q] * jogo.milho.rende(q)
 	var m := 0.0
 	if ligada("receptor", "panela"):
 		m += 60.0 * Prototipo.CABE_CAIXA * Etapa2.MEXE_CPS / Prototipo.MEXER_GRANDE
 	for q: String in pecas:
 		if tipo_de(q) == "misturador" and completo(q):
-			m += 60.0 * LOTE / Prototipo.LITROS_POTE / LOTE_S
-	var o := 60.0 / jogo.e2.ovo_s() if ligada("galinheiro", "deposito") else 0.0
+			m += 60.0 * LOTE / Prototipo.LITROS_POTE / lote_s()
+	var o := 60.0 / jogo.e2.ovo_s() * jogo.milho.rende("galinheiro") if ligada("galinheiro", "deposito") else 0.0
 	if ligada("granja", "deposito"):
-		o += 60.0 / GRANJA_S
+		o += 60.0 / GRANJA_S * jogo.milho.rende("granja")
 	return {"Leite": l * 60.0 / Prototipo.LITROS_POTE, "Ovos": o, "Misturador": m, "Caminhonete": jogo.e2.potes_por_minuto()}
 
 
@@ -1430,6 +1473,8 @@ func gargalo() -> String:
 
 ## O que comprar para o gargalo andar.
 func sugestao() -> Dictionary:
+	if jogo.milho.aberto():
+		return jogo.milho.sugestao()
 	var g := gargalo()
 	if g == "Leite" and pecas.has("curral"):
 		for q: String in vacas:
@@ -1493,25 +1538,32 @@ func sem_mao() -> bool:
 	return lote_auto and base()
 
 
-## Para os testes: liga do jeito mais simples que couber.
+## Para os testes: liga do jeito mais simples que couber, por baixo ou por cima do que já existe.
 func ligar(tipo: String, de: String, para: String) -> String:
 	var a := porta(tipo, de, true)
 	var b := porta(tipo, para, false)
 	if not a or not b:
 		return "falta peça"
-	var l := {"tipo": tipo, "de": de, "sai": true, "para": "", "pontos": [a.pos], "nos": [], "pago": 0.0, "livres": 0}
-	for virado: bool in [false, true]:
-		if cabe(tipo, caminho(a.pos, b.pos, virado)):
-			return construir(l, b, virado)
-	for x: float in [2.0, -2.0, 4.0, -4.0, 7.0, -7.0]:
-		for p: Vector3 in [a.pos + Vector3(x, 0, 0), a.pos + Vector3(0, 0, x), b.pos + Vector3(x, 0, 0), b.pos + Vector3(0, 0, x)]:
-			for virado: bool in [false, true]:
-				for outro: bool in [false, true]:
-					var c1 := caminho(a.pos, p, virado)
-					var c2 := caminho(p, b.pos, outro)
-					if cabe(tipo, c1) and cabe(tipo, c2):
-						if jogo.dinheiro < preco(tipo, c1) + preco(tipo, c2):
-							return "Faltam para dois trechos"
-						construir(l, {"pos": p, "q": ""}, virado)
-						return construir(l, b, outro)
-	return "sem caminho"
+	var erro := "sem caminho"
+	for h: float in ALTURAS:
+		for virado: bool in [false, true]:
+			erro = construir(_solta(tipo, a), b, virado, h)
+			if erro == "" or erro.begins_with("Faltam"):
+				return erro
+	for h: float in ALTURAS:
+		for x: float in [2.0, -2.0, 4.0, -4.0, 7.0, -7.0, 11.0, -11.0]:
+			for p: Vector3 in [a.pos + Vector3(x, 0, 0), a.pos + Vector3(0, 0, x), b.pos + Vector3(x, 0, 0), b.pos + Vector3(0, 0, x)]:
+				for virado: bool in [false, true]:
+					var l := _solta(tipo, a)
+					if construir(l, {"pos": p + Vector3(0, h, 0), "q": ""}, virado, h):
+						continue
+					for outro: bool in [false, true]:
+						erro = construir(l, b, outro, h)
+						if erro == "":
+							return ""
+					_guardar(l)
+	return erro
+
+
+func _solta(tipo: String, a: Dictionary) -> Dictionary:
+	return {"tipo": tipo, "de": a.q, "sai": true, "para": "", "pontos": [a.pos], "nos": [], "pago": 0.0, "livres": 0}

@@ -3,7 +3,7 @@ extends Node
 
 var j: Prototipo
 var pasta := ""
-var parte := ""              # parte=cresce: o curral, o segundo misturador e o painel. parte=espera: o que fazer enquanto a caminhonete viaja, e a meta de 120
+var parte := ""              # parte=cresce: o curral, o segundo misturador e o painel. parte=espera: o que fazer enquanto a caminhonete viaja, e a meta de 120. parte=milho: a lavoura
 
 
 func _ready() -> void:
@@ -22,6 +22,10 @@ func _ready() -> void:
 		return
 	if parte == "espera":
 		await _na_espera()
+		get_tree().quit()
+		return
+	if parte == "milho":
+		await _milho()
 		get_tree().quit()
 		return
 	j.partir_de("envasadora")
@@ -158,6 +162,69 @@ func _cresce() -> void:
 	print("FIM ", j.fim, " em ", snappedf(j.tempo - t, 0.1), " s saindo ", li.feitos.size())
 	await get_tree().create_timer(3.0).timeout
 	await _foto("c9_fim")
+
+
+## Lavoura, silo, ração e hipercalórico, saindo dos 120 por minuto.
+func _milho() -> void:
+	j.partir_de("cento")
+	j.telas.fechar()
+	await _fis(20)
+	var li := j.linhas
+	var m := j.milho
+	print("PARTIU faltam ", li.faltam(), " taxas ", li.taxas(), " vale ", m.valor(), " próxima ", j.proxima().nome, " dinheiro ", j.dinheiro)
+	await _de_cima("m0_cima")
+	j.dinheiro = 200000.0
+	print("COMPRA ", j.comprar("lavoura"), " em ", li.pecas.lavoura.position)
+	await _fis(2)
+	print("FERRAMENTA na mão ", j.ferramenta)
+	await _fis(3)
+	for id: String in ["silo", "moinho", "extratora"]:
+		print("COMPRA ", id, " ", j.comprar(id), " em ", li.pecas[id].position)
+		await _fis(3)
+	await _ver(li.pecas.curral.position + Vector3(-2, 0, 8), li.pecas.curral.position + Vector3(0, 1.0, 2), "m1_boca_curral")
+	for tipo: String in Linhas.LIGA:
+		for p: Array in Linhas.LIGA[tipo]:
+			if not li.ligada(p[0], p[1]) and li.porta(tipo, p[0], true) and li.porta(tipo, p[1], false):
+				print("LIGAR ", p, " ", li.ligar(tipo, p[0], p[1]))
+	j.pegar("balde")
+	var silo: Vector3 = li.pecas.silo.position
+	await _ver(silo + Vector3(2.6, 0, -1.5), silo + Vector3(0, 1.1, 0), "m2_silo")
+	var antes := m.primeiro
+	_tecla(KEY_E)
+	await _fis(4)
+	print("SILO alvo ", j.alvo, " de ", antes, " para ", m.primeiro)
+	for modo in 3:
+		m.primeiro = modo
+		Engine.time_scale = 4.0
+		var t := j.tempo
+		while j.tempo - t < 75.0 and not m.pronto:
+			await _fis(1)
+		Engine.time_scale = 1.0
+		print("MODO ", Milho.PRIMEIRO[modo], ": hipercalóricos por minuto ", m.feitos.size(), " cochos ", m.cocho, " grãos ", int(m.graos), " taxas ", li.taxas(), " vale ", int(m.valor()))
+	await _ver(li.pecas.lavoura.position + Vector3(-6, 0, -8), li.pecas.lavoura.position + Vector3(0, 0.8, 0), "m3_lavoura")
+	await _ver(li.pecas.moinho.position + Vector3(4, 0, -6), li.pecas.moinho.position + Vector3(0, 1.0, 0), "m4_moinho")
+	await _ver(li.pecas.extratora.position + Vector3(4, 0, 6), li.pecas.extratora.position + Vector3(0, 1.0, 0), "m5_extratora")
+	print("MELHORIAS ", j.comprar("turbo"), " ", j.comprar("irrigacao"), " ", j.comprar("lavoura2"), " ", li.ligar("esteira", "lavoura2", "silo"), " misturador ", li.taxas().Misturador, " por lavoura ", m.por_lavoura())
+	await _de_cima("m6_cima")
+	Engine.time_scale = 4.0
+	var t2 := j.tempo
+	while j.tempo - t2 < 90.0 and not m.pronto:
+		await _fis(1)
+	Engine.time_scale = 1.0
+	print("PRONTO ", m.pronto, " em ", int(j.tempo - t2), " s, vale ", int(m.valor()), " taxas ", li.taxas())
+	await get_tree().create_timer(3.0).timeout
+	await _foto("m7_fim")
+
+
+func _de_cima(nome: String) -> void:
+	var c := Camera3D.new()
+	add_child(c)
+	c.position = Vector3(8, 52, -20)
+	c.rotation.x = -PI / 2.0
+	c.make_current()
+	await _foto(nome)
+	c.queue_free()
+	j.camera.make_current()
 
 
 ## Palete na mão, vacas no curral, melhorias da caminhonete, guardar a linha certa e as peças da segunda meta.

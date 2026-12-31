@@ -42,7 +42,7 @@ const FERRAMENTAS := [
 	{"id": "esteira", "nome": "Esteira", "pede": "deposito"},
 	{"id": "martelo", "nome": "Martelo", "pede": "ordenhadeira"}]
 ## O que se compra e depois se põe no lugar, com o martelo. O resto já nasce onde é usado.
-const CONSTRUIR := ["galinheiro", "envasadora", "receptor", "deposito", "curral", "misturador", "curral2", "granja", "misturador3"]
+const CONSTRUIR := ["galinheiro", "envasadora", "receptor", "deposito", "curral", "misturador", "curral2", "granja", "misturador3", "lavoura", "lavoura2", "silo", "moinho", "extratora"]
 const AUTO_LPS := 2.0         # ordenhadeira, por vaca
 const TANQUE_L := 60.0
 
@@ -75,19 +75,27 @@ const COMPRAS := [
 	{"id": "caminhonete2", "onde": "caminhonete", "nome": "Caminhonete reforçada", "preco": 3500.0, "pede": ["cliente"], "diz": "48 potes por viagem", "alvo": 35.5},
 	{"id": "misturador", "nome": "Segundo misturador", "preco": 6000.0, "pede": ["fabrica"], "diz": "Mais 45 potes por minuto. Ligue leite, ovos e a envasadora", "alvo": 37.0},
 	{"id": "galinheiro4", "onde": "galinheiro", "nome": "Galinheiro nível 4", "preco": 5500.0, "pede": ["galinheiro3"], "diz": "63 ovos por minuto", "alvo": 38.5},
-	{"id": "curral2", "depois": true, "nome": "Segundo curral", "preco": 4000.0, "pede": ["curral"], "diz": "Mais 10 lugares, e o preço da vaca recomeça do menor", "alvo": 42.0},
-	{"id": "granja", "depois": true, "nome": "Segundo galinheiro", "preco": 6000.0, "pede": ["fabrica"], "diz": "Mais 63 ovos por minuto, direto na esteira", "alvo": 43.0},
-	{"id": "misturador3", "depois": true, "nome": "Terceiro misturador", "preco": 8000.0, "pede": ["misturador"], "diz": "Mais 45 potes por minuto", "alvo": 45.0},
-	{"id": "caminhonete3", "depois": true, "onde": "caminhonete", "nome": "Carroceria alta", "preco": 7000.0, "pede": ["caminhonete2"], "diz": "96 potes por viagem", "alvo": 46.0}]
+	{"id": "curral2", "depois": true, "nome": "Segundo curral", "preco": 6000.0, "pede": ["curral"], "diz": "Mais 10 lugares, e o preço da vaca recomeça do menor", "alvo": 42.0},
+	{"id": "granja", "depois": true, "nome": "Segundo galinheiro", "preco": 9000.0, "pede": ["fabrica"], "diz": "Mais 63 ovos por minuto, direto na esteira", "alvo": 43.0},
+	{"id": "misturador3", "depois": true, "nome": "Terceiro misturador", "preco": 12000.0, "pede": ["misturador"], "diz": "Mais 45 potes por minuto", "alvo": 45.0},
+	{"id": "caminhonete3", "depois": true, "onde": "caminhonete", "nome": "Carroceria alta", "preco": 10000.0, "pede": ["caminhonete2"], "diz": "96 potes por viagem", "alvo": 46.0},
+	{"id": "lavoura", "etapa": 4, "nome": "Lavoura de milho", "preco": 8000.0, "pede": ["cento"], "diz": "12 sacas por minuto", "alvo": 47.0},
+	{"id": "silo", "etapa": 4, "nome": "Silo", "preco": 5000.0, "pede": ["lavoura"], "diz": "Guarda 60 sacas e divide entre ração e hipercalórico", "alvo": 48.0},
+	{"id": "moinho", "etapa": 4, "nome": "Moinho de ração", "preco": 8000.0, "pede": ["silo"], "diz": "Vacas e galinhas dão 50% mais leite e ovos", "alvo": 50.0},
+	{"id": "extratora", "etapa": 4, "nome": "Extratora", "preco": 15000.0, "pede": ["silo"], "diz": "Cada saca vira um hipercalórico de $ 300", "alvo": 50.0},
+	{"id": "lavoura2", "etapa": 4, "nome": "Segunda lavoura", "preco": 15000.0, "pede": ["silo"], "diz": "O dobro de milho", "alvo": 52.0},
+	{"id": "irrigacao", "etapa": 4, "onde": "lavoura", "nome": "Irrigação", "preco": 12000.0, "pede": ["silo"], "diz": "Metade a mais de milho em todas as lavouras", "alvo": 53.0},
+	{"id": "turbo", "etapa": 4, "onde": "misturador", "nome": "Motor forte nos misturadores", "preco": 12000.0, "pede": ["cento"], "diz": "Cada misturador novo faz 75 potes por minuto", "alvo": 52.0}]
 const ALVO_60 := 38.5         # o minuto em que o desenho pede 60 potes por minuto
 ## De onde dá para começar, para não repetir o que já está validado. Os números são os de uma partida de verdade que chegou ali.
 const PARTIDAS := {
 	"ordenhadeira": {"nome": "Da ordenhadeira", "tempo": 312.0, "vendido": 1650.0, "potes": 30},
 	"envasadora": {"nome": "Da venda automática", "tempo": 1340.0, "vendido": 20000.0, "potes": 250},
-	"fabrica": {"nome": "Da fábrica sozinha", "ate": "deposito", "tempo": 1785.0, "vendido": 30000.0, "potes": 380, "dinheiro": 2400.0}}      # quem joga desde antes chega aqui com uma carga recém-vendida
+	"fabrica": {"nome": "Da fábrica sozinha", "ate": "deposito", "tempo": 1785.0, "vendido": 30000.0, "potes": 380, "dinheiro": 2400.0},
+	"cento": {"nome": "Dos 120 por minuto", "ate": "caminhonete3", "tempo": 2474.0, "vendido": 118000.0, "potes": 1200, "dinheiro": 9000.0}}      # quem joga desde antes chega aqui com uma carga recém-vendida
 const VACA_PRONTA := Vector3(8, 0, -33)      # perto da venda, onde ela costuma estar nessa altura
 const PRIMEIRAS := 7          # quantas compras são da primeira etapa
-const FUTURO := ["Tanque de peixes", "Lavoura", "Galpão e extratora", "Quadro de vagas", "Refinadora", "Encaixotadora"]
+const FUTURO := ["Tanque de peixes", "Galpão", "Quadro de vagas", "Refinadora", "Encaixotadora"]
 const INGREDIENTES := [
 	["ovo", "Ovo", "Vale mais por pote. Bom quando falta caminhão"],
 	["milho", "Milho", "Vira produto ou ração para a vaca render mais"],
@@ -112,6 +120,8 @@ var potes_balcao: int:
 var capim := {}               # quanto o leite de cada lugar (balde, carrinho, panela) tem de capim
 var e2 := Etapa2.new()
 var linhas := Linhas.new()
+var milho := Milho.new()
+var pega_ja := ""             # a ferramenta que vai para a mão assim que a tela fechar
 var ferramenta := "balde"
 var na_panela := 0.0
 var mexido := 0.0
@@ -234,6 +244,8 @@ func _ready() -> void:
 	e2.jogo = self
 	add_child(e2)
 	linhas.jogo = self
+	milho.jogo = self
+	add_child(milho)
 	add_child(linhas)
 	_mostrar_carga()
 
@@ -359,6 +371,7 @@ func pegar(id: String) -> bool:
 		devolver_vaca()
 	linhas.largar()
 	ferramenta = id
+	pega_ja = ""
 	ritmo = 0.0
 	_ultimo_botao = -1
 	_mostrar_carga()
@@ -374,6 +387,10 @@ func _rodar(passo: int) -> void:
 ## Litros de um clique alternado, fora o bônus do ritmo.
 func por_aperto() -> float:
 	return 0.6 if tem.has("banco") else 0.3 if tem.has("mao") else 0.15
+
+
+func linhas_rende() -> float:
+	return milho.rende("galinheiro")
 
 
 func curral() -> Node3D:
@@ -862,7 +879,7 @@ func _ocupa(qual: String) -> Array:
 
 ## Onde a mira toca o chão, preso ao esquadro. O giro é do mundo: virar a câmera não vira a peça.
 func _levar_vaca() -> void:
-	var perto: float = {"vaca": VACA_LONGE, "galinheiro": GALINHEIRO_LONGE, "envasadora": 4.6, "curral": 7.0, "curral2": 7.0, "granja": 5.6}.get(levando, 3.6)
+	var perto: float = {"vaca": VACA_LONGE, "galinheiro": GALINHEIRO_LONGE, "envasadora": 4.6, "curral": 7.0, "curral2": 7.0, "lavoura": 7.0, "lavoura2": 7.0, "granja": 5.6}.get(levando, 3.6)
 	var frente := -jogador.global_basis.z
 	var longe := perto if robo else clampf((linhas.mira() - jogador.position).dot(frente), perto, perto + 6.0)
 	var p := Esquadro.encaixar(jogador.position + frente * longe)
@@ -917,7 +934,7 @@ func proxima() -> Dictionary:
 
 ## Onde se compra: vazio é na venda.
 static func lugar_de(c: Dictionary) -> String:
-	return {"fogao": "na cozinha", "galinheiro": "no galinheiro", "caminhonete": "na caminhonete", "curral": "no curral", "curral2": "no segundo curral"}.get(c.get("onde", ""), "")
+	return {"fogao": "na cozinha", "galinheiro": "no galinheiro", "caminhonete": "na caminhonete", "curral": "no curral", "curral2": "no segundo curral", "misturador": "em um misturador novo", "lavoura": "na lavoura"}.get(c.get("onde", ""), "")
 
 
 ## A próxima melhoria da máquina que está na frente do jogador.
@@ -927,7 +944,7 @@ func melhoria_aqui() -> Dictionary:
 	if linhas.vacas.has(alvo):
 		return linhas.mais_uma(alvo)
 	for c: Dictionary in COMPRAS:
-		if c.get("onde", "") == alvo and not tem.has(c.id) and liberado(c):
+		if c.get("onde", "") == Linhas.tipo_de(alvo) and not tem.has(c.id) and liberado(c):
 			return c
 	return {}
 
@@ -990,7 +1007,9 @@ func _montar(id: String) -> void:
 		"misturador2":
 			_panela.scale = Vector3.ONE * 1.22
 			e2.comprar(id)
-		"receptor", "deposito", "curral", "misturador", "curral2", "granja", "misturador3": linhas.comprar(id)
+		"receptor", "deposito", "curral", "misturador", "curral2", "granja", "misturador3", "lavoura", "lavoura2", "silo", "moinho", "extratora": linhas.comprar(id)
+		"irrigacao": telas.anunciar("IRRIGAÇÃO", "Cada lavoura agora dá 18 sacas por minuto")
+		"turbo": telas.anunciar("MOTOR FORTE", "Cada misturador novo faz 75 potes por minuto")
 		_: e2.comprar(id)
 	_mostrar_carga()
 
@@ -1017,12 +1036,15 @@ func partir_de(id: String) -> void:
 	loja_aberta = true
 	tempo = PARTIDAS[id].tempo
 	_curral.position = VACA_PRONTA
+	var fabrica := id in ["fabrica", "cento"]
+	if id == "cento":
+		tem["fabrica"] = true
 	for c: Dictionary in COMPRAS:
 		dinheiro = c.preco
 		comprar(c.id)
 		if c.id == PARTIDAS[id].get("ate", id):
 			break
-	if id == "fabrica":
+	if fabrica:
 		dinheiro = 99999.0
 		for par: Array in Linhas.BASE:
 			linhas.ligar("cano" if par in Linhas.LIGA.cano else "esteira", par[0], par[1])
@@ -1033,6 +1055,20 @@ func partir_de(id: String) -> void:
 		linhas.feitos.clear()
 		e2.ovos_usados = 0
 		tem["fabrica"] = true
+	if id == "cento":
+		dinheiro = 999999.0
+		for i in 8:
+			linhas.comprar_vaca("curral")
+		for par: Array in linhas.faltam():
+			var erro := linhas.ligar("cano" if par in Linhas.LIGA.cano else "esteira", par[0], par[1])
+			if erro:
+				push_warning("partida cento: %s %s" % [par, erro])
+		linhas.metros = 0
+		linhas.leite = 200.0
+		linhas.ovos = 40
+		linhas.dobrou = true
+		tem["cento"] = true
+		fim = true
 	ingrediente = "ovo"
 	diamantes = 0
 	dinheiro = PARTIDAS[id].get("dinheiro", 0.0)
@@ -1070,6 +1106,9 @@ func _physics_process(dt: float) -> void:
 		tempo += dt
 		if not robo:
 			_contar_parado(dt)
+		if pega_ja and not movendo and ferramenta != pega_ja:
+			pegar(pega_ja)
+		pega_ja = ""
 		_mirar()
 		_segurar(dt)
 		if tem.has("ordenhadeira") and not sem_vaca:
@@ -1351,7 +1390,7 @@ func relatorio() -> String:
 	for d in diario:
 		var a: Array = COMPRAS.filter(func(c: Dictionary) -> bool: return c.id == d.id)
 		t += "%s  %s%s\n" % [relogio(d.t), d.nome, "   (alvo %s)" % relogio(a[0].alvo * 60.0) if a else ""]
-	t += "\nTempo: %s\nParado: %s\nJogando: %s\nVendido: %s\nCliques: %d\nViagens: %d\nAndou: %d m\nPotes: %d\nCom ovo: %d\nEntregas: %d\nVaca em: %s (capim +%d%%)\nGalinheiro mudou: %d\nLigações: %d, %d m\nPotes por minuto: %s\n" % [relogio(tempo), relogio(ocioso), relogio(tempo - ocioso), Dados.dinheiro(vendido), apertadas, viagens, metros, potes_feitos, e2.ovos_usados, e2.entregas, "no curral" if sem_vaca else "%d, %d" % [roundi(vaca_em().x), roundi(vaca_em().z)], 0 if sem_vaca else roundi(e2.capim_em(vaca_em()) * 100.0), e2.mudou, linhas.ligadas(), linhas.metros, ", ".join(linhas.taxas().keys().map(func(q: String) -> String: return "%s %d" % [q, roundi(linhas.taxas()[q])]))]
+	t += "\nTempo: %s\nParado: %s\nJogando: %s\nVendido: %s\nCliques: %d\nViagens: %d\nAndou: %d m\nPotes: %d\nCom ovo: %d\nEntregas: %d\nVaca em: %s (capim +%d%%)\nGalinheiro mudou: %d\nLigações: %d, %d m\nPotes por minuto: %s\nVale por minuto: %s\nHipercalóricos: %d. No silo: %s\n" % [relogio(tempo), relogio(ocioso), relogio(tempo - ocioso), Dados.dinheiro(vendido), apertadas, viagens, metros, potes_feitos, e2.ovos_usados, e2.entregas, "no curral" if sem_vaca else "%d, %d" % [roundi(vaca_em().x), roundi(vaca_em().z)], 0 if sem_vaca else roundi(e2.capim_em(vaca_em()) * 100.0), e2.mudou, linhas.ligadas(), linhas.metros, ", ".join(linhas.taxas().keys().map(func(q: String) -> String: return "%s %d" % [q, roundi(linhas.taxas()[q])])), Dados.dinheiro(milho.valor()), milho.total, Milho.PRIMEIRO[milho.primeiro]]
 	if not robo:
 		DirAccess.make_dir_recursive_absolute("user://testes")
 		if not has_meta("arquivo"):

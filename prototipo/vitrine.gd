@@ -6,7 +6,7 @@ const MODELO := {"banco": "inicio/banquinho", "panela": "inicio/panela_pequena",
 	"galinheiro": "inicio/galinheiro", "mexedor": "inicio/mexedor", "misturador2": "inicio/panela_grande", "vaca2": "fabrica/ordenhadeira_2",
 	"galinheiro2": "fabrica/galinheiro_2", "galinheiro3": "fabrica/galinheiro_3", "galinheiro4": "fabrica/galinheiro_4",
 	"caminhonete": "inicio/caminhonete", "motor": "inicio/caminhonete", "cliente": "inicio/caminhonete", "caminhonete2": "inicio/caminhonete", "caminhonete3": "inicio/caminhonete",
-	"envasadora": "fabrica/envasadora_1"}
+	"envasadora": "fabrica/envasadora_1", "turbo": "fabrica/misturador_1"}
 
 var _vista := SubViewport.new()
 var _gira := Node3D.new()
@@ -103,6 +103,9 @@ static func montar(n: Node3D, id: String) -> void:
 		"cano", "esteira":
 			var y: float = Linha3D.ALTO[id]
 			n.add_child(Linha3D.criar(id, [Vector3(0, y, 0.75), Vector3(0, y, -0.75)] as Array[Vector3], [true, true], 1.0, true))
+		"lavoura", "lavoura2", "irrigacao":
+			Fazenda3D.por(n, Linhas.MODELOS.lavoura)
+			Fazenda3D.por(n, "fabrica/plantas_milho")
 		"curral", "curral2":
 			Fazenda3D.por(n, Linhas.MODELOS[id])
 			Malhas.vaca(Formas.grupo(n, Vector3(-0.65, 0.05, 0.15)), "holandesa")

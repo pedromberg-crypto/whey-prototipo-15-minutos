@@ -507,7 +507,7 @@ func _chegar() -> void:
 
 func passo(dt: float) -> void:
 	if _galinheiro and ovos_ninho < CABE_NINHO and not (jogo.movendo and jogo.levando == "galinheiro"):
-		_choca += dt
+		_choca += dt * jogo.linhas_rende()
 		if _choca >= ovo_s():
 			_choca = 0.0
 			ovos_ninho += 1
