@@ -9,6 +9,91 @@ func _confere(nome: String, ok: bool, mais: Variant = "") -> void:
 	print("ok    " if ok else "RUIM  ", nome, " ", mais)
 
 
+## As cinco faixas, a cor de cada máquina no ritmo cheio, e nenhuma piscando.
+func _lampadas(j: Node, meio: Dictionary) -> void:
+	var la: RefCounted = j.lampadas
+	var pl: Node = j.planta
+	var faixas := {0.0: "parada", 0.004: "parada", 0.01: "vermelho", 0.19: "vermelho", 0.2: "laranja", 0.49: "laranja", 0.5: "amarelo", 0.89: "amarelo", 0.9: "verde", 1.0: "verde"}
+	for p: float in faixas:
+		_confere("lâmpada a %.1f%%" % (p * 100.0), la.faixa(p) == faixas[p], la.faixa(p))
+	var erradas := []
+	var piscam := {}
+	for q: String in pl.fichas:
+		var p: float = pl.parte(q)
+		print("      lâmpada ", q, " ", roundi(p * 100.0), "% ", la.qual(q))
+		if la.qual(q) != la.faixa(p):
+			erradas.append([q, p, la.qual(q)])
+		if la.trocas.get(q, 0) > meio.get(q, 0) + 1:      # uma vez é a fábrica ainda enchendo. Ir e voltar é piscar
+			piscam[q] = la.trocas[q] - meio.get(q, 0)
+		var l: MeshInstance3D = j.linhas.pecas[q].get_node_or_null("lampada")
+		if l and (l.material_override as StandardMaterial3D).albedo_color != la.cor(q):
+			erradas.append([q, "o desenho não é da cor", la.qual(q)])
+	_confere("lâmpada na faixa da produção", erradas.is_empty(), erradas)
+	_confere("lâmpada não pisca com a fábrica firme", piscam.is_empty(), piscam)
+
+
+## Solta uma linha: aparece o elo aberto. Liga de novo: some.
+func _ligacao_solta(j: Node) -> void:
+	var li: Node = j.linhas
+	var pl: Node = j.planta
+	var q: String = pl.faixas[0].pecas[2]
+	var elo := func() -> bool: return li.pecas[q].get_node("lampada").get_children().any(func(n: Node) -> bool: return n is Sprite3D and n.visible)
+	var l: Dictionary = li.linhas.filter(func(x: Dictionary) -> bool: return x.tipo == "cano" and q in [x.de, x.para] and pl.faixas[0].pecas[0] in [x.de, x.para])[0]
+	var de: String = l.de if l.sai else l.para
+	pl._acender(0.4)
+	_confere("ligada, sem elo aberto", not elo.call())
+	li._guardar(l)
+	for i in 3:
+		await physics_frame
+	pl._acender(0.4)
+	_confere("solta, elo aberto na lâmpada", elo.call(), pl.falta(q))
+	_confere("liga de novo", li.ligar("cano", de, q) == "")
+	pl._acender(0.4)
+	_confere("e o elo some", not elo.call())
+
+
+## Nenhuma curva sozinha é quadrada, a correia não vira do avesso e o item não sai dela.
+func _curvas(j: Node) -> void:
+	var li: Node = j.linhas
+	var quinas := []
+	var avesso := 0
+	var fora := []
+	var n := 0
+	for i in li.linhas.size():
+		var l: Dictionary = li.linhas[i]
+		if l.tipo != "esteira":
+			continue
+		for p: Node3D in l.partes:
+			n += p.raios.size()
+			for r: float in p.raios:
+				if r < 0.518:
+					quinas.append([l.de, l.para, r])
+			for k in range(1, p.caminho.size() - 1):
+				var a: Vector3 = p.caminho[k] - p.caminho[k - 1]
+				var b: Vector3 = p.caminho[k + 1] - p.caminho[k]
+				if a.length() > 0.01 and b.length() > 0.01 and a.angle_to(b) > 0.3:
+					quinas.append([l.de, l.para, p.caminho[k], rad_to_deg(a.angle_to(b))])
+			for m: Node in p.get_children():
+				if m is MeshInstance3D:
+					for s in m.mesh.get_surface_count():
+						if m.mesh.surface_get_material(s) != p._anda:
+							continue
+						var x: Array = m.mesh.surface_get_arrays(s)
+						var v: PackedVector3Array = x[Mesh.ARRAY_VERTEX]
+						for t in range(0, v.size(), 3):
+							var c := (v[t + 1] - v[t]).cross(v[t + 2] - v[t])
+							if absf(c.y) > 0.00001 and x[Mesh.ARRAY_NORMAL][t].y > 0.7 and c.y > 0.0:
+								avesso += 1
+		var meio: Array = li._plano.trilhos[i]
+		for k in 200:
+			var onde: Vector3 = li._no_trilho(l.trilho, li._comprido(l.trilho) * k / 199.0)
+			if li._ate(onde, meio).d > 0.45:
+				fora.append([l.de, l.para, onde])
+	_confere("curvas redondas", quinas.is_empty() and n > 0, "%d curvas %s" % [n, quinas])
+	_confere("correia do lado certo", avesso == 0, avesso)
+	_confere("itens em cima da correia", fora.is_empty(), fora)
+
+
 func _initialize() -> void:
 	var seg := 90.0
 	for a in OS.get_cmdline_user_args():
@@ -28,10 +113,14 @@ func _initialize() -> void:
 	for q: String in pl.fichas:
 		if pl.falta(q):
 			_confere("ligada", false, [q, pl.falta(q)])
+	var meio := {}
 	t0 = Time.get_ticks_msec()
 	for i in int(seg * 60.0):
 		pl.passo(1.0 / 60.0)
+		j.linhas.fluxo.passo(1.0 / 60.0)
 		j.tempo += 1.0 / 60.0
+		if i == int(seg * 39.0):      # daqui em diante a fábrica já encheu
+			meio = j.lampadas.trocas.duplicate()
 	print("%d s de fábrica em %d ms" % [int(seg), Time.get_ticks_msec() - t0])
 	for x: Dictionary in pl.faixas:
 		var g: Array = pl.grupo_de(x.pecas[0])
@@ -43,6 +132,9 @@ func _initialize() -> void:
 		_confere(x.nome, absf(saiu - p.potes) < maxf(3.0, p.potes * 0.06) and g.size() == x.pecas.size(), "saiu %.0f, previsto %.0f, %s por minuto, segura %s" % [saiu, p.potes, Dados.dinheiro(p.valor), p.segura])
 		for q: String in g:
 			print("      ", q, " nível ", pl.fichas[q].nivel, ": ", roundi(pl.agora(q)), " de ", roundi(pl.limite(q)), " ", pl._diz_motivo(q))
+	_lampadas(j, meio)
+	await _ligacao_solta(j)
+	_curvas(j)
 	# o dinheiro que entrou confere com a conta
 	for x: Dictionary in pl.faixas:
 		var doca: Dictionary = pl.fichas[x.doca]

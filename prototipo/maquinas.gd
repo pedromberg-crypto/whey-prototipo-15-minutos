@@ -104,7 +104,6 @@ var _balde := 0
 var _balde_t := 0.0
 var _medindo := 0.0
 var _ocupado := false
-static var _luz := {}
 
 
 # ------------------------------------------------------------------ peças
@@ -134,17 +133,70 @@ static func aliviar(n: Node3D) -> void:
 			m.visibility_range_end = maxf(18.0, tam * 75.0)
 
 
+static func modelo(tipo: String, nivel: int) -> String:
+	if nivel == 1 and tipo in ["granja", "envase"]:
+		return "inicio/galinheiro" if tipo == "granja" else "fabrica/envasadora_1"
+	var m: String = TIPOS[tipo].modelo
+	return m % nivel if "%" in m else m
+
+
+static func largura(tipo: String, nivel: int) -> float:
+	return {"curral": CURRAL_M[nivel - 1] + 0.4, "lavoura": 5.6, "granja": 4.4, "tanque": 4.4}.get(tipo, 2.4)
+
+
+## Quantas deste tipo estão na fazenda, com as que já vieram montadas.
+func quantas(tipo: String) -> int:
+	return fichas.values().filter(func(f: Dictionary) -> bool: return f.tipo == tipo).size()
+
+
+## A de menor nível deste tipo. Vazio: nenhuma.
+func a_menor(tipo: String, fora := []) -> String:
+	var achou := ""
+	for q: String in fichas:
+		if fichas[q].tipo == tipo and q not in fora and (achou == "" or fichas[q].nivel < fichas[achou].nivel):
+			achou = q
+	return achou
+
+
+## O que uma deste tipo faz neste nível, para a loja.
+static func faz(tipo: String, nivel: int) -> String:
+	var x: Dictionary = TIPOS[tipo]
+	match tipo:
+		"curral": return "cabem %d %s" % [x.taxa[nivel - 1], "vaca" if nivel == 1 else "vacas"]
+		"doca": return "%d potes por viagem" % x.taxa[nivel - 1]
+		"extratora": return "%d potes por minuto" % x.taxa[nivel - 1]
+	return "guarda %s %s" % [_n(x.taxa[nivel - 1]), x.un] if x.has("guarda") else "%s %s por minuto" % [_n(x.taxa[nivel - 1]), x.un]
+
+
+## Quanto o nível seguinte dá a mais, em %.
+static func ganho(tipo: String, nivel: int) -> int:
+	var t: Array = TIPOS[tipo].taxa
+	return roundi(((doca_por_minuto(nivel + 1) / doca_por_minuto(nivel) if tipo == "doca" else float(t[nivel]) / t[nivel - 1]) - 1.0) * 100.0)
+
+
+## Sobe a de menor nível deste tipo. Se ela não puder crescer onde está, tenta a seguinte. Devolve o que dizer.
+func melhorar_a_menor(tipo: String) -> String:
+	var fora := []
+	while fora.size() < quantas(tipo):
+		var q := a_menor(tipo, fora)
+		var era: int = fichas[q].nivel
+		await mudar_nivel(q, era + 1)
+		if fichas[q].nivel > era:
+			return "%s: a de menor nível subiu para o nível %d" % [TIPOS[tipo].nome, era + 1]
+		fora.append(q)
+	return "Nenhuma pode crescer onde está. Mude de lugar antes"
+
+
 ## Põe na fazenda o modelo do nível de agora, no lugar do antigo.
 func _vestir(q: String, t: Transform3D) -> void:
 	var f: Dictionary = fichas[q]
 	var li := jogo.linhas
 	var velho: Node3D = li.pecas.get(q)
-	var nome: String = "inicio/galinheiro" if f.tipo == "granja" and f.nivel == 1 else "fabrica/envasadora_1" if f.tipo == "envase" and f.nivel == 1 else (TIPOS[f.tipo].modelo % f.nivel if "%" in TIPOS[f.tipo].modelo else TIPOS[f.tipo].modelo)
-	var n := Fazenda3D.por(li, nome)
+	var n := Fazenda3D.por(li, modelo(f.tipo, f.nivel))
 	n.transform = t
 	aliviar(n)
 	li.pecas[q] = n
-	Linhas.largo[q] = {"curral": CURRAL_M[f.nivel - 1] + 0.4, "lavoura": 5.6, "granja": 4.4, "tanque": 4.4}.get(f.tipo, 2.4)
+	Linhas.largo[q] = largura(f.tipo, f.nivel)
 	var l: float = Linhas.largo[q] - 0.4
 	li.corpos[q] = Formas.parede(n, Vector3(l, 1.2 if f.tipo == "doca" else 2.6, l), Vector3(0, 0.6 if f.tipo == "doca" else 1.3, 0))
 	if f.tipo == "granja":
@@ -479,6 +531,7 @@ func passo(dt: float) -> void:
 	_placa_t -= dt
 	if _placa_t <= 0.0:
 		_placa_t = 0.4
+		_acender(0.4)
 		_escrever()
 
 
@@ -990,7 +1043,6 @@ func _escrever() -> void:
 		var p: Label3D = f.placa
 		var longe := olho.distance_to(p.global_position)
 		var erro := falta(q)
-		_acender(q, "d2452f" if erro else "57c04a" if motivo(q) in ["limite", "bem", "vazio", "cheio"] else "ffc93c")
 		p.visible = longe < 15.0
 		if not p.visible:
 			continue
@@ -1036,13 +1088,40 @@ func _escrever() -> void:
 		p.text = "\n".join(linhas)
 
 
-func _acender(q: String, cor: String) -> void:
-	var l := jogo.linhas.pecas[q].get_node_or_null("lampada") as MeshInstance3D
-	if not l:
-		return
-	if not _luz.has(cor):
-		_luz[cor] = Malhas.material(Color(cor), 1.2)
-	l.material_override = _luz[cor]
+## Quanto ela faz do que poderia, de 0 a 1. Quem só guarda é medido pelo que entrega do que as seguintes pedem.
+func parte(q: String) -> float:
+	if fichas[q].has("media"):
+		return fichas[q].media
+	if not TIPOS[fichas[q].tipo].has("guarda"):
+		return Lampadas._de(agora(q), limite(q))
+	return Lampadas._de(agora(q), _pedem(q))
+
+
+## O que as máquinas seguintes levariam deste depósito por minuto. A que não está esperando por ele já leva tudo o que pede.
+func _pedem(q: String) -> float:
+	var fx := jogo.linhas.fluxo
+	var s := 0.0
+	for d: String in manda_para(q):
+		var leva := fx.entre(q, d)
+		var quer := 0.0
+		var meu: String = fichas[q].tipo
+		match Linhas.tipo_de(d):
+			"misturador" when meu == "deposito": quer = agora(d) if motivo(q) == "vazio" else 0.0      # um ovo para cada pote
+			"misturador": quer = limite(d) * litros_pote() if motivo(d) == "leite" else 0.0
+			"moinho", "extratora": quer = limite(d) if motivo(d) == "milho" else 0.0
+		for o: String in recebe_de(d):      # o que outro igual a este já entrega, este não precisa entregar
+			if o.trim_suffix("_b") != q and Linhas.tipo_de(o.trim_suffix("_b")) == meu:
+				quer -= fx.entre(o, d)
+		s += maxf(leva, quer)
+	return s
+
+
+func _acender(dt: float) -> void:
+	for q: String in fichas:
+		if fichas[q].tipo == "doca":      # carrega de uma vez e viaja: em um minuto cabem poucas viagens, e a conta balança
+			var p := Lampadas._de(agora(q), limite(q))
+			fichas[q].media = lerpf(fichas[q].get("media", p), p, minf(1.0, dt / 60.0))
+		jogo.lampadas.ver(q, jogo.linhas.pecas[q], parte(q), falta(q) != "", dt)
 
 
 func _process(dt: float) -> void:

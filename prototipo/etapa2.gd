@@ -68,7 +68,6 @@ var _galinheiro: Node3D
 var _galinheiro_corpo: StaticBody3D
 var _envase_corpos: Array[StaticBody3D] = []
 var mudou := 0                # quantas vezes o galinheiro trocou de lugar
-var _cesta: Node3D
 var _mexedor: Node3D
 var _carro: Node3D
 var _carro_corpo: StaticBody3D
@@ -81,8 +80,6 @@ func _ready() -> void:
 	_ida = Trajeto.new().comecar(VAGA, PI / 2.0).reto(VAGA.x - LADO - RAIO).curva(90, RAIO).reto(desce).curva(90, RAIO).reto(RUA.x - LADO - RAIO)
 	_volta = Trajeto.new().comecar(RUA, PI / 2.0).reto(RUA.x - LADO - RAIO).curva(-90, RAIO).reto(desce + RAIO + RAIO_RE)
 	_volta.curva(90, RAIO_RE, -1).reto(VAGA.x - LADO - RAIO_RE, -1)
-	_cesta = Fazenda3D.por(jogo.camera, "inicio/cesta", Vector3(0.3, -0.62, -0.85))
-	_cesta.visible = false
 
 
 # ------------------------------------------------------------------ pasto
@@ -422,8 +419,8 @@ func usar(alvo: String) -> void:
 
 ## Os potes que esperam a caminhonete também podem ir na caixa até a venda. É o que fazer enquanto ela viaja.
 func _do_palete() -> void:
-	if jogo.ferramenta != "caixa":
-		jogo.pegar("caixa")
+	if jogo.ferramenta != "potes":
+		jogo.pegar("potes")
 	var n := mini(no_palete.size(), jogo.cabe_caixa() - jogo.potes)
 	if n <= 0:
 		jogo.telas.avisar("O palete está vazio" if no_palete.is_empty() else "A caixa está cheia. Leve para a venda")
@@ -437,11 +434,11 @@ func _do_palete() -> void:
 
 
 func _pegar_ovos() -> void:
-	if jogo.ferramenta != "cesta":
-		jogo.pegar("cesta")
+	if jogo.ferramenta != "ovos":
+		jogo.pegar("ovos")
 	var n := mini(ovos_ninho, cabe_cesta() - ovos_cesta)
 	if n <= 0:
-		jogo.telas.avisar("A cesta está cheia" if ovos_cesta >= cabe_cesta() else "Ainda não tem ovo. Sai um a cada %d segundos" % ovo_s())
+		jogo.telas.avisar("A mão está cheia: leve os ovos" if ovos_cesta >= cabe_cesta() else "Ainda não tem ovo. Sai um a cada %d segundos" % ovo_s())
 		return
 	ovos_ninho -= n
 	ovos_cesta += n
@@ -450,7 +447,7 @@ func _pegar_ovos() -> void:
 
 
 func cabe_cesta() -> int:
-	return CABE_CESTA * (2 if jogo.tem.has("cesta2") else 1)
+	return Prototipo.FAMILIAS.ovos.v[jogo.nivel_de("ovos")][1]
 
 
 ## Quantos ovos da cesta combinam com esta quantidade de leite: um por pote.
@@ -488,7 +485,7 @@ func potes_de(n: int, com_ovo: int, capim: float, sem_mao: bool) -> Array[Dictio
 
 
 func _na_caminhonete() -> void:
-	if jogo.ferramenta == "caixa" and jogo.potes > 0 and carga.size() < cabe_caminhao():
+	if jogo.ferramenta == "potes" and jogo.potes > 0 and carga.size() < cabe_caminhao():
 		var n := mini(jogo.potes, cabe_caminhao() - carga.size())
 		for p in jogo.tirar_da_caixa(n):
 			carga.append(p.valor)
@@ -498,7 +495,7 @@ func _na_caminhonete() -> void:
 	elif carga.is_empty() and _envase:
 		jogo.telas.avisar("A envasadora vai encher a caminhonete. Falta leite na panela")
 	elif carga.is_empty():
-		jogo.telas.avisar("Traga os potes na caixa: tecla 2")
+		jogo.telas.avisar("Traga os potes na caixa: tecla 3")
 	else:
 		_partir()
 	_mostrar_carga()
@@ -608,9 +605,9 @@ func _rodar(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
-	_cesta.visible = jogo.ferramenta == "cesta"
-	for i in CABE_CESTA:
-		(_cesta.get_node("ovo_%d" % (i + 1)) as Node3D).visible = i * cabe_cesta() < ovos_cesta * CABE_CESTA
+	if jogo.ferramenta == "ovos":
+		for i in jogo._ovos_mao.size():
+			jogo._ovos_mao[i].visible = i < ovos_cesta
 	if _galinheiro:
 		for i in 6:      # cada ovo à vista vale por dois
 			(_galinheiro.get_node("ovo_%d" % (i + 1)) as Node3D).visible = i * 2 < ovos_ninho

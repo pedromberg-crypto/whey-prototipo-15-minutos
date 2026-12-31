@@ -5,11 +5,12 @@ extends Node3D
 
 const ALTO := {"cano": 0.35, "esteira": 0.6}      # o meio do cano e o alto da correia, no modelo
 const RAIO := {"cano": 0.27, "esteira": 0.5}      # das curvas
-const CURVA := Vector2(0.62, 0.8)                 # da esteira: o menor e o maior raio. Com menos que meia largura, o lado de dentro vira do avesso
-const CANTO := 0.5                                # metade do canto reto, que entra onde a curva não cabe
-const RETO := 0.35                                # metros que sobram retos na primeira e na última peça
+const CURVA := 0.8                                # o raio da curva da esteira. Onde falta espaço ela fecha, mas continua redonda
+const ESSE := 0.62                                # o raio das duas curvas de um desvio curto, em S
+const BEIRA := 0.05                               # metros retos que sobram na boca, antes da curva da esteira
+const RETO := 0.35                                # e do cano
 
-const PE := {"esteira_pe": 0.25, "cano_pe": 0.2, "esteira_motor": 0.1, "cano_juncao": 0.14, "esteira_mesa": 0.3, "esteira_canto_e": 0.3, "esteira_canto_d": 0.3, "ponta_cano": 0.12, "ponta_esteira": 0.12}      # no modelo, o que fica abaixo disto não sai do chão quando a linha sobe
+const PE := {"esteira_pe": 0.25, "cano_pe": 0.2, "esteira_motor": 0.1, "cano_juncao": 0.14, "esteira_mesa": 0.3, "ponta_cano": 0.12, "ponta_esteira": 0.12}      # no modelo, o que fica abaixo disto não sai do chão quando a linha sobe
 
 const SOMBRA := {"cano": Vector2(0.11, 0.22), "esteira": Vector2(0.42, 0.2)}      # metade da largura e a altura da caixa que faz a sombra
 
@@ -39,6 +40,7 @@ var _tarefa := -1
 var _feito := {}
 var _andou := 0.0
 var _metro := 0.0
+var raios: Array[float] = []          # de cada curva da esteira, para os testes
 
 
 ## pontos: do começo para o fim, na altura do meio do cano ou da correia. bocas: se cada ponta encosta em uma máquina.
@@ -51,7 +53,7 @@ static func criar(t: String, pontos: Array[Vector3], bocas := [false, false], ra
 	n._cheio = cheio
 	n._vaos = vaos
 	n._pes_ate = pes_ate
-	n._montar(_limpo(pontos), bocas, rampa)
+	n._montar(_limpo(_em_s(_limpo(pontos)) if t == "esteira" else pontos), bocas, rampa)
 	return n
 
 
@@ -113,29 +115,57 @@ static func _limpo(pontos: Array[Vector3]) -> Array[Vector3]:
 	return l
 
 
+static func _plano(p: Array[Vector3], i: int) -> bool:
+	return i > 0 and i < p.size() - 1 and absf(p[i].y - p[i - 1].y) < 0.01 and absf(p[i + 1].y - p[i].y) < 0.01
+
+
+## Dois cantos seguidos, um para cada lado, sem espaço para duas curvas inteiras: a esteira passa de lado em um S suave.
+static func _em_s(p: Array[Vector3]) -> Array[Vector3]:
+	var r: Array[Vector3] = p.duplicate()
+	for i in range(1, r.size() - 2):
+		var d := r[i].distance_to(r[i + 1])
+		if d >= ESSE * 2.0 or not _plano(r, i) or not _plano(r, i + 1):
+			continue
+		var vem := (r[i] - r[i - 1]).normalized()
+		var meio := (r[i + 1] - r[i]).normalized()
+		if vem.dot((r[i + 2] - r[i + 1]).normalized()) < 0.999 or absf(vem.dot(meio)) > 0.02:
+			continue
+		var ang := acos(1.0 - d / (2.0 * ESSE))
+		var t := ESSE * tan(ang / 2.0)
+		var anda := t * cos(ang)
+		if minf(r[i].distance_to(r[i - 1]), r[i + 1].distance_to(r[i + 2])) < anda + t:
+			continue
+		r[i] -= vem * anda
+		r[i + 1] += vem * anda
+	return r
+
+
 func _montar(p: Array[Vector3], bocas: Array, rampa: float) -> void:
 	if p.size() < 2:
 		return
 	var n := p.size()
 	var corta: Array[float] = []      # quanto cada curva tira das retas dela
 	var angulo: Array[float] = []
-	var canto: Array[bool] = []       # aqui vai o canto reto da esteira, e não a curva
+	var chata: Array[bool] = []       # curva da esteira no plano
 	for i in n:
 		var ang := (p[i] - p[i - 1]).angle_to(p[i + 1] - p[i]) if i > 0 and i < n - 1 else 0.0
-		var plano := i > 0 and i < n - 1 and absf(p[i].y - p[i - 1].y) < 0.01 and absf(p[i + 1].y - p[i].y) < 0.01
 		angulo.append(ang)
-		canto.append(tipo == "esteira" and plano and absf(ang - PI / 2.0) < 0.06)
-		corta.append(CANTO if canto[i] else RAIO[tipo] * tan(minf(ang, 2.8) / 2.0))
+		chata.append(tipo == "esteira" and _plano(p, i))
+		corta.append((CURVA if chata[i] else RAIO[tipo]) * tan(minf(ang, 2.8) / 2.0))
+	var quer := corta.duplicate()
+	for i in range(1, n - 1):      # as da esteira primeiro: duas vizinhas dividem a reta entre elas
+		if chata[i]:
+			for o: int in [i - 1, i + 1]:
+				var d := p[i].distance_to(p[o])
+				corta[i] = minf(corta[i], d - BEIRA if o in [0, n - 1] else maxf(0.1, d - quer[o]) if not chata[o] else d if quer[i] + quer[o] <= d else d * quer[i] / (quer[i] + quer[o]))
+			corta[i] = maxf(corta[i], 0.05)
 	for i in range(1, n - 1):
+		if chata[i]:
+			continue
 		var antes := p[i].distance_to(p[i - 1]) - (RETO if i == 1 else corta[i - 1])
 		var depois := p[i].distance_to(p[i + 1]) - (RETO if i == n - 2 else corta[i + 1])
 		var cabe := minf(antes, depois)
-		if canto[i]:      # a curva só entra quando o lado de dentro não se fecha
-			if cabe >= CURVA.x:
-				canto[i] = false
-				corta[i] = minf(CURVA.y, cabe)
-		else:
-			corta[i] = clampf(corta[i], 0.01, maxf(cabe, minf(p[i].distance_to(p[i - 1]), p[i].distance_to(p[i + 1])) / 2.0))
+		corta[i] = clampf(corta[i], 0.01, maxf(cabe, minf(p[i].distance_to(p[i - 1]), p[i].distance_to(p[i + 1])) / 2.0))
 	caminho = [p[0]]
 	for i in n - 1:
 		var d := (p[i + 1] - p[i]).normalized()
@@ -143,9 +173,6 @@ func _montar(p: Array[Vector3], bocas: Array, rampa: float) -> void:
 		_reta(p[i] + d * corta[i], p[i + 1] - d * corta[i + 1], i == 0, i == n - 2, largo)
 		if i < n - 2:
 			var vai := (p[i + 2] - p[i + 1]).normalized()
-			if canto[i + 1]:
-				_por_canto(p[i + 1], d, vai)
-				continue
 			_curva(p[i + 1], d, vai, corta[i + 1], angulo[i + 1], largo, _largura(vai, rampa if i == n - 3 else 1.0))
 	if tipo == "cano":
 		if bocas[0]:
@@ -200,7 +227,7 @@ func _reta(a: Vector3, b: Vector3, primeira: bool, ultima: bool, largo: float) -
 				var alto: float = meio.y - ALTO.esteira
 				if alto < 0.3 and _livre(Vector2(meio.x, meio.z)) or alto >= 0.3 and (_metro > _pes_ate or k % 2 == 0 and _pilar(meio)):
 					_juntar("esteira_pe", Transform3D(Basis(pe.x * largo, pe.y, pe.z), Vector3(meio.x, alto, meio.z)), 1.0, alto)
-			if c and l > 0.4:
+			if not _roda and l > 0.4:      # na primeira reta em que o motor cabe
 				t = _quadro(meio, d, 1.0, l)
 				_juntar("esteira_motor", t, 1.0, meio.y - ALTO.esteira)
 				if not _malha_roda:      # abrir o modelo é caro, e toda esteira tem a mesma roda
@@ -217,14 +244,6 @@ func _reta(a: Vector3, b: Vector3, primeira: bool, ultima: bool, largo: float) -
 		_metro += l
 
 
-## O canto reto: a fita chega, passa por uma barra na diagonal e segue na outra direção, na mesma velocidade.
-func _por_canto(p: Vector3, d0: Vector3, d1: Vector3) -> void:
-	_juntar("esteira_canto_" + ("e" if d0.cross(d1).y > 0.0 else "d"), _quadro(p, d0, 1.0, 1.0), 1.0, p.y - ALTO.esteira)
-	for q: Vector3 in [d0 * -0.5, d0 * -0.12, d1 * 0.12, d1 * 0.5]:
-		caminho.append(p + q)
-	_metro += 1.0
-
-
 func _curva(p: Vector3, d0: Vector3, d1: Vector3, t: float, ang: float, largo0: float, largo1: float) -> void:
 	var a := p - d0 * t
 	if ang < 0.02:
@@ -235,6 +254,10 @@ func _curva(p: Vector3, d0: Vector3, d1: Vector3, t: float, ang: float, largo0: 
 	var comeca := absf(d0.y) < 0.9      # o lado que manda no "cima" do cano
 	var base := _lados(d0) if comeca else _lados(d1)
 	var longo := raio * ang
+	var chata := tipo == "esteira" and absf(eixo.y) > 0.99
+	var dentro := raio - 0.012      # curva mais fechada que meia largura: o lado de dentro para no meio dela, e não vira do avesso
+	if chata:
+		raios.append(raio)
 	var onde := func(s: float) -> Transform3D:
 		var gira := Basis(eixo, ang * s)
 		var pos := centro + gira * (a - centro)
@@ -258,7 +281,7 @@ func _curva(p: Vector3, d0: Vector3, d1: Vector3, t: float, ang: float, largo0: 
 				if not quadros.has(s):
 					quadros[s] = onde.call(s)
 				var q: Transform3D = quadros[s]
-				v[i] = q * Vector3(v[i].x, v[i].y - ALTO[tipo], 0) - p
+				v[i] = q * Vector3(v[i].x if not chata else maxf(v[i].x, -dentro) if eixo.y > 0.0 else minf(v[i].x, dentro), v[i].y - ALTO[tipo], 0) - p
 				n[i] = q.basis * n[i]
 			pronta[m] = [v, n]
 		_dobras[k] = pronta

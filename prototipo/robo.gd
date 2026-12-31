@@ -64,7 +64,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if _ligar():
 		return
-	var leva := "carrinho" if j.tem.has("carrinho") else "balde"
+	var leva := "leite"
 	var tem_leite: float = j.cargas[leva]
 	var cheio := tem_leite >= j.cabe_em(leva)
 	var e := j.e2
@@ -74,23 +74,23 @@ func _physics_process(dt: float) -> void:
 	var falta := j.proxima()
 	if j.na_panela > 0.0 and e.ovos_para(j.na_panela) > 0:
 		onde = "fogao"
-		com = "cesta"
+		com = "ovos"
 	elif j.na_panela > 0.0 and not sozinha:
 		onde = "fogao"
 	elif j.tem.has("galinheiro") and e.ovos_cesta < roundi(j.cabe_panela() / 10.0) and e.ovos_ninho >= mini(6, e.cabe_cesta() - e.ovos_cesta):
 		onde = "galinheiro"
-		com = "cesta"
+		com = "ovos"
 	elif j.tem.has("panela") and tem_leite >= 10.0 and (cheio or j.potes > 0 or j.potes_balcao > 0) and j.por_na_panela() >= minf(tem_leite, 30.0) and j.na_panela <= 0.0:
 		onde = "fogao"
 	elif j.potes_balcao > 0 and j.potes < j.cabe_caixa() and (not sozinha or j.na_panela <= 0.0 or cheio):
 		onde = "fogao"
-		com = "caixa"
+		com = "potes"
 	elif e.carga.size() >= 6 and e.caminhao == "parada" and not j.tem.has("envasadora"):
 		onde = "caminhonete"
-		com = "caixa"
+		com = "potes"
 	elif j.potes > 0 and (j.potes >= j.cabe_caixa() - 2 or not j.tem.has("ordenhadeira")):
 		onde = "caminhonete" if e.caminhao == "parada" else "venda"
-		com = "caixa"
+		com = "potes"
 	elif cheio and not j.tem.has("panela"):
 		onde = "venda"
 	elif j.loja_aberta and falta and j.dinheiro >= j.preco(falta):
@@ -133,9 +133,11 @@ func _ligar() -> bool:
 	var li := j.linhas
 	for tipo: String in Linhas.LIGA:
 		for par: Array in Linhas.LIGA[tipo]:
+			if li.ligada(par[0], par[1]):
+				continue
 			var a := li.porta(tipo, par[0], true)
 			var b := li.porta(tipo, par[1], false)
-			if not a or not b or li.ligada(par[0], par[1]) or j.dinheiro < (a.pos.distance_to(b.pos) * 1.5 + 8.0) * Linhas.PRECO_METRO:
+			if not a or not b or j.dinheiro < (a.pos.distance_to(b.pos) * 1.5 + 8.0) * Linhas.PRECO_METRO:
 				continue
 			var vai: Vector3 = b.pos if _pegou else a.pos
 			var d := vai - j.jogador.position

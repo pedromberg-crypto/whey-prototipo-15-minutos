@@ -25,7 +25,8 @@ const MEXER_GRANDE := 48.0
 const ANDA := 5.0
 const CORRE := 9.0
 const PESO := 0.84            # parte da velocidade que sobra com carga na mão
-const CABE_CAIXA := 6         # potes na caixa e no balcão da cozinha. As melhorias dobram os dois
+const CABE_CAIXA := 6         # potes no balcão da cozinha. A melhoria dobra
+const CONTA_US := 9000       # quanto de cada imagem a conta das linhas pode usar, em milionésimos de segundo
 const SEGURAR_S := 0.6        # segurar a tecla T para melhorar uma máquina: ninguém gasta sem querer
 const GALINHEIRO_LONGE := 5.2
 const VACA_LONGE := 3.4       # a que distância a vaca vai na corda
@@ -33,20 +34,26 @@ const OCIOSO := 10.0          # segundos sem mexer em nada para contar como para
 const TERRENO := 46.0         # até onde a vaca pode ir, para cada lado do centro
 ## Na ordem das teclas. pede: a compra que libera.
 const FERRAMENTAS := [
-	{"id": "balde", "nome": "Balde", "pede": ""},
-	{"id": "caixa", "nome": "Caixa de whey", "pede": "panela"},
-	{"id": "carrinho", "nome": "Carrinho", "pede": "carrinho"},
+	{"id": "mao_livre", "nome": "Mão livre", "pede": ""},
+	{"id": "leite", "nome": "Leite", "pede": ""},
+	{"id": "potes", "nome": "Potes", "pede": "panela"},
+	{"id": "ovos", "nome": "Ovos", "pede": "galinheiro"},
 	{"id": "corda", "nome": "Corda", "pede": ""},
-	{"id": "cesta", "nome": "Cesta de ovos", "pede": "galinheiro"},
 	{"id": "cano", "nome": "Cano", "pede": "receptor"},
 	{"id": "esteira", "nome": "Esteira", "pede": "deposito"},
 	{"id": "martelo", "nome": "Martelo", "pede": "ordenhadeira"}]
+## O que se leva na mão, do menor para o maior. Só a evolução mais alta aparece. Cada uma: [nome, quanto leva, ícone, compra].
+const FAMILIAS := {
+	"leite": {"nome": "Leite", "un": "L", "v": [["Balde de 5 L", 5, "balde", ""], ["Balde de 10 L", 10, "balde", "balde"], ["Carrinho com latões", 30, "carrinho", "carrinho"], ["Pipa de 60 L", 60, "leite_60", "carrinho2"]]},
+	"potes": {"nome": "Potes", "un": "potes", "v": [["Caixa de 6", 6, "potes_1", ""], ["Caixa de 12", 12, "potes_2", "caixa2"], ["Caixa alta de 24", 24, "potes_3", "caixa3"], ["Carrinho de 48", 48, "potes_4", "caixa4"]]},
+	"ovos": {"nome": "Ovos", "un": "ovos", "v": [["Cartela de 6", 6, "ovos_1", ""], ["Cartela com alça de 12", 12, "ovos_2", "cesta2"], ["Armário de 24", 24, "ovos_3", "cesta3"], ["Estante de 48", 48, "ovos_4", "cesta4"]]}}
 ## O que se compra e depois se põe no lugar, com o martelo. O resto já nasce onde é usado.
 const CONSTRUIR := ["galinheiro", "envasadora", "receptor", "deposito", "curral", "misturador", "curral2", "granja", "misturador3", "lavoura", "lavoura2", "silo", "moinho", "extratora", "conteiner"]
 const AUTO_LPS := 2.0         # ordenhadeira, por vaca
 const TANQUE_L := 60.0
 
 ## Na ordem em que a tela sugere. alvo: o minuto que o desenho pede.
+## opcional: dá para comprar, mas a tela não sugere e os robôs não compram.
 ## onde: "itens" é a aba do que se leva na mão. "fogao" e "galinheiro" se compram na própria máquina. Sem isso, é a aba Novidades.
 const COMPRAS := [
 	{"id": "mao", "onde": "itens", "nome": "Mão firme", "preco": 15.0, "pede": [], "diz": "Cada clique tira o dobro de leite", "alvo": 1.5},
@@ -59,9 +66,13 @@ const COMPRAS := [
 	{"id": "galinheiro", "nome": "Galinheiro", "preco": 1200.0, "pede": ["ordenhadeira"], "diz": "Pote com ovo vale 60% a mais", "alvo": 12.0},
 	{"id": "mexedor", "onde": "fogao", "nome": "Mexedor", "preco": 2000.0, "pede": ["galinheiro"], "diz": "A panela mexe sozinha", "alvo": 14.5},
 	{"id": "misturador2", "onde": "fogao", "nome": "Misturador nível 2", "preco": 2000.0, "pede": ["mexedor"], "diz": "Faz 6 potes de uma vez", "alvo": 16.5},
-	{"id": "carrinho2", "onde": "itens", "nome": "Carrinho de 60 L", "preco": 800.0, "pede": ["misturador2"], "diz": "Uma panela cheia em cada viagem", "alvo": 17.0},
-	{"id": "cesta2", "onde": "itens", "nome": "Cesta de 12 ovos", "preco": 500.0, "pede": ["misturador2"], "diz": "Ovos para duas panelas", "alvo": 17.5},
+	{"id": "carrinho2", "onde": "itens", "nome": "Pipa de 60 L", "preco": 800.0, "pede": ["misturador2"], "diz": "Uma panela cheia em cada viagem", "alvo": 17.0},
+	{"id": "cesta2", "onde": "itens", "nome": "Cartela de 12 ovos", "preco": 500.0, "pede": ["misturador2"], "diz": "Ovos para duas panelas", "alvo": 17.5},
 	{"id": "caixa2", "onde": "itens", "nome": "Caixa de 12 potes", "preco": 500.0, "pede": ["misturador2"], "diz": "O dobro de whey em cada venda", "alvo": 18.0},
+	{"id": "caixa3", "onde": "itens", "nome": "Caixa de 24 potes", "preco": 2500.0, "pede": ["caixa2"], "diz": "Leva 24 potes de uma vez", "alvo": 0.0, "opcional": true},
+	{"id": "caixa4", "onde": "itens", "nome": "Carrinho de 48 potes", "preco": 8000.0, "pede": ["caixa3"], "diz": "Leva 48 potes de uma vez", "alvo": 0.0, "opcional": true},
+	{"id": "cesta3", "onde": "itens", "nome": "Armário de 24 ovos", "preco": 2000.0, "pede": ["cesta2"], "diz": "Leva 24 ovos de uma vez", "alvo": 0.0, "opcional": true},
+	{"id": "cesta4", "onde": "itens", "nome": "Estante de 48 ovos", "preco": 6000.0, "pede": ["cesta3"], "diz": "Leva 48 ovos de uma vez", "alvo": 0.0, "opcional": true},
 	{"id": "vaca2", "nome": "Segunda vaca", "preco": 2000.0, "pede": ["misturador2"], "diz": "Vem com a ordenhadeira dupla: o dobro de leite", "alvo": 19.5},
 	{"id": "galinheiro2", "onde": "galinheiro", "nome": "Galinheiro nível 2", "preco": 2000.0, "pede": ["vaca2"], "diz": "O dobro de ovos, e o pote com ovo vale o dobro", "alvo": 20.5},
 	{"id": "caminhonete", "nome": "Caminhonete", "preco": 3000.0, "pede": ["vaca2"], "diz": "Leva 24 potes e vende na cidade sem você", "alvo": 22.0},
@@ -110,7 +121,7 @@ const INGREDIENTES := [
 
 var dinheiro := 0.0
 var vendido := 0.0
-var cargas := {"balde": 0.0, "carrinho": 0.0}      # cada um guarda o seu leite
+var cargas := {"leite": 0.0}
 var leite: float:                                  # o que está na ferramenta da mão
 	get: return cargas.get(ferramenta, 0.0)
 	set(v):
@@ -122,17 +133,19 @@ var potes: int:
 	get: return na_caixa.size()
 var potes_balcao: int:
 	get: return no_balcao.size()
-var capim := {}               # quanto o leite de cada lugar (balde, carrinho, panela) tem de capim
+var capim := {}               # quanto o leite de cada lugar (o da mão, panela, receptor) tem de capim
 var e2 := Etapa2.new()
 var linhas := Linhas.new()
 var milho := Milho.new()
 var exporta := Exporta.new()
 var planta := Maquinas.new()
+var lampadas := Lampadas.new()
+var _lampadas_t := 0.0
 var livre := false            # a fazenda completa: o dinheiro não acaba
 var _ligar_depois := []       # ligações do ponto de partida que não couberam na hora
 var _ligar_em := 0
 var pega_ja := ""             # a ferramenta que vai para a mão assim que a tela fechar
-var ferramenta := "balde"
+var ferramenta := "leite"
 var na_panela := 0.0
 var mexido := 0.0
 var tanque := 0.0
@@ -163,6 +176,8 @@ var telas: TelasProto
 var ceu := CeuMelhorado.new()
 var alvo := ""                # vaca, venda, fogao ou nada
 var robo := false
+var cego := false             # o robô sem janela: ninguém vê, e o que é só desenho roda uma vez a cada CEGO_PULA imagens
+const CEGO_PULA := 30
 var _ultimo_botao := -1
 var ritmo := 0.0              # 0 a 1: quão rápido os botões estão se alternando
 var movendo := false          # a vaca ou o galinheiro está sendo levado, procurando lugar
@@ -202,10 +217,18 @@ var _jatos: Array[MeshInstance3D] = []
 var _jato_t := 0.0
 var _aperto := 0.0
 var _potes_mao: Array[Node3D] = []
+var _ovos_mao: Array[Node3D] = []
+var _estante: Node3D         # os ovos na mão
+var _onde_caixa := Vector3.ZERO
 var _potes_balcao: Array[Node3D] = []
 var _seta: Node3D
 var _balanco := 0.0
 var _fardo := 0.0
+var _lugares_mao := {}
+var _mudanca := {}            # o que linhas.refazer disse deste lugar
+var _conta_em := -1          # a imagem em que a conta andou pela última vez
+var _quer_por := false        # mandou soltar com a conta ainda andando
+var _mudanca_de := ""
 
 
 ## A hora em que o dia começa. Para testar outra, `-- hora=17`.
@@ -217,6 +240,7 @@ static func _hora_inicial() -> float:
 
 
 func _ready() -> void:
+	cego = robo and DisplayServer.get_name() == "headless"
 	var inicio := _hora_inicial()
 	Rede.relogio = func() -> float: return (inicio + tempo / 60.0 * 0.45) * 60.0      # o dia passa devagar: o teste termina antes da noite
 	Partida.jogando = false
@@ -233,6 +257,8 @@ func _ready() -> void:
 		return [Paisagem.no_gramado(Rect2(VENDA.x - 2.6, VENDA.z - 2.0, 5.2, 3.4)), Paisagem.no_gramado(Rect2(FOGAO.x - 1.8, FOGAO.z - 1.15, 3.5, 2.3))] + _pisado() + e2.construido() + linhas.construido()
 	paisagem.quem = func() -> Node3D: return jogador
 	add_child(paisagem)
+	if cego:
+		paisagem.gramado.set_process(false)
 	var piso := StaticBody3D.new()
 	Malhas.colisao(piso, Vector3(400, 2, 400), Vector3(0, -1, 0))
 	add_child(piso)
@@ -260,6 +286,7 @@ func _ready() -> void:
 	exporta.jogo = self
 	add_child(exporta)
 	planta.jogo = self
+	lampadas.jogo = self
 	add_child(planta)
 	add_child(linhas)
 	_mostrar_carga()
@@ -312,18 +339,47 @@ func _montar_jogador() -> void:
 	_carrinho = Formas.carrinho(jogador)
 	_carrinho.position = Vector3(0, 0, -1.65)
 	_carrinho.visible = false
-	_caixa = Formas.caixote(camera)
-	_caixa.position = Vector3(0, -0.55, -1.1)
 	_laco = Formas.laco(camera)
 	_laco.position = Vector3(0.42, -0.42, -0.85)
 	_martelo = Fazenda3D.por(camera, "inicio/martelo", Vector3(0.36, -0.36, -0.78), false)
 	_martelo.rotation_degrees = Vector3(-14, 16, -12)
 	add_child(esquadro)
-	for i in CABE_CAIXA * 2:      # os 6 de cima aparecem com as melhorias
+	_montar_familia("potes")
+	_montar_familia("ovos")
+	for i in CABE_CAIXA * 2:      # os 6 de cima aparecem com a melhoria
 		var fila := float(i / 3 % 2)
 		var alto := float(i / 6)
-		_potes_mao.append(_dois_potes(_caixa, Vector3(-0.21 + 0.21 * (i % 3), 0.2 + 0.31 * alto, -0.1 + 0.21 * fila), 0.75))
 		_potes_balcao.append(_dois_potes(_fogao, Vector3(-1.66 + 0.21 * (i % 3), 1.01 + 0.25 * alto, 0.14 - 0.24 * fila), 0.6))
+
+
+## O modelo da evolução mais alta de potes ou de ovos, com o lugar de cada um. Quem tem roda vai no chão, na frente do jogador.
+func _montar_familia(id: String) -> void:
+	if not _lugares_mao:
+		_lugares_mao = JSON.parse_string(FileAccess.get_file_as_string("res://modelos/fazenda/inicio/lugares_mao.json"))
+	var modelo: String = "%s_%d" % [id, nivel_de(id) + 1]
+	var l: Dictionary = _lugares_mao[modelo]
+	var velho: Node3D = _caixa if id == "potes" else _estante
+	if velho:
+		velho.queue_free()
+	var n := Fazenda3D.por(jogador if l.preso == "chao" else camera, "inicio/" + modelo, Vector3(l.onde[0], l.onde[1], l.onde[2]))
+	n.rotation_degrees = Vector3(l.giro[0], l.giro[1], l.giro[2])
+	n.visible = false
+	var nos: Array[Node3D] = []
+	for i in l.lugares.size():
+		var p := Vector3(l.lugares[i][0], l.lugares[i][1], l.lugares[i][2])
+		if id == "potes":
+			nos.append(_dois_potes(n, p, l.escala))
+		else:
+			var o := Fazenda3D.por(n, "inicio/ovo_caipira" if i % 5 in [1, 3] else "inicio/ovo_em_pe", p)
+			o.scale = Vector3.ONE * float(l.escala)
+			nos.append(o)
+	if id == "potes":
+		_caixa = n
+		_onde_caixa = n.position
+		_potes_mao = nos
+	else:
+		_estante = n
+		_ovos_mao = nos
 
 
 ## O pote comum e o de ovo no mesmo lugar: aparece um ou nenhum.
@@ -347,11 +403,27 @@ func _mostrar_potes(nos: Array[Node3D], quais: Array[Dictionary]) -> void:
 # ------------------------------------------------------------------ regras
 
 func cabe_em(f: String) -> float:
-	return (60.0 if tem.has("carrinho2") else 30.0) if f == "carrinho" else 0.0 if f != "balde" else 10.0 if tem.has("balde") else 5.0
+	return float(FAMILIAS.leite.v[nivel_de("leite")][1]) if f == "leite" else 0.0
+
+
+## Qual evolução desta família o jogador tem, de 0 a 3.
+func nivel_de(familia: String) -> int:
+	var n := 0
+	for i in FAMILIAS[familia].v.size():
+		if tem.has(FAMILIAS[familia].v[i][3]):
+			n = i
+	return n
+
+
+## O nome do que está nesta tecla, com a evolução de agora.
+func nome_de(f: String) -> String:
+	if FAMILIAS.has(f):
+		return FAMILIAS[f].v[nivel_de(f)][0]
+	return FERRAMENTAS.filter(func(x: Dictionary) -> bool: return x.id == f)[0].nome
 
 
 func cabe_caixa() -> int:
-	return CABE_CAIXA * (2 if tem.has("caixa2") else 1)
+	return FAMILIAS.potes.v[nivel_de("potes")][1]
 
 
 func cabe_balcao() -> int:
@@ -371,7 +443,7 @@ func cheio() -> bool:
 
 
 func tem_ferramenta(f: Dictionary) -> bool:
-	return f.pede == "" or tem.has(f.pede)
+	return f.pede == "" or tem.has(f.pede) or livre
 
 
 ## Troca o que está na mão. Cada ferramenta guarda a sua própria carga.
@@ -440,7 +512,7 @@ func cabe_panela() -> float:
 
 
 func carregado() -> bool:
-	return leite > 0.0 or (ferramenta == "caixa" and potes > 0)
+	return leite > 0.0 or (ferramenta == "potes" and potes > 0)
 
 
 func velocidade() -> float:
@@ -475,7 +547,7 @@ func apertar(botao: int) -> bool:
 
 func _ordenhar(botao: int) -> bool:
 	if cabe() <= 0.0:
-		telas.avisar("Para ordenhar, pegue o balde: tecla 1")
+		telas.avisar("Para ordenhar, pegue o leite: tecla 2")
 		return false
 	if cheio():
 		telas.avisar("Está cheio. É só andar: o leite vai com você")
@@ -552,7 +624,7 @@ func usar() -> void:
 
 ## A venda compra só o que está na mão.
 func valor_na_mao() -> float:
-	if ferramenta != "caixa":
+	if ferramenta != "potes":
 		return leite * LEITE_L
 	var v := 0.0
 	for p in na_caixa:
@@ -592,7 +664,7 @@ func _na_venda() -> void:
 	telas.flutuar("+" + Dados.dinheiro(v), VENDA + Vector3(0, 1.75, 1.0), Color("ffd84d"), 1.5)
 	telas.festa_dinheiro()
 	Som.aqui("moeda", VENDA + Vector3(0, 1.1, 0.6))
-	if ferramenta == "caixa":
+	if ferramenta == "potes":
 		na_caixa.clear()
 	else:
 		leite = 0.0
@@ -602,7 +674,7 @@ func _na_venda() -> void:
 		dinheiro += PRESENTE
 		anotar("loja", "A venda apresentou a loja")
 		telas.apresentar_loja()
-	elif loja_aberta and proxima() and dinheiro >= preco(proxima()):
+	elif loja_aberta and not livre and proxima() and dinheiro >= preco(proxima()):
 		telas.avisar("Já dá para melhorar: %s, %s" % [proxima().nome, lugar_de(proxima())] if lugar_de(proxima()) else "Já dá para comprar: %s. Aperte E" % proxima().nome)
 
 
@@ -610,7 +682,7 @@ func _na_venda() -> void:
 func _no_fogao() -> void:
 	if not tem.has("panela"):
 		telas.avisar("Falta uma panela. A venda tem" if loja_aberta else "O fogão está sem panela")
-	elif ferramenta == "caixa" and _pegar_potes():
+	elif ferramenta == "potes" and _pegar_potes():
 		pass
 	elif not por_na_mistura(true, true) and not _pegar_potes():
 		if na_panela > 0.0:
@@ -627,8 +699,8 @@ func _pegar_potes() -> bool:
 		return false
 	na_caixa.append_array(no_balcao.slice(0, n))
 	no_balcao = no_balcao.slice(n)
-	if ferramenta != "caixa":
-		pegar("caixa")
+	if ferramenta != "potes":
+		pegar("potes")
 	Som.aqui("tirar", FOGAO + Vector3(0, 0.9, 0))
 	_mostrar_carga()
 	return true
@@ -647,14 +719,9 @@ func por_na_mistura(com_leite: bool, com_ovos: bool) -> bool:
 	if l > 0.0:
 		linhas.lote_auto = false
 		mexido *= na_panela / (na_panela + l)      # leite novo no meio: falta mexer a parte dele
-		var falta := l
-		for f: String in _vasilhas():
-			var sai := minf(cargas[f], falta)
-			if sai > 0.0:
-				_misturar("panela", na_panela, sai, capim.get(f, 0.0))
-				na_panela += sai
-				cargas[f] -= sai
-				falta -= sai
+		_misturar("panela", na_panela, l, capim.get("leite", 0.0))
+		na_panela += l
+		cargas.leite -= l
 		na_panela = roundf(na_panela)
 		Som.aqui("despejar", FOGAO + Vector3(0, 0.9, 0))
 		ritmo = 0.0
@@ -664,22 +731,17 @@ func por_na_mistura(com_leite: bool, com_ovos: bool) -> bool:
 	return true
 
 
-## De onde sai o leite: primeiro o que está na mão.
-func _vasilhas() -> Array:
-	return ["balde", "carrinho"] if ferramenta == "balde" else ["carrinho", "balde"]
-
-
 ## Litros que iriam agora para a panela: só potes inteiros, e só o que o balcão ainda aguenta.
 func por_na_panela() -> float:
 	var espaco := minf(cabe_panela(), (cabe_balcao() - potes_balcao) * LITROS_POTE) - na_panela
-	return maxf(0.0, floorf((minf(cargas.balde + cargas.carrinho, espaco) + 0.001) / LITROS_POTE) * LITROS_POTE)
+	return maxf(0.0, floorf((minf(cargas.leite, espaco) + 0.001) / LITROS_POTE) * LITROS_POTE)
 
 
 func _na_maquina() -> void:
 	if not tem.has("ordenhadeira"):
 		return
 	if cabe() <= 0.0:
-		pegar("carrinho")
+		pegar("leite")
 	if tanque < 1.0:
 		return
 	var l := minf(floorf(tanque), cabe() - leite)
@@ -770,6 +832,14 @@ func _construir() -> bool:
 	Som.aqui("por", onde.origin)
 	_largar_fantasma()
 	guardados.erase(id)
+	if Maquinas.e_copia(id):
+		var q := planta.por(id.trim_suffix("#"), onde.origin, 1, onde.basis.get_euler().y)
+		_sair_de_dentro(onde, id)
+		var falta := planta.falta(q)
+		telas.avisar("%s no lugar. %s" % [planta.nome(q), falta])
+		if guardados.is_empty():
+			pega_ja = "cano" if "cano" in falta else "esteira"
+		return true
 	_montar(id)
 	if id == "galinheiro":
 		e2.casa_das_galinhas().transform = onde
@@ -792,6 +862,8 @@ func soltar(qual: String) -> void:
 	_giro = snappedf(_levado().rotation.y, PI / 2.0)      # fica como está, só alinhado com o esquadro
 	for c in _corpos_levados():
 		c.collision_layer = 0
+	_mudanca_de = ""
+	linhas.esconder(qual)
 	if qual == "vaca":
 		_anima.play("Armature|Walk")
 	_levar_vaca()
@@ -814,6 +886,8 @@ func _corpos_levados() -> Array[StaticBody3D]:
 		"vaca": return [_curral_corpo]
 		"galinheiro": return [e2.corpo_do_galinheiro(), Galinha.chao(e2.casa_das_galinhas())]
 		"envasadora": return e2.corpos_do_envase()
+	if Linhas.tipo_de(levando) == "doca":
+		return [linhas.corpos[levando], planta.fichas[levando].carro_corpo]
 	if Linhas.tipo_de(levando) == "granja":
 		return [linhas.corpos[levando], Galinha.chao(linhas.pecas[levando])]
 	return [linhas.corpos[levando]]
@@ -830,34 +904,67 @@ func por_vaca() -> bool:
 		telas.avisar("Aqui não cabe. Procure um lugar livre")
 		Som.tela("erro")
 		return false
+	if not pode_mudar():
+		telas.avisar(_mudanca.erro if _mudanca.erro else "Faltam %s para levar as ligações junto" % Dados.dinheiro(ceilf(_mudanca.custo - dinheiro)))
+		Som.tela("erro")
+		return false
 	_batida = 1.0
 	if pondo:
 		return _construir()
+	var r := _mudanca
 	_parar_vaca()
 	Som.aqui("por", _levado().global_position)
-	if levando != "vaca" and Maquinas.e_copia(levando):
-		_levar_linhas(levando, _volta)
-		return true
-	if levando != "vaca":
-		telas.avisar("Pronto: agora fica aqui")
-		linhas.mudou(levando)
-		return true
-	var c := e2.capim_em(_curral.position)
-	telas.avisar("Pronto: a vaca agora fica aqui" + (". Com este capim, o pote vale %d%% a mais" % roundi(c * 100.0) if c > 0.005 else ""))
-	linhas.mudou("vaca")
+	linhas.aplicar(r)
+	var diz := "Pronto: agora fica aqui"
+	if levando == "vaca":
+		var c := e2.capim_em(_curral.position)
+		diz = "Pronto: a vaca agora fica aqui" + (". Com este capim, o pote vale %d%% a mais" % roundi(c * 100.0) if c > 0.005 else "")
+	if r.linhas:
+		diz += ", com as ligações junto" + ("" if absf(r.custo) < 1.0 else ". Custou %s" % Dados.dinheiro(r.custo) if r.custo > 0.0 else ". Voltaram %s" % Dados.dinheiro(-r.custo))
+	telas.avisar(diz)
 	return true
 
 
-## As linhas acompanham a construção que mudou de lugar. Sem caminho ou sem dinheiro, ela volta para onde estava.
-func _levar_linhas(q: String, volta: Transform3D) -> void:
-	var erro: String = await linhas.acompanhar(q)
-	if erro:
-		linhas.pecas[q].transform = volta
-		linhas.redesenhar()
-		telas.avisar(erro + ". Voltou para o lugar")
-	else:
-		var custou := linhas.custo_da_mudanca
-		telas.avisar("Pronto, com as ligações junto" + ("" if livre or absf(custou) < 1.0 else ": custou %s" % Dados.dinheiro(custou) if custou > 0.0 else ": voltaram %s" % Dados.dinheiro(-custou)))
+## As linhas da construção na mão, como ficariam se ela fosse posta aqui. Só refaz a conta quando ela sai do lugar.
+## aos_poucos: só um pedaço da conta por imagem. As linhas aparecem conforme ficam prontas, e o jogo não trava.
+func mudanca(aos_poucos := false) -> Dictionary:
+	var chave := str([levando, _levado().transform])
+	if chave != _mudanca_de:
+		_mudanca = linhas.comecar(levando, _corpos_levados())
+		_mudanca_de = chave
+		_quer_por = false
+	if not aos_poucos or _conta_em != Engine.get_process_frames():      # um pedaço só por imagem, por mais que perguntem
+		_conta_em = Engine.get_process_frames()
+		linhas.avancar(_mudanca, Time.get_ticks_usec() + CONTA_US if aos_poucos else 0)
+	return _mudanca
+
+
+## Dá para pôr aqui, com todas as ligações e o dinheiro que tem?
+func pode_mudar(aos_poucos := false) -> bool:
+	if pondo:
+		return true
+	var r := mudanca(aos_poucos)
+	return r.fim and PreviaMudar.pode(r.linhas, dinheiro)
+
+
+## O jogador mandou soltar. Se a conta das linhas ainda não acabou, solta assim que ela acabar.
+func _soltar_aqui() -> void:
+	_quer_por = pondo == "" and cabe_aqui and not curral_na_frente() and not mudanca(true).fim
+	if not _quer_por:
+		por_vaca()
+
+
+## A cada imagem: a prévia das linhas que vão junto com a construção.
+func _prever() -> void:
+	if not movendo or pondo or robo:
+		return
+	if not cabe_aqui or curral_na_frente():
+		telas.previa.esconder()
+		return
+	telas.previa.mostrar(self, mudanca(true).linhas, dinheiro)
+	if _quer_por and _mudanca.fim:
+		_quer_por = false
+		por_vaca()
 
 
 func quantas_vacas() -> int:
@@ -889,6 +996,8 @@ func devolver_vaca() -> void:
 
 func _parar_vaca() -> void:
 	movendo = false
+	telas.previa.esconder()
+	linhas.devolver()
 	esquadro.sem_base()
 	for c in _corpos_levados():
 		c.collision_layer = Galinha.CAMADA if c.name == "barrado" else 1
@@ -921,6 +1030,8 @@ func _ocupa(qual: String) -> Array:
 		"vaca": return [_curral_meio, Vector2(_curral_largo, 3.4)]
 		"galinheiro": return [Vector3.ZERO, Vector2(4.2, 4.0)]
 		"envasadora": return [Vector3(0, 0, -1.1), Vector2(2.2, 4.4)]
+	if Linhas.tipo_de(qual) == "doca":      # com a vaga do caminhão
+		return [Vector3(0, 0, -4.0), Vector2(2.6, 10.4)]
 	return [Vector3.ZERO, Vector2.ONE * Linhas.tam(qual)]
 
 
@@ -969,13 +1080,15 @@ func vago(onde: Transform3D, tam: Vector3) -> bool:
 
 ## O preço de agora. O segundo caminho do milho custa mais: a primeira escolha pesa.
 func preco(c: Dictionary) -> float:
+	if livre:
+		return 0.0
 	if c.id == "moinho" and comprado("extratora") or c.id == "extratora" and comprado("moinho"):
 		return c.preco * SEGUNDO_CAMINHO
 	return c.preco
 
 
 func liberado(c: Dictionary) -> bool:
-	return c.pede.all(func(p: String) -> bool: return tem.has(p))
+	return livre and c.get("onde", "") == "itens" or c.pede.all(func(p: String) -> bool: return tem.has(p))
 
 
 ## A primeira que falta, para a tela dizer o que buscar.
@@ -983,7 +1096,7 @@ func proxima() -> Dictionary:
 	if tem.has("fabrica"):      # a partir daqui quem manda é o gargalo
 		return linhas.sugestao()
 	for c: Dictionary in COMPRAS:
-		if not comprado(c.id) and liberado(c):
+		if not comprado(c.id) and liberado(c) and not c.has("opcional"):
 			return c
 	return {}
 
@@ -1005,6 +1118,24 @@ func melhoria_aqui() -> Dictionary:
 		if c.get("onde", "") == Linhas.tipo_de(alvo) and not tem.has(c.id) and liberado(c):
 			return c
 	return {}
+
+
+## Na fazenda completa: mais uma deste tipo, guardada até o martelo pôr no lugar. Quantas quiser.
+func guardar_maquina(tipo: String) -> void:
+	guardados.append(tipo + "#")
+	pega_ja = "martelo"
+	Som.tela("comprar")
+
+
+## O nome e a foto do que está guardado: uma compra da partida normal, ou uma máquina da fazenda completa.
+static func nome_guardado(id: String) -> String:
+	return Maquinas.TIPOS[id.trim_suffix("#")].nome if Maquinas.e_copia(id) else compra(id).nome
+
+
+static func foto_guardado(id: String) -> String:
+	if not Maquinas.e_copia(id):
+		return id
+	return LojaProto.arquivo("pecas/caminhao_1" if id == "doca#" else Maquinas.modelo(id.trim_suffix("#"), 1))
 
 
 ## A tecla T precisa ficar apertada um instante.
@@ -1051,7 +1182,7 @@ func _montar(id: String) -> void:
 	match id:
 		"mao": telas.anunciar("MÃO FIRME", "Cada clique agora tira o dobro")
 		"balde": telas.anunciar("BALDE DE 10 L", "O dobro em cada viagem")
-		"carrinho": telas.anunciar("CARRINHO", "30 L de uma vez. Aperte 3 para pegar")
+		"carrinho": telas.anunciar("CARRINHO", "30 L de uma vez, no lugar do balde")
 		"banco":
 			Formas.banquinho(_curral, UBERE * Vector3(1, 0, 1) + Vector3(0.85, 0, 0.25))
 			telas.anunciar("BANQUINHO", "Sentado, cada clique tira o dobro de novo")
@@ -1064,10 +1195,14 @@ func _montar(id: String) -> void:
 			_ligar_maquina()
 			e2.comprar(id)
 		"carrinho2":
-			_carrinho.scale = Vector3(1.2, 1.2, 1.15)
+			_carrinho.queue_free()
+			_carrinho = Fazenda3D.por(jogador, "inicio/leite_60", Vector3(0, 0, -1.6))
+			_carrinho.visible = false
 			telas.anunciar("CARRINHO DE 60 L", "Uma panela cheia em cada viagem")
-		"cesta2": telas.anunciar("CESTA DE 12 OVOS", "Ovos para duas panelas")
-		"caixa2": telas.anunciar("CAIXA DE 12 POTES", "O dobro de whey em cada venda")
+		"cesta2", "cesta3", "cesta4", "caixa2", "caixa3", "caixa4":
+			var familia := "potes" if id.begins_with("caixa") else "ovos"
+			_montar_familia(familia)
+			telas.anunciar(nome_de(familia), compra(id).diz)
 		"misturador2":
 			_panela.scale = Vector3.ONE * 1.22
 			e2.comprar(id)
@@ -1111,7 +1246,8 @@ func partir_de(id: String) -> void:
 		tem["cento"] = true
 	for c: Dictionary in COMPRAS:
 		dinheiro = preco(c)
-		comprar(c.id)
+		if not c.has("opcional"):
+			comprar(c.id)
 		if c.id == PARTIDAS[id].get("ate", id):
 			break
 	if fabrica:
@@ -1167,6 +1303,8 @@ func partir_completa() -> void:
 	paisagem.praca.visible = false      # as linhas ocupam o meio do terreno
 	tem["receptor"] = true      # libera o cano e a esteira
 	tem["deposito"] = true
+	for tipo: String in Maquinas.TIPOS:      # o chão das que ainda estão na mão
+		Linhas.largo[tipo + "#"] = Maquinas.largura(tipo, 1)
 	preparando = true
 	await Completa.montar(self)
 	preparando = false
@@ -1216,6 +1354,10 @@ func _physics_process(dt: float) -> void:
 		e2.passo(dt)
 		linhas.passo(dt)
 		planta.passo(dt)
+		_lampadas_t += dt
+		if _lampadas_t >= 0.5 and not planta.ligada:
+			lampadas.passo(_lampadas_t)
+			_lampadas_t = 0.0
 		if livre:
 			dinheiro = 1e9
 		if movendo:
@@ -1278,7 +1420,7 @@ func _input(e: InputEvent) -> void:
 
 ## Clicar fora da janela não pausa: só o Esc. O mouse se solta, e um clique no jogo prende de novo.
 func _notification(o: int) -> void:
-	if o == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not robo and not parado:
+	if o == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not robo and not direto and not parado:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -1336,6 +1478,11 @@ func _mirar() -> void:
 		alvo = "porta"
 
 
+## Esta imagem não precisa ser desenhada? Só para o robô sem janela: as regras não passam por aqui.
+func pula() -> bool:
+	return cego and Engine.get_process_frames() % CEGO_PULA != 0
+
+
 func _process(dt: float) -> void:
 	if not parado:
 		if movendo:
@@ -1344,14 +1491,16 @@ func _process(dt: float) -> void:
 			var meio := _levado().global_transform * (o[0] as Vector3)
 			esquadro.base(meio, o[1], _giro, cabe_aqui)
 			esquadro.em(meio)
+			_prever()
 		elif ferramenta == "martelo" and guardados:
 			esquadro.em(jogador.position + (linhas.mira() - jogador.position).limit_length(9.0))
 		elif linhas.tipo_na_mao():
 			linhas.pedir_esquadro()
 		_andar(dt)      # a cada imagem, e não 60 vezes por segundo: em tela de 120 Hz o passo tremia
 	_vigiar(dt)
-	ceu.atualizar(Partida.hora())
-	Som.ambiente(Partida.hora(), paisagem.dentro)
+	if not pula():
+		ceu.atualizar(Partida.hora())
+		Som.ambiente(Partida.hora(), paisagem.dentro)
 	esquadro.noite = Ceu.escuro(Partida.hora())
 	_jato_t -= dt
 	if _jato_t <= 0.0:
@@ -1366,18 +1515,23 @@ func _process(dt: float) -> void:
 	_vaca.scale = Vector3(1.0 + _aperto * 0.012, 1.0 - _aperto * 0.02, 1.0)
 	# na ordenha o balde vai para o chão, debaixo da vaca
 	_balde_chao.visible = alvo == "vaca" and cabe() > 0.0
-	_mao.visible = ferramenta == "balde" and not _balde_chao.visible
-	_caixa.visible = ferramenta == "caixa"
+	var com_roda := nivel_de("leite") > 1
+	_mao.visible = ferramenta == "leite" and not com_roda and not _balde_chao.visible
+	_caixa.visible = ferramenta == "potes"
+	_estante.visible = ferramenta == "ovos"
 	_laco.visible = ferramenta == "corda"
 	_martelo.visible = ferramenta == "martelo"
 	_batida = move_toward(_batida, 0.0, dt * 3.2)
 	_martelo.rotation_degrees.x = -14.0 - 62.0 * sin(_batida * PI)      # a martelada, quando a peça fica pronta
-	_carrinho.visible = ferramenta == "carrinho"
+	_carrinho.visible = ferramenta == "leite" and com_roda
 	var andando := Vector2(jogador.velocity.x, jogador.velocity.z).length()
 	_balanco += andando * dt * 1.6
 	_mao.position.y = -0.62 + sin(_balanco) * 0.018 * minf(andando, 1.0)
 	_mao.rotation.z = sin(_balanco * 0.5) * 0.05
-	_caixa.position.y = -0.55 + sin(_balanco) * 0.012 * minf(andando, 1.0)
+	if _caixa.get_parent() == camera:
+		_caixa.position.y = _onde_caixa.y + sin(_balanco) * 0.012 * minf(andando, 1.0)
+	elif _caixa.visible:
+		_caixa.get_node("roda").rotation.x -= andando * dt / 0.23
 	camera.fov = lerpf(camera.fov, 82.0 if andando > ANDA + 0.5 else 75.0, minf(1.0, dt * 8.0))
 	if _carrinho.visible:
 		_carrinho.get_node("roda").rotation.x -= andando * dt / 0.23
@@ -1401,8 +1555,8 @@ func _process(dt: float) -> void:
 func destino() -> Vector3:
 	var na_venda := VENDA + Vector3(0, 4.7, 1.1)
 	if vendido < 5.0:
-		return na_venda if cargas.balde >= cabe_em("balde") else vaca_em(Vector3(0, 2.2, 0))
-	if tem.has("panela") and potes_feitos == 0 and maxf(cargas.balde, cargas.carrinho) + na_panela >= LITROS_POTE:
+		return na_venda if cargas.leite >= cabe_em("leite") else vaca_em(Vector3(0, 2.2, 0))
+	if tem.has("panela") and potes_feitos == 0 and cargas.leite + na_panela >= LITROS_POTE:
 		return FOGAO + Vector3(0, 3.4, 0.4)
 	return Vector3.ZERO
 
@@ -1416,10 +1570,10 @@ func _mostrar_carga() -> void:
 				f.free()
 		_balde = Formas.balde(_mao, qual)
 		Formas.balde(_balde_chao, qual)
-	Formas.encher(_balde, cargas.balde / cabe_em("balde"))
-	Formas.encher(_balde_chao.get_child(0), fmod(leite, 10.0) / 10.0 if ferramenta == "carrinho" else cargas.balde / cabe_em("balde"))
+	Formas.encher(_balde, cargas.leite / cabe_em("leite"))
+	Formas.encher(_balde_chao.get_child(0), fmod(leite, 10.0) / 10.0 if nivel_de("leite") > 1 else cargas.leite / cabe_em("leite"))
 	for i in 3:
-		(_carrinho.get_node("tampa_%d" % i) as MeshInstance3D).material_override = Malhas.material(Formas.LEITE if cargas.carrinho >= (i + 1) * cabe_em("carrinho") / 3.0 - 0.01 else Formas.ESCURO)
+		(_carrinho.get_node("tampa_%d" % i) as MeshInstance3D).material_override = Malhas.material(Formas.LEITE if cargas.leite >= (i + 1) * cabe_em("leite") / 3.0 - 0.01 else Formas.ESCURO)
 	_mostrar_potes(_potes_mao, na_caixa)
 	_mostrar_potes(_potes_balcao, no_balcao)
 
@@ -1436,12 +1590,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.physical_keycode == KEY_R and movendo:
 			_giro = wrapf(_giro + PI / 2.0, -PI, PI)
 		elif e.physical_keycode == KEY_R and ferramenta == "martelo":
-			if guardados.size() > 1:
-				guardados.append(guardados.pop_front())
+			for i in guardados.count(guardados[0]) if guardados else 0:      # passa por todos os iguais
+				guardados.append(guardados.pop_at(guardados.find(guardados[0])))
 		elif e.physical_keycode == KEY_R:
 			linhas.vira = not linhas.vira
 		elif e.physical_keycode == KEY_E and movendo:
-			por_vaca()
+			_soltar_aqui()
 		elif e.physical_keycode == KEY_E:
 			usar()
 		elif e.physical_keycode == KEY_K and planta.ligada:
@@ -1479,7 +1633,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			if not linhas.rodar(1):
 				_rodar(-1)
 		elif movendo and e.button_index == MOUSE_BUTTON_LEFT:
-			por_vaca()
+			_soltar_aqui()
 		elif movendo and e.button_index == MOUSE_BUTTON_RIGHT:
 			devolver_vaca()
 		elif ferramenta == "martelo":

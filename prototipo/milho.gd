@@ -96,6 +96,11 @@ func _comem() -> Array:
 	return CRIACAO.filter(func(q: String) -> bool: return jogo.linhas.ligada("moinho", q))
 
 
+## Sacas por minuto que as criações ligadas no moinho comem.
+func come_tudo() -> float:
+	return _comem().reduce(func(s: float, q: String) -> float: return s + _gasta(q), 0.0)
+
+
 func _gasta(q: String) -> float:
 	return jogo.linhas.vacas[q] * POR_VACA if jogo.linhas.vacas.has(q) else POR_GALINHEIRO
 

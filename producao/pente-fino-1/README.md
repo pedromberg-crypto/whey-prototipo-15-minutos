@@ -28,7 +28,7 @@ Ordem sugerida: V1, V2, V3, V4, V5.
 
 ### [x] V1. A loja
 
-> **Escolhido pelo Pedro em 31/12/2026: B, A prateleira.** Entra no jogo depois que a Regra fechar o catálogo (R4 a R6).
+> **Escolhido pelo Pedro em 31/12/2026: B, A prateleira.** Já está no jogo. Depois de jogar, o Pedro achou a tela embolada e escolheu, entre 3 modelos novos, **B, Uma prateleira por vez, com 5 máquinas por tela**. É a que está no jogo: ![](opcoes/V1b-venda.png)
 
 ![](prints/01-loja-construcao-e-melhoria-misturadas.png)
 ![](prints/02-loja-ferramentas-misturadas.png)
