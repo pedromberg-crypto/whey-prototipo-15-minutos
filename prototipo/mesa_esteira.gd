@@ -1,0 +1,121 @@
+class_name MesaEsteira
+## A mesa de esferas quando dois ou mais encontros de esteira ficam colados: uma peça só, com o contorno de todos.
+## Medidas e cores iguais às de esteira_mesa (producao/3d/blender/linhas.py).
+
+const LADO := 0.53
+
+
+## Junta os encontros que se encostam, na mesma altura: [[pontos], ...].
+static func grupos(pontos: Array) -> Array:
+	var l := []
+	for p: Vector3 in pontos:
+		var meu := [p]
+		for g: Array in l.duplicate():
+			if g.any(func(o: Vector3) -> bool: return absf(o.y - p.y) < 0.05 and maxf(absf(o.x - p.x), absf(o.z - p.z)) < LADO * 2.0):
+				meu.append_array(g)
+				l.erase(g)
+		l.append(meu)
+	return l
+
+
+static func _contorno(g: Array) -> Array[PackedVector2Array]:
+	var l: Array[PackedVector2Array] = []
+	for p: Vector3 in g:
+		var q := PackedVector2Array([Vector2(p.x - LADO, p.z - LADO), Vector2(p.x + LADO, p.z - LADO), Vector2(p.x + LADO, p.z + LADO), Vector2(p.x - LADO, p.z + LADO)])
+		var resto: Array[PackedVector2Array] = []
+		for o in l:
+			var r := Geometry2D.merge_polygons(q, o)
+			var fora := r.filter(func(x: PackedVector2Array) -> bool: return not Geometry2D.is_polygon_clockwise(x))
+			if fora.size() == 1:
+				q = fora[0]
+			else:
+				resto.append(o)
+		resto.append(q)
+		l = resto
+	return l
+
+
+## A malha, com o zero no primeiro encontro do grupo. Os pés descem até o chão.
+static func criar(g: Array) -> MeshInstance3D:
+	var zero: Vector3 = g[0]
+	var alto := zero.y
+	var f := SurfaceTool.new()
+	var m := SurfaceTool.new()
+	f.begin(Mesh.PRIMITIVE_TRIANGLES)
+	m.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for c in _contorno(g.map(func(p: Vector3) -> Vector3: return p - zero)):
+		_laje(f, c, 0.46, 0.57, Color("2f8580"))
+		_laje(f, _cresce(c, 0.0075), 0.519, 0.541, Color("f1e4c4"))
+		_laje(f, _cresce(c, -0.04), 0.566, 0.578, Color("7d8580"))
+		var dentro := _cresce(c, -0.11)
+		var r := Rect2(c[0], Vector2.ZERO)
+		for p in c:
+			r = r.expand(p)
+		for i in range(floori(r.position.x / 0.13), ceili(r.end.x / 0.13) + 1):
+			for k in range(floori(r.position.y / 0.13), ceili(r.end.y / 0.13) + 1):
+				var p := Vector2(i, k) * 0.13
+				if Geometry2D.is_point_in_polygon(p, dentro):
+					_esfera(m, Vector3(p.x, 0.575, p.y))
+		for i in c.size():
+			var a := (c[i] - c[i - 1]).normalized()
+			var b := (c[(i + 1) % c.size()] - c[i]).normalized()
+			if a.cross(b) > 0.5:      # só nos cantos de fora
+				var p := c[i] - a * 0.04 + b * 0.04
+				_caixa(f, Vector3(p.x, 0.6, p.y), Vector3(0.1, 0.17, 0.1), Color("f2b632"))
+				p = c[i] - a * 0.12 + b * 0.12
+				_caixa(f, Vector3(p.x, (0.48 - alto) / 2.0, p.y), Vector3(0.09, 0.48 + alto, 0.09), Color("4c5a5c"))
+				_caixa(f, Vector3(p.x, 0.045 - alto, p.y), Vector3(0.18, 0.09, 0.18), Color("bdb7a9"))
+	var malha := f.commit()
+	m.commit(malha)
+	Linha3D._peca("esteira_mesa")      # garante os materiais do jogo
+	malha.surface_set_material(0, Fazenda3D._mat["faz_fosco"])
+	malha.surface_set_material(1, Fazenda3D._mat["faz_metal"])
+	var n := MeshInstance3D.new()
+	n.name = "corpo"
+	n.mesh = malha
+	return n
+
+
+static func _cresce(c: PackedVector2Array, d: float) -> PackedVector2Array:
+	var r := Geometry2D.offset_polygon(c, d, Geometry2D.JOIN_MITER)
+	return r[0] if r else c
+
+
+static func _tri(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3, cor: Color) -> void:
+	if (b - a).cross(c - a).dot(n) > 0.0:      # o Godot mostra a face no sentido do relógio
+		var t := b
+		b = c
+		c = t
+	for p: Vector3 in [a, b, c]:
+		s.set_color(cor)
+		s.set_normal(n)
+		s.add_vertex(p)
+
+
+static func _laje(s: SurfaceTool, c: PackedVector2Array, y0: float, y1: float, cor: Color) -> void:
+	var t := Geometry2D.triangulate_polygon(c)
+	for i in range(0, t.size(), 3):
+		var q := [c[t[i]], c[t[i + 1]], c[t[i + 2]]]
+		_tri(s, Vector3(q[0].x, y1, q[0].y), Vector3(q[1].x, y1, q[1].y), Vector3(q[2].x, y1, q[2].y), Vector3.UP, cor)
+		_tri(s, Vector3(q[0].x, y0, q[0].y), Vector3(q[1].x, y0, q[1].y), Vector3(q[2].x, y0, q[2].y), Vector3.DOWN, cor)
+	var gira := -1.0 if Geometry2D.is_polygon_clockwise(c) else 1.0
+	for i in c.size():
+		var a := c[i]
+		var b := c[(i + 1) % c.size()]
+		var d := (b - a).normalized() * gira
+		var n := Vector3(d.y, 0, -d.x)
+		_tri(s, Vector3(a.x, y0, a.y), Vector3(b.x, y0, b.y), Vector3(b.x, y1, b.y), n, cor)
+		_tri(s, Vector3(a.x, y0, a.y), Vector3(b.x, y1, b.y), Vector3(a.x, y1, a.y), n, cor)
+
+
+static func _caixa(s: SurfaceTool, p: Vector3, t: Vector3, cor: Color) -> void:
+	var q := Vector2(p.x, p.z)
+	var h := Vector2(t.x, t.z) / 2.0
+	_laje(s, PackedVector2Array([q - h, q + Vector2(h.x, -h.y), q + h, q + Vector2(-h.x, h.y)]), p.y - t.y / 2.0, p.y + t.y / 2.0, cor)
+
+
+static func _esfera(s: SurfaceTool, p: Vector3) -> void:
+	for i in 6:
+		var a := Vector3(cos(i * TAU / 6.0) * 0.04, 0, sin(i * TAU / 6.0) * 0.04)
+		var b := Vector3(cos((i + 1) * TAU / 6.0) * 0.04, 0, sin((i + 1) * TAU / 6.0) * 0.04)
+		_tri(s, p + a, p + b, p + Vector3(0, 0.028, 0), (a + b + Vector3(0, 0.08, 0)).normalized(), Color("c3ccd0"))

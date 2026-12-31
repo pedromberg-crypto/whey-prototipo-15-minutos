@@ -15,6 +15,8 @@ const CATEGORIAS := [
 	["Entrega", "caminhonete", ["caminhonete", "motor", "cliente", "caminhonete2", "caminhonete3", "conteiner", "doca2"]]]
 
 const TAMANHO := 0.78          # de tudo na tela: letras, ícones, loja e janelas
+const PERTO_NUMERO := 5.5      # a esta distância a máquina mostra o número sozinha
+const MIRA_NUMERO := 16.0      # e até aqui, quando se olha para ela
 const NOMES_S := 2.5           # quanto os nomes das ferramentas ficam à vista depois de trocar
 
 var jogo: Prototipo
@@ -68,10 +70,12 @@ func _ready() -> void:
 	Campo.penumbra(_vivo, Rect2(0, 0.55, 0.45, 0.45), Vector2(0, 1), Vector2(1, 1), 0.62, true)
 	Campo.penumbra(_vivo, Rect2(0.6, 0.35, 0.4, 0.65), Vector2(1, 1), Vector2(0, 1), 0.62, true)
 	for q: String in LUGAR:
-		var v := Campo.coluna(_vivo, -3)
+		var v := Campo.coluna(_vivo, -5)
+		var sinal := Campo.imagem(v, load("res://prototipo/icones/mapa/falta.svg"), Vector2(34, 34))
+		sinal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		for i in 2:
-			Campo.texto(v, "", [26, 17][i], Campo.CLARO, [800, 600][i]).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.visible = false
+			Campo.texto(v, "", [30, 18][i], Campo.CLARO, [800, 600][i]).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.modulate.a = 0.0
 		_placas[q] = v
 	_vivo.add_child(_mira)
 	_ritmo_nome = Campo.texto(_vivo, "", 20, Campo.OURO_LETRA, 700)
@@ -177,33 +181,66 @@ func _atualizar_placas() -> void:
 		_saindo.text = "A fábrica vale %s por minuto. A meta é %s" % [Dados.dinheiro(roundf(jogo.milho.valor() / 100.0) * 100.0), Dados.dinheiro(Milho.META)]
 	else:
 		_saindo.text = "Saindo %d potes por minuto. A meta é %d" % [li.feitos.size(), meta]
-	var ts := _taxas
-	if ts.is_empty():
-		return
+	_atualizar_numeros()
+
+
+## O que cada máquina mostra: onde, quanto por minuto, de quê, o que falta, e se é ela que segura a fábrica.
+## Para outra máquina ter número, é só entrar mais uma nesta lista.
+func _numeros() -> Array:
+	var li := jogo.linhas
 	var onde := {"Leite": li.pecas.get("receptor"), "Ovos": li.pecas.get("deposito"), "Misturador": li.pecas.get("misturador", jogo.fogao()), "Caminhonete": jogo.e2.carro_parado()}
-	var postas: Array[Rect2] = []
+	var l := []
+	for q: String in LUGAR:
+		if onde[q] and _taxas.has(q):
+			l.append({"id": q, "no": onde[q], "valor": _taxas[q], "meta": li.meta(), "de": LUGAR[q][1], "falta": LUGAR[q][0], "pior": q == _pior})
+	return l
+
+
+## De longe, só um sinal na máquina que segura a fábrica. De perto, ou olhando para ela, o número e uma palavra. Uma de cada vez.
+func _atualizar_numeros() -> void:
+	var pode: bool = jogo.ferramenta not in ["martelo", "corda", "cano", "esteira"] and not _faixa.visible
+	var tela := _vivo.size
+	var melhor := ""
+	var nota := INF
+	var vale := {}
+	for x: Dictionary in _numeros() if pode else []:
+		var p: Vector3 = x.no.global_position + Vector3(0, 3.3, 0)
+		if jogo.camera.is_position_behind(p):
+			continue
+		x.longe = _chao_ate(x.no)
+		x.em = jogo.camera.unproject_position(p)
+		var meio := jogo.camera.unproject_position(x.no.global_position + Vector3(0, 1.1, 0)).distance_to(tela / 2.0)
+		vale[x.id] = x
+		var n: float = meio / tela.y + x.longe / 30.0
+		if (x.longe < PERTO_NUMERO or x.longe < MIRA_NUMERO and meio < tela.y * 0.16) and Rect2(Vector2.ZERO, tela).has_point(x.em.clamp(Vector2(0, 90), Vector2(INF, tela.y))) and n < nota:
+			nota = n
+			melhor = x.id
 	for q: String in _placas:
 		var v: VBoxContainer = _placas[q]
-		var n: Node3D = onde[q]
-		var p := n.global_position + Vector3(0, 3.5, 0) if n else Vector3.ZERO
-		var longe := p.distance_to(jogo.camera.global_position)
-		v.visible = n != null and longe < 34.0 and not jogo.camera.is_position_behind(p) and jogo.ferramenta not in ["martelo", "corda", "cano", "esteira"] and not _faixa.visible
+		var x: Dictionary = vale.get(q, {})
+		var aberto := q == melhor
+		var some: bool = x.is_empty() or not aberto and (not x.pior or x.longe > 48.0)
+		v.modulate.a = move_toward(v.modulate.a, 0.0 if some else 1.0, get_process_delta_time() * 6.0)
+		v.visible = v.modulate.a > 0.01 and not x.is_empty()
 		if not v.visible:
 			continue
-		var cor := Campo.OURO_LETRA if q == pior else Campo.CLARO
-		for i in 2:
-			var l: Label = v.get_child(i)
-			l.text = ["%d de %d" % [roundi(ts[q]), meta], LUGAR[q][0 if q == pior else 1]][i]
-			l.add_theme_color_override("font_color", cor)
+		var numero: Label = v.get_child(1)
+		var palavra: Label = v.get_child(2)
+		v.get_child(0).visible = x.pior
+		numero.visible = aberto
+		palavra.visible = aberto
+		if aberto:
+			numero.text = str(roundi(x.valor)) if not x.pior else "%d de %d" % [roundi(x.valor), roundi(x.meta)]
+			palavra.text = x.falta if x.pior else x.de.trim_prefix("no ").trim_prefix("na ") + " por minuto" if x.de.begins_with("de ") else "potes por minuto"
+			for l: Label in [numero, palavra]:
+				l.add_theme_color_override("font_color", Campo.OURO_LETRA if x.pior else Campo.CLARO)
 		v.reset_size()
-		var r := Rect2(jogo.camera.unproject_position(p) - Vector2(v.size.x / 2.0, v.size.y), v.size)
-		r.position.y = maxf(r.position.y, 92.0)      # embaixo da bússola
-		for o in postas:
-			if o.grow(4).intersects(r):
-				r.position.y = o.position.y - r.size.y - 4.0
-		postas.append(r)
-		v.position = r.position
-		v.modulate.a = clampf((34.0 - longe) / 6.0, 0.0, 1.0) * clampf((longe - 3.0) / 2.0, 0.0, 1.0)
+		v.position = Vector2(x.em.x - v.size.x / 2.0, maxf(x.em.y - v.size.y, 92.0))      # embaixo da bússola
+
+
+func _chao_ate(n: Node3D) -> float:
+	var d := n.global_position - jogo.jogador.global_position
+	return Vector2(d.x, d.z).length()
 
 
 ## O que esta ferramenta leva agora: [texto, parte cheia]. Parte negativa: não é de carregar.
@@ -537,10 +574,11 @@ func limpar() -> void:
 
 ## Número que sobe e some, no lugar onde aconteceu.
 func flutuar(t: String, pos: Vector3, cor: Color, esc := 1.0) -> void:
-	if jogo.robo:
+	var longe := jogo.camera.global_position.distance_to(pos)
+	if jogo.robo or longe > (26.0 if t.begins_with("+$") else 11.0):      # de longe não dá para ler: só suja a tela
 		return
 	var l := Malhas.texto(jogo, t, pos + Vector3(randf_range(-0.12, 0.12), 0, 0), int(64 * esc), cor)
-	l.scale = Vector3.ONE * clampf(jogo.camera.global_position.distance_to(pos) / 6.0, 0.25, 1.2)
+	l.scale = Vector3.ONE * clampf(longe / 6.0, 0.25, 4.0)      # do mesmo tamanho na tela, de perto ou de longe
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.shaded = false

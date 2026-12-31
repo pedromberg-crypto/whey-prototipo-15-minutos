@@ -690,7 +690,7 @@ func mexer(parte: float) -> void:
 		na_panela = 0.0
 		mexido = 0.0
 		ritmo = 0.0
-		telas.flutuar("+%d %s de %s" % [n, "pote" if n == 1 else "potes", Dados.dinheiro(feitos[0].valor)], FOGAO + Vector3(0, 1.7, 0.6), Color("fffdf2"), 1.4)
+		telas.flutuar("+%d %s" % [n, "pote" if n == 1 else "potes"] + ("" if tem.has("fabrica") else " de %s" % Dados.dinheiro(feitos[0].valor)), FOGAO + Vector3(0, 1.7, 0.6), Color("fffdf2"), 1.4)
 		if potes_feitos == n:
 			anotar("whey", "Primeiro whey")
 			telas.anunciar("PRIMEIRO WHEY!", "O pote vale $ 50. Aperte E para pegar e leve à venda")
