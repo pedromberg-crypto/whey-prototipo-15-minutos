@@ -9,6 +9,7 @@ var loja := 6.0
 var corre := 1.0      # 0 para só andar
 var muda := 0.0       # 1 para levar a vaca para perto da venda no começo
 var foto := ""
+var de := ""          # de=ordenhadeira ou de=envasadora: começa dali
 var _espera := 0.0
 var _botao := 1
 var _fotos := {}
@@ -25,10 +26,14 @@ var _vendeu := 0.0
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if "=" in a:
-			set(a.get_slice("=", 0), a.get_slice("=", 1) if a.begins_with("foto") else a.get_slice("=", 1).to_float())
+			set(a.get_slice("=", 0), a.get_slice("=", 1) if a.begins_with("foto") or a.begins_with("de=") else a.get_slice("=", 1).to_float())
 	j = Prototipo.new()
 	j.robo = true
 	add_child(j)
+	if de:
+		j.partir_de(de)
+		_vendido = j.vendido
+		_vendeu = j.tempo
 
 
 func _physics_process(dt: float) -> void:

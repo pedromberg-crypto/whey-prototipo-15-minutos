@@ -61,6 +61,11 @@ const COMPRAS := [
 	{"id": "galinheiro2", "onde": "galinheiro", "nome": "Galinheiro nível 2", "preco": 2000.0, "pede": ["vaca2"], "diz": "O dobro de ovos, e o pote com ovo vale o dobro", "alvo": 20.5},
 	{"id": "caminhonete", "nome": "Caminhonete", "preco": 3000.0, "pede": ["vaca2"], "diz": "Leva 24 potes e vende na cidade sem você", "alvo": 22.0},
 	{"id": "envasadora", "nome": "Envasadora", "preco": 4000.0, "pede": ["caminhonete", "galinheiro2"], "diz": "Os potes vão sozinhos para a caminhonete", "alvo": 23.5}]
+## De onde dá para começar, para não repetir o que já está validado. Os números são os de uma partida de verdade que chegou ali.
+const PARTIDAS := {
+	"ordenhadeira": {"nome": "Da ordenhadeira", "tempo": 312.0, "vendido": 1650.0, "potes": 30},
+	"envasadora": {"nome": "Da venda automática", "tempo": 1340.0, "vendido": 20000.0, "potes": 250}}
+const VACA_PRONTA := Vector3(8, 0, -33)      # perto da venda, onde ela costuma estar nessa altura
 const PRIMEIRAS := 7          # quantas compras são da primeira etapa
 const FUTURO := ["Tanque de peixes", "Lavoura", "Galpão e extratora", "Quadro de vagas", "Refinadora", "Encaixotadora"]
 const INGREDIENTES := [
@@ -96,6 +101,8 @@ var tempo := 0.0
 var diamantes := 0
 var ingrediente := ""
 var fim := false
+var partiu := ""             # vazio: do começo
+var preparando := false      # comprando em silêncio o que vem antes do ponto de partida
 var parado := false           # alguma tela na frente
 
 # para o relatório
@@ -801,6 +808,30 @@ func trocar_maquina() -> void:
 	(_maquina.get_node("mangueira_2") as Node3D).visible = false      # a da segunda vaca é mais comprida
 
 
+## Deixa a fazenda como ela estaria logo depois desta compra.
+func partir_de(id: String) -> void:
+	preparando = true
+	partiu = id
+	loja_aberta = true
+	tempo = PARTIDAS[id].tempo
+	_curral.position = VACA_PRONTA
+	for c: Dictionary in COMPRAS:
+		dinheiro = c.preco
+		comprar(c.id)
+		if c.id == id:
+			break
+	ingrediente = "ovo"
+	diamantes = 0
+	dinheiro = 0.0
+	vendido = PARTIDAS[id].vendido
+	potes_feitos = PARTIDAS[id].potes
+	if e2.caminhao != "":
+		e2.entregas = 1
+	diario.clear()
+	preparando = false
+	_mostrar_carga()
+
+
 func escolher(id: String) -> void:
 	ingrediente = id
 	diamantes -= 5
@@ -1071,7 +1102,12 @@ func por_minuto() -> float:
 
 
 func relatorio() -> String:
+	if preparando:
+		return ""
 	var t := "PROTOTIPO DOS 15 MINUTOS\n%s\n\n" % Time.get_datetime_string_from_system(false, true)
+	if partiu:
+		var p: Dictionary = PARTIDAS[partiu]
+		t += "Partiu %s, em %s, já com %s vendidos e %d potes\n" % [p.nome.to_lower(), relogio(p.tempo), Dados.dinheiro(p.vendido), p.potes]
 	for d in diario:
 		var a: Array = COMPRAS.filter(func(c: Dictionary) -> bool: return c.id == d.id)
 		t += "%s  %s%s\n" % [relogio(d.t), d.nome, "   (alvo %s)" % relogio(a[0].alvo * 60.0) if a else ""]

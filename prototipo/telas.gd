@@ -359,6 +359,8 @@ func festa_dinheiro() -> void:
 
 
 func anunciar(titulo: String, linha: String) -> void:
+	if jogo.preparando:
+		return
 	for f in _faixa.get_children():
 		f.queue_free()
 	Estilo.etiqueta(_faixa, titulo, 34, Estilo.VERDE)
@@ -433,7 +435,16 @@ func inicio() -> void:
 	for l: String in ["W A S D ou setas andam, Shift corre, o mouse olha", "Na vaca e na panela: alterne os botões do mouse o mais rápido que puder", "1 a 5 trocam a ferramenta da mão. A corda muda a vaca de lugar", "O rodapé mostra os comandos de cada lugar", "Esc para o jogo, o relógio, e ajusta a velocidade do mouse"]:
 		Estilo.texto(v, "•  " + l, 18, Estilo.TINTA_2)
 	Estilo.texto(v, "Aqui o que se testa é o ritmo. Ainda não tem som.", 16, Estilo.CINZA, false, true)
-	_botao(v, "Começar", Estilo.VERDE, fechar, 24)
+	_botao(v, "Do começo", Estilo.VERDE, fechar, 24)
+	Estilo.texto(v, "Ou pule o que já está validado:", 18, Estilo.TINTA_2, true)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	v.add_child(h)
+	for id: String in Prototipo.PARTIDAS:
+		var b := _botao(h, Prototipo.PARTIDAS[id].nome, Estilo.AZUL, func() -> void:
+			jogo.partir_de(id)
+			fechar(), 20)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 func pausa() -> void:
@@ -529,6 +540,8 @@ static func _na_aba(c: Dictionary, aba: String) -> bool:
 
 ## Depois da ordenhadeira: os 5 diamantes pagam o primeiro ingrediente. Por enquanto, só o ovo.
 func escolha() -> void:
+	if jogo.preparando:
+		return
 	if jogo.robo:
 		jogo.escolher("ovo")
 		return
@@ -574,7 +587,7 @@ func resultado() -> void:
 	for c: Dictionary in Prototipo.COMPRAS:
 		var d: Array = jogo.diario.filter(func(x: Dictionary) -> bool: return x.id == c.id)
 		Estilo.texto(g, c.nome, 18, Estilo.TINTA)
-		Estilo.texto(g, Prototipo.relogio(d[0].t) if d else "não", 18, Estilo.TINTA, true)
+		Estilo.texto(g, Prototipo.relogio(d[0].t) if d else "antes" if jogo.partiu and jogo.tem.has(c.id) else "não", 18, Estilo.TINTA, true)
 		Estilo.texto(g, Prototipo.relogio(c.alvo * 60.0), 18, Estilo.TINTA_2)
 	Estilo.texto(v, "Cliques: %d. Viagens: %d. Andou %d m. Potes: %d, %d com ovo." % [jogo.apertadas, jogo.viagens, jogo.metros, jogo.potes_feitos, jogo.e2.ovos_usados], 17, Estilo.TINTA_2, false, true)
 	if jogo.ocioso > 0.0:
