@@ -1,6 +1,6 @@
-# Modelos da fábrica: lotes 3 a 6
+# Modelos da fábrica: lotes 3 a 7
 
-São 71 modelos em `modelos/fazenda/fabrica/`. A lista, com medida, espaço no terreno e partes, está em [`itens_fabrica.json`](itens_fabrica.json). Para conferir: `python producao/3d/conferir_fabrica.py`. Para refazer: os scripts `lote3.py` a `lote6.py`, em `blender/`.
+São 76 modelos em `modelos/fazenda/fabrica/`. A lista, com medida, espaço no terreno e partes, está em [`itens_fabrica.json`](itens_fabrica.json). Para conferir: `python producao/3d/conferir_fabrica.py`. Para refazer: os scripts `lote3.py` a `lote7.py`, em `blender/`.
 
 Seguem as mesmas regras de cor, material e eixo do [`README.md`](README.md). O número no fim do nome é o nível.
 
@@ -46,3 +46,12 @@ As plantas são modelos à parte (`plantas_milho`, `plantas_soja` e `plantas_ame
 - **`racao` e `racao_*`:** baixar pela escala em y, como no cercado atual.
 - **`telhado`:** é parte solta. Dá para esconder quando a câmera chega perto.
 - **`porteira` e `porteira_*`:** giram no eixo y, com a dobradiça na origem.
+
+## Depósito de ovos
+
+`deposito_ovos_1` a `deposito_ovos_5`, em 2 x 2 m. Guarda os ovos entre o galinheiro e o misturador, e as bocas da esteira ficam no mesmo lugar das do `organizador`.
+
+- **`ovos_1` a `ovos_4`:** um quarto cada, de baixo para cima. Mostre uma por vez conforme enche. Com as quatro escondidas, fica vazio.
+- **Lados à vista:** os ovos aparecem em +x, o lado do letreiro, e em -z, o da saída. No nível 1 aparecem nos quatro lados. Do 2 ao 5, os outros dois lados são fechados.
+- **Ovos da boca da esteira:** fazem parte do `corpo`, como no `organizador`, e aparecem mesmo com o depósito vazio.
+- **Elevador do nível 5:** é fixo, faz parte do `corpo`.
