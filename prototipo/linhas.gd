@@ -39,6 +39,8 @@ const LEITE_ENTRA := Vector3(-4.35, 0, -42.6)
 const SAI_COR := Color("f2b632")
 const ENTRA_COR := Color("3d9bd6")
 const OVO_ENTRA := Vector3(-9.2, 0, -42.6)
+const MESA := 0.5             # metade do lado da mesa em que as esteiras se encontram
+const PONTE := Vector2(0.4, 0.37)      # do cano que passa por cima de outro: metade do trecho alto, e quanto sobe
 const RAMPA := 0.62           # a largura da esteira que sobe até a panela
 
 var jogo: Prototipo
@@ -65,6 +67,7 @@ var _anda := 0.0
 var _pisca := 0.0
 var _moldes: Array[MeshInstance3D] = []
 var _bocas := {}              # o encaixe em cada máquina, com o aviso que aparece com a ferramenta na mão
+var _mesas: Array[Node3D] = []      # onde duas linhas se encontram
 var _espera_de := {}          # o trecho da cozinha, enquanto ninguém ligou nele
 var _na_mao := {}
 
@@ -385,7 +388,7 @@ func construir(l: Dictionary, f: Dictionary, virado: bool) -> String:
 	l.para = f.q
 	if l not in linhas:
 		linhas.append(l)
-	_desenhar(l)
+	_desenhar_todas()
 	if l.para:
 		jogo.anotar("ligou_%s_%s" % [l.de, l.para], "Ligou %s %s à entrada %s" % ["o cano" if l.tipo == "cano" else "a esteira", NOMES[l.de if l.sai else l.para], NOMES[l.para if l.sai else l.de]])
 		if faltam().is_empty() and not jogo.tem.has("fabrica") and base():
@@ -402,9 +405,7 @@ func _guardar(l: Dictionary) -> void:
 	for n: Node in l.nos:
 		n.queue_free()
 	linhas.erase(l)
-	for o in linhas:      # a que derivava desta passa a sair da máquina
-		if _toca(o, l.tipo, l.de, l.sai) or l.para and _toca(o, l.tipo, l.para, not l.sai):
-			_desenhar(o)
+	_desenhar_todas()
 
 
 ## A peça mudou de lugar: as linhas dela voltam para a mão, com o dinheiro.
@@ -473,12 +474,8 @@ func _trilho(l: Dictionary) -> Array[Vector3]:
 	c.append_array(l.pontos)
 	if not _deriva(l, l.de, l.sai):
 		c.push_front(_boca(l.tipo, l.de, l.sai).origin)
-	elif l.tipo == "esteira":
-		c[0] = _ao_lado(c[0], c[1])
 	if l.para and not _deriva(l, l.para, not l.sai):
 		c.append(_boca(l.tipo, l.para, not l.sai).origin)
-	elif l.para and l.tipo == "esteira":
-		c[-1] = _ao_lado(c[-1], c[-2])
 	for i in c.size():
 		c[i].y += Linha3D.ALTO[l.tipo]
 	if not l.sai:
@@ -488,25 +485,154 @@ func _trilho(l: Dictionary) -> Array[Vector3]:
 	return c
 
 
-## A esteira que deriva começa na beira da outra, e não em cima dela.
-static func _ao_lado(p: Vector3, para: Vector3) -> Vector3:
-	return p.move_toward(para, minf(0.5, maxf(p.distance_to(para) - 0.5, 0.0))) - Vector3(0, 0.012, 0)
-
-
-func _desenhar(l: Dictionary) -> void:
-	for n: Node in l.nos:
+## Uma linha nova ou guardada muda as que se juntam, se dividem ou se cruzam com ela.
+func _desenhar_todas() -> void:
+	for n in _mesas:
 		n.queue_free()
+	_mesas.clear()
+	var trilhos: Array = linhas.map(_trilho)
+	var mesas := {}      # em cada esteira, os pontos em que ela passa por uma mesa
+	var pontes := {}     # em cada cano, os pontos em que ele passa por cima de outro
+	for i in linhas.size():
+		mesas[i] = []
+		pontes[i] = []
+		for k in i:
+			if linhas[i].tipo != linhas[k].tipo:
+				continue
+			var juntas := _bocas_juntas(linhas[i], linhas[k])
+			if linhas[i].tipo == "cano":
+				for p: Vector3 in juntas:
+					_por_mesa("cano_juncao", p)
+				for p in _cruzam(trilhos[i], trilhos[k]):
+					if juntas.all(func(o: Vector3) -> bool: return o.distance_to(p) > 0.4):
+						pontes[i].append(p)
+			else:
+				for p: Vector3 in juntas + _cruzam(trilhos[i], trilhos[k]):
+					for de: int in [i, k]:
+						if mesas[de].all(func(o: Vector3) -> bool: return o.distance_to(p) > 0.3):
+							mesas[de].append(p)
+					_por_mesa("esteira_mesa", p)
+	for i in linhas.size():
+		_desenhar(linhas[i], _com_pontes(trilhos[i], pontes[i]), mesas[i])
+
+
+func _por_mesa(peca: String, p: Vector3) -> void:
+	if _mesas.all(func(n: Node3D) -> bool: return n.position.distance_to(p) > 0.3):
+		_mesas.append(Fazenda3D.por(self, "linhas/" + peca, p))
+
+
+## As bocas que as duas linhas dividem, no ponto em que uma sai da outra.
+func _bocas_juntas(a: Dictionary, b: Dictionary) -> Array[Vector3]:
+	var l: Array[Vector3] = []
+	for p: Array in [[a.de, a.sai, a.pontos[0]], [a.para, not a.sai, a.pontos[-1]]]:
+		if p[0] and _toca(b, a.tipo, p[0], p[1]):
+			l.append(p[2])
+	return l
+
+
+## Onde dois caminhos se cruzam no chão. O trecho que sobe para a panela não conta.
+static func _cruzam(a: Array[Vector3], b: Array[Vector3]) -> Array[Vector3]:
+	var l: Array[Vector3] = []
+	for i in a.size() - 1:
+		for k in b.size() - 1:
+			if maxf(a[i].y, a[i + 1].y) > 0.7 or maxf(b[k].y, b[k + 1].y) > 0.7:
+				continue
+			var p: Variant = Geometry2D.segment_intersects_segment(Vector2(a[i].x, a[i].z), Vector2(a[i + 1].x, a[i + 1].z), Vector2(b[k].x, b[k].z), Vector2(b[k + 1].x, b[k + 1].z))
+			if p != null:
+				l.append(Vector3(p.x, 0, p.y))
+	return l
+
+
+## O cano mais novo passa por cima. Sem espaço para subir e descer, os dois se encontram em uma peça de junção.
+func _com_pontes(c: Array[Vector3], pontes: Array) -> Array[Vector3]:
+	var r: Array[Vector3] = [c[0]]
+	for i in c.size() - 1:
+		var a := c[i]
+		var b := c[i + 1]
+		var d := (b - a).normalized()
+		var longe := a.distance_to(b)
+		var onde: Array[float] = []
+		for p: Vector3 in pontes:
+			var q := Vector3(p.x, a.y, p.z)
+			if absf(d.y) < 0.05 and Geometry3D.get_closest_point_to_segment(q, a, b).distance_to(q) < 0.02:
+				if a.distance_to(q) > 1.1 and b.distance_to(q) > 1.1:
+					onde.append(a.distance_to(q))
+				else:
+					_por_mesa("cano_juncao", p)
+		onde.sort()
+		for k in onde.size():
+			if k == 0 or onde[k] - onde[k - 1] > 1.8:
+				r.append(a + d * (onde[k] - PONTE.x - PONTE.y))
+				r.append(a + d * (onde[k] - PONTE.x) + Vector3(0, PONTE.y, 0))
+			if k == onde.size() - 1 or onde[k + 1] - onde[k] > 1.8:
+				r.append(a + d * (onde[k] + PONTE.x) + Vector3(0, PONTE.y, 0))
+				r.append(a + d * (onde[k] + PONTE.x + PONTE.y))
+		r.append(b)
+	return r
+
+
+## Os pedaços da esteira entre uma mesa e outra.
+static func _pedacos(c: Array[Vector3], mesas: Array) -> Array:
+	var cortes: Array[float] = []
+	for p: Vector3 in mesas:
+		var s := 0.0
+		var melhor := INF
+		var onde := 0.0
+		for i in c.size() - 1:
+			var q := Geometry3D.get_closest_point_to_segment(Vector3(p.x, c[i].y, p.z), c[i], c[i + 1])
+			if q.distance_to(Vector3(p.x, c[i].y, p.z)) < melhor - 0.01:
+				melhor = q.distance_to(Vector3(p.x, c[i].y, p.z))
+				onde = s + c[i].distance_to(q)
+			s += c[i].distance_to(c[i + 1])
+		cortes.append(onde)
+	cortes.sort()
+	var l := []
+	var de := 0.0
+	for s: float in cortes + [_comprido(c) + MESA]:
+		if s - MESA - de > 0.2:      # menos que isso fica escondido na boca ou na mesa
+			l.append(_entre(c, de, s - MESA))
+		de = maxf(de, s + MESA)
+	return l
+
+
+static func _entre(c: Array[Vector3], de: float, ate: float) -> Array[Vector3]:
+	var l: Array[Vector3] = [_no_trilho(c, de)]
+	var s := 0.0
+	for i in range(1, c.size() - 1):
+		s += c[i - 1].distance_to(c[i])
+		if s > de + 0.01 and s < ate - 0.01:
+			l.append(c[i])
+	l.append(_no_trilho(c, ate))
+	return l
+
+
+func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array) -> void:
 	var pontas := [not _deriva(l, l.de, l.sai), l.para != "" and not _deriva(l, l.para, not l.sai)]
 	if not l.sai:
 		pontas.reverse()
-	var n := Linha3D.criar(l.tipo, _trilho(l), pontas, RAMPA, l.para != "")
-	add_child(n)
+	var chave := str([c, mesas, pontas, l.para])
+	if l.get("chave", "") == chave:      # esta não mudou
+		return
+	l.chave = chave
+	for n: Node in l.nos:
+		n.queue_free()
+	var n := Formas.grupo(self)
 	l.nos = [n]
-	l.trilho = n.caminho
+	l.partes = []
+	l.trilho = c
 	if l.tipo == "cano":
-		for p: Array in [[l.de, l.sai, l.pontos[0]], [l.para, not l.sai, l.pontos[-1]]]:
-			if p[0] and _deriva(l, p[0], p[1]):
-				Fazenda3D.por(n, "linhas/cano_juncao", p[2])
+		l.partes.append(Linha3D.criar("cano", c, pontas, RAMPA, l.para != ""))
+	else:
+		for p: Array[Vector3] in _pedacos(c, mesas):
+			l.partes.append(Linha3D.criar("esteira", p, [false, false], RAMPA))
+		if l.partes:
+			var t: Array[Vector3] = [c[0]]
+			for p: Linha3D in l.partes:
+				t.append_array(p.caminho)
+			t.append(c[-1])
+			l.trilho = t
+	for p: Linha3D in l.partes:
+		n.add_child(p)
 	if l.para == "":
 		Malhas.esfera(n, 0.24, l.pontos[-1] + Vector3(0, Linha3D.ALTO[l.tipo], 0), Color("f08a24"))
 	elif l.tipo == "esteira":      # os ovos. O leite aparece nas janelas do cano
@@ -556,7 +682,8 @@ func _process(dt: float) -> void:
 		return
 	for l in linhas:
 		if l.para and _passa(l):      # sem nada para levar, a correia e o leite param
-			l.nos[0].andar(dt * CORRE)
+			for p: Linha3D in l.partes:
+				p.andar(dt * CORRE)
 			l.andou = l.get("andou", 0.0) + dt * CORRE
 		if l.para and l.tipo == "esteira":
 			var vai: Node3D = l.nos[0].get_node("vai")
