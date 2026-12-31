@@ -164,6 +164,11 @@ anel(p, -0.455, 0.19, 0.05, TEAL, 16)
 anel(p, -0.41, 0.15, 0.04, OURO)
 parafusos(p, -0.455, 0.165)
 grava("cano_flange", {"corpo": p})
+p = Peca()      # onde um cano nasce no meio do outro
+p.torno([(0.02, -0.19, TEAL), (0.13, -0.17, TEAL), (0.2, -0.06, TEAL), (0.215, -0.05, OURO), (0.215, 0.05, OURO), (0.2, 0.06, TEAL), (0.13, 0.17, TEAL), (0.05, 0.2, OURO), (0.05, 0.25, OURO), (0.0, 0.25, OURO)], 0, Y0, 0, n=16)
+p.cx((0.34, 0.12, 0.34), CONC, 0, 0.06, 0, q=0.018, v=0.03)
+p.cx((0.12, 0.12, 0.12), ACO, 0, 0.15, 0)
+grava("cano_juncao", {"corpo": p})
 
 
 # ------------------------------------------------------------------ entradas e saídas das máquinas
