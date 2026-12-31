@@ -127,6 +127,9 @@ func _marcas() -> Array:
 	var l := [{"pos": Prototipo.VENDA, "icone": "venda"}]
 	if not jogo.sem_vaca:
 		l.append({"pos": jogo.vaca_em(Vector3.ZERO), "icone": "vaca"})
+	if jogo.planta.ligada:      # são muitas: a bússola marca só o começo de cada linha
+		for x in jogo.planta.faixas:
+			l.append({"pos": jogo.linhas.pecas[x.doca].position, "icone": "caminhao"})
 	for q: String in jogo.linhas.vacas:
 		l.append({"pos": jogo.linhas.pecas[q].position, "icone": "vaca"})
 	if jogo.tem.has("panela"):
@@ -362,7 +365,7 @@ func _atualizar_acao() -> void:
 	var m := jogo.melhoria_aqui()
 	if m:
 		var falta: float = jogo.preco(m) - jogo.dinheiro
-		cs.append(["Segure T", "%s: %s" % [m.nome, Dados.dinheiro(jogo.preco(m))]] if falta <= 0.0 else ["", "%s: faltam %s" % [m.nome, Dados.dinheiro(ceilf(falta))]])
+		cs.append(["Segure T", m.nome] if m.id == "nivel" else ["Segure T", "%s: %s" % [m.nome, Dados.dinheiro(jogo.preco(m))]] if falta <= 0.0 else ["", "%s: faltam %s" % [m.nome, Dados.dinheiro(ceilf(falta))]])
 		if m.id == "mais_vaca" and _taxas and _taxas["Leite"] > _taxas["Misturador"] + 1.0:
 			cs.append(["", "Já sobra leite: %d, e os misturadores aguentam %d" % [roundi(_taxas["Leite"]), roundi(_taxas["Misturador"])]])
 	if str(cs) != _acao_era:
@@ -389,7 +392,7 @@ func _centro(c: Control, y: float) -> void:
 func _process(dt: float) -> void:
 	_vivo.visible = not jogo.parado
 	_placar.visible = not jogo.parado or _qual == "loja"
-	_dinheiro.text = Dados.dinheiro(floorf(jogo.dinheiro))
+	_dinheiro.text = "Dinheiro livre" if jogo.livre else Dados.dinheiro(floorf(jogo.dinheiro))
 	_conta_t -= dt
 	if _conta_t <= 0.0:      # as contas da fábrica passam por todas as linhas: cinco vezes por segundo basta
 		_conta_t = 0.2
@@ -408,6 +411,8 @@ func _process(dt: float) -> void:
 		return
 	_atualizar_placas()
 	_atualizar_paradas()
+	if jogo.planta.ligada:
+		_saindo.visible = true
 	_nomes_t -= dt
 	_atualizar_mao()
 	_atualizar_guardados()
@@ -426,6 +431,8 @@ func _process(dt: float) -> void:
 
 ## O que buscar agora, embaixo do dinheiro.
 func _diz_meta() -> String:
+	if jogo.planta.ligada:
+		return _diz_completa()
 	var solto := jogo.linhas.faltam() if jogo.tem.has("deposito") else []
 	if jogo.guardados and _qual != "loja":
 		return "Falta escolher o lugar: %s" % Prototipo.compra(jogo.escolhido()).nome
@@ -459,6 +466,8 @@ func _comandos() -> Array:
 		return [["E", "Pôr aqui" + (": pote +%d%% com este capim" % c if jogo.tem.has("ordenhadeira") else "")] if jogo.cabe_aqui else ["", "Aqui não cabe"], ["R", "Girar"], ["Botão direito", "Devolver ao lugar"]]
 	var f := jogo.ferramenta
 	var cs := []
+	if jogo.alvo == "quadro":
+		return [["E", "Contratar ou dispensar a equipe"]]
 	if jogo.linhas.tipo_na_mao() and jogo.alvo not in ["venda", "porta"]:
 		return jogo.linhas.comandos()
 	if f == "martelo" and jogo.alvo not in ["venda", "porta"]:
@@ -469,6 +478,8 @@ func _comandos() -> Array:
 		if jogo.da_para_mudar(jogo.alvo):
 			cs.append(["E", "Mudar de lugar"])
 		return cs if cs else [["", "Olhe para uma construção para mudar de lugar"]]
+	if Maquinas.e_copia(jogo.alvo):
+		return jogo.planta.comandos(jogo.alvo) + ([["E", "Levar para outro lugar, com as ligações"]] if f == "corda" else [])
 	if Linhas.tipo_de(jogo.alvo) in ["lavoura", "silo", "moinho", "extratora", "conteiner"]:
 		if f == "corda":
 			return [["E", "Levar para outro lugar"]]
@@ -668,7 +679,7 @@ func fechar() -> void:
 
 
 func esc() -> void:
-	if _qual in ["loja", "pausa", "encomendas"]:
+	if _qual in ["loja", "pausa", "encomendas", "arvore", "equipe"]:
 		fechar()
 	elif _qual == "":
 		pausa()
@@ -690,6 +701,9 @@ func inicio() -> void:
 		Estilo.texto(v, "•  " + l, 18, Estilo.TINTA_2)
 	Estilo.texto(v, "Aqui o que se testa é o ritmo.", 16, Estilo.CINZA, false, true)
 	_botao(v, "Do começo", Estilo.VERDE, fechar, 24)
+	_botao(v, "Fazenda completa, com tudo ligado", Color("8a5a00"), func() -> void:
+		fechar()
+		jogo.partir_completa(), 22)
 	Estilo.texto(v, "Ou pule o que já está validado:", 18, Estilo.TINTA_2, true)
 	var h := GridContainer.new()
 	h.columns = 2
@@ -701,6 +715,115 @@ func inicio() -> void:
 			jogo.partir_de(id)
 			fechar(), 20)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+## O resumo da fazenda completa: o total e a linha de produção da máquina na mira, ou da faixa em que o jogador está.
+func _diz_completa() -> String:
+	var pl := jogo.planta
+	var t := pl.total_previsto()
+	_saindo.text = "Saindo agora: %d potes por minuto\nK: habilidades   J: equipe" % roundi(pl.total_agora())
+	var qual := jogo.alvo.trim_suffix("_b") if Maquinas.e_copia(jogo.alvo) else ""
+	var perto := 12.0
+	if qual == "":
+		for q: String in pl.fichas:
+			var d := Vector2(jogo.linhas.pecas[q].position.x - jogo.jogador.position.x, jogo.linhas.pecas[q].position.z - jogo.jogador.position.z).length()
+			if d < perto:
+				perto = d
+				qual = q
+	var diz := "A fazenda toda: até %d potes, %s por minuto" % [roundi(t.potes), Dados.dinheiro(roundf(t.valor))]
+	if t.salario > 0.0:
+		diz += ", menos %s de salários" % Dados.dinheiro(t.salario)
+	if qual:
+		var g := pl.grupo_de(qual)
+		var p := pl.previsto(g)
+		diz += "\n%s: até %d potes, %s por minuto. Quem segura: %s" % [pl.nome_do_grupo(g), roundi(p.potes), Dados.dinheiro(roundf(p.valor)), p.segura]
+	return diz
+
+
+## As 12 habilidades do jogo original. Clicar liga ou desliga, e o total muda na hora.
+func arvore() -> void:
+	var pl := jogo.planta
+	var v := _abrir("arvore", "Árvore de habilidades", 1080)
+	var conta := Estilo.texto(v, "", 22, Estilo.TINTA, true)
+	var sem := pl.skill.duplicate()
+	pl.skill.clear()
+	var base := pl.total_previsto()
+	pl.skill = sem
+	var escreve := func() -> void:
+		var t := pl.total_previsto()
+		conta.text = "Sem nenhuma: %d potes, %s por minuto.   Com as ligadas: %d potes, %s por minuto (%+d%%)" % [roundi(base.potes), Dados.dinheiro(roundf(base.valor)), roundi(t.potes), Dados.dinheiro(roundf(t.valor)), roundi((t.valor / maxf(base.valor, 1.0) - 1.0) * 100.0)]
+	escreve.call()
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	v.add_child(h)
+	for ramo: Array in Maquinas.SKILLS:
+		var c := VBoxContainer.new()
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.custom_minimum_size.x = 340
+		c.add_theme_constant_override("separation", 6)
+		h.add_child(c)
+		Estilo.texto(c, ramo[0], 22, Estilo.TINTA, true)
+		for s: Array in ramo[1]:
+			var b := _botao(c, "", Estilo.CINZA, func() -> void: pass, 19)
+			var pinta := func() -> void:
+				b.text = ("Ligada: " if pl.skill.has(s[0]) else "") + s[1]
+				Estilo.botao(b, Estilo.VERDE if pl.skill.has(s[0]) else Estilo.AZUL if s[3] == "" else Estilo.CINZA, 19)
+			pinta.call()
+			b.disabled = s[3] != ""
+			b.pressed.connect(func() -> void:
+				pl.trocar_skill(s[0])
+				pinta.call()
+				escreve.call())
+			Estilo.texto(c, s[2] + {"": "", "preco": ". Entra junto com os preços", "falta": ". Isso ainda não existe aqui"}[s[3]], 15, Estilo.TINTA_2, false, true)
+	_botao(v, "Voltar", Estilo.VERDE, fechar)
+
+
+## O quadro de vagas: em cada linha de produção, quem trabalha nela. Clicar contrata ou dispensa, e a conta muda na hora.
+func equipe() -> void:
+	var pl := jogo.planta
+	var v := _abrir("equipe", "Quadro de vagas", 1180)
+	Estilo.texto(v, "Cada pessoa trabalha em uma linha e recebe por minuto. O ganho só aparece se ela ajudar a parte que segura a linha.", 18, Estilo.TINTA_2, false, true)
+	var total := Estilo.texto(v, "", 20, Estilo.TINTA, true)
+	var g := GridContainer.new()
+	g.columns = Maquinas.EQUIPE.size() + 2
+	g.add_theme_constant_override("h_separation", 12)
+	g.add_theme_constant_override("v_separation", 7)
+	v.add_child(g)
+	Estilo.texto(g, "", 18)
+	for f: String in Maquinas.EQUIPE:
+		var x: Dictionary = Maquinas.EQUIPE[f]
+		var c := VBoxContainer.new()
+		c.custom_minimum_size.x = 176
+		g.add_child(c)
+		Estilo.texto(c, x.nome, 20, Estilo.TINTA, true)
+		Estilo.texto(c, "%s. %s por minuto" % [x.diz, Dados.dinheiro(x.paga)], 14, Estilo.TINTA_2, false, true)
+	Estilo.texto(g, "Sobra por minuto", 18, Estilo.TINTA, true)
+	var contas: Array[Label] = []
+	var escreve := func() -> void:
+		var t := pl.total_previsto()
+		total.text = "A fazenda toda: %s por minuto, menos %s de salários. Sobram %s" % [Dados.dinheiro(roundf(t.valor)), Dados.dinheiro(t.salario), Dados.dinheiro(roundf(t.valor - t.salario))]
+		for i in contas.size():
+			var p := pl.previsto(pl.grupo_de(pl.faixas[i].pecas[0]))
+			contas[i].text = Dados.dinheiro(roundf(p.valor - p.salario))
+	for i in pl.faixas.size():
+		var nome := Estilo.texto(g, "%s\n%s" % [pl.faixas[i].nome, pl.faixas[i].diz], 15, Estilo.TINTA, true, true)
+		nome.custom_minimum_size.x = 210
+		for f: String in Maquinas.EQUIPE:
+			var tem_posto := pl.posto(i, f) != ""
+			var b := _botao(g, "", Estilo.CINZA, func() -> void: pass, 17)
+			var pinta := func() -> void:
+				var esta: bool = pl.equipe.has("%d:%s" % [i, f])
+				b.text = "Sem serviço aqui" if not tem_posto else "Dispensar" if esta else "Contratar"
+				Estilo.botao(b, Estilo.CINZA if not tem_posto else Estilo.VERDE if esta else Estilo.AZUL, 17)
+			pinta.call()
+			b.disabled = not tem_posto
+			b.pressed.connect(func() -> void:
+				pl.contratar(i, f)
+				pinta.call()
+				escreve.call())
+		contas.append(Estilo.texto(g, "", 19, Estilo.TINTA, true))
+	escreve.call()
+	_botao(v, "Voltar", Estilo.VERDE, fechar)
 
 
 func pausa() -> void:

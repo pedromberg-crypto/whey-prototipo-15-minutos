@@ -16,6 +16,10 @@ func _ready() -> void:
 	j.direto = true
 	add_child(j)
 	await _fis(10)
+	if parte == "completa":
+		await _completa()
+		get_tree().quit()
+		return
 	if parte == "cresce":
 		await _cresce()
 		get_tree().quit()
@@ -521,3 +525,108 @@ func _foto(nome: String) -> void:
 	await RenderingServer.frame_post_draw
 	if pasta:
 		get_viewport().get_texture().get_image().save_jpg(pasta.path_join(nome + ".jpg"))
+
+
+## A fazenda completa: as cinco linhas, as placas, mudar nível, mudar de lugar com as ligações e a árvore.
+func _completa() -> void:
+	j.telas.fechar()
+	await j.partir_completa()
+	var li := j.linhas
+	var pl := j.planta
+	await _fis(60 * 14)
+	await _ver(Vector3(-4, 0.1, -27), Vector3(-4, 3, 0), "f1_frente")
+	await _ver(Vector3(29, 0.1, -18), Vector3(33.6, 1.5, -6), "f2_caminhao")
+	await _ver(Vector3(28, 0.1, 5), Vector3(33.6, 1.5, 0), "f3_misturador")
+	await _ver(Vector3(33, 0.1, 27), Vector3(29, 1.5, 19), "f4_curral5")
+	await _ver(Vector3(44, 0.1, 40), Vector3(30, 1, 33), "f5_milho")
+	j.jogador.position = Vector3(-4, 26, -34)
+	j.camera.rotation.x = -0.75
+	j.jogador.rotation.y = PI
+	j.set_process(false)
+	await _foto("f6_de_cima")
+	j.set_process(true)
+	await _ver(Vector3(41, 0.1, -3), Vector3(34.6, 1.5, -3.5), "n1_refinadora")
+	await _ver(Vector3(28.5, 0.1, -13), Vector3(33.6, 1.2, -15.5), "n2_encaixotadora")
+	await _ver(Vector3(19, 0.1, -20), Vector3(14.2, 1.2, -13), "n3_caixas")
+	await _ver(Vector3(24, 0.1, -30), Vector3(26, 2, -12), "n4_frente")
+	var bateu := {}
+	for d: String in pl.fichas:      # nenhum caminhão pode passar por dentro de máquina ou da vaga de outro
+		var fd: Dictionary = pl.fichas[d]
+		if fd.tipo != "doca":
+			continue
+		var era := [fd.caminhao, fd.s]
+		fd.caminhao = "viajando"
+		for k in 120:
+			fd.s = k * 0.05
+			pl._dirigir(d, 0.05)
+			if not fd.carro.visible:
+				continue
+			var p: Vector3 = fd.carro.global_position
+			for o: String in li.pecas:
+				if o != d and maxf(absf(li.pecas[o].position.x - p.x), absf(li.pecas[o].position.z - p.z)) < Linhas.tam(o) / 2.0 + 0.9:
+					bateu[d + " em " + o] = p.round()
+				if o != d and "#" in o and pl.fichas[o].tipo == "doca":
+					var c: Vector3 = li.pecas[o].to_local(p) + Vector3(0, 0, 5.4)
+					if absf(c.x) < 2.4 and absf(c.z) < 4.8:
+						bateu[d + " na vaga de " + o] = p.round()
+		fd.caminhao = era[0]
+		fd.s = era[1]
+	print("CAMINHÕES bateram ", bateu)
+	await _ver(Vector3(-27, 0.1, 26), Vector3(-25, 1, 33), "p1_soja")
+	await _ver(Vector3(-21.5, 0.1, 40), Vector3(-22.5, 0.8, 36.5), "p2_peixe")
+	await _ver(Vector3(-22, 0.1, 47), Vector3(-25, 1.2, 43), "p3_amendoim")
+	await _ver(Vector3(24, 0.1, 13.5), Vector3(19.2, 1.4, 13.3), "p4_organizador")
+	await _ver(Vector3(-13.5, 0.1, -27), Vector3(-15.5, 1.5, -32), "p5_vagas")
+	await _mira(Vector3(-13.5, 0, -28.7), Vector3(-13.5, 1.3, -31))
+	print("QUADRO ", j.alvo, " ", j.telas._comandos())
+	for f: String in Maquinas.EQUIPE:
+		pl.contratar(5, f)
+		pl.contratar(6, f)
+	await _ver(Vector3(-29, 0.1, 27), Vector3(-27, 1, 33), "p6_equipe")
+	j.telas.equipe()
+	await _foto("p7_quadro")
+	j.telas.fechar()
+	j.jogador.position = Vector3(-22, 20, 20)
+	j.camera.rotation.x = -0.85
+	j.jogador.rotation.y = PI
+	j.set_process(false)
+	await _foto("p8_canto")
+	j.set_process(true)
+	var q: String = pl.faixas[0].pecas[5]      # a envasadora da linha 1
+	await _mira(li.pecas[q].position + Vector3(3, 0, 0.4), li.pecas[q].position + Vector3(0, 1.2, 0))
+	print("NA MIRA ", j.alvo, " ", j.melhoria_aqui(), " ", j.telas._comandos())
+	await _foto("f7_envasadora")
+	j.comprar("nivel")
+	await _fis(20)
+	print("NÍVEL ", pl.fichas[q].nivel)
+	await _foto("f8_subiu")
+	# levar o depósito para o lado, com a corda: as esteiras vão junto
+	q = pl.faixas[0].pecas[3]
+	var antes: Vector3 = li.pecas[q].position
+	var quantas := li.linhas.size()
+	j.soltar(q)
+	await _mira(antes + Vector3(1.0, 0, 4.6), antes + Vector3(1.0, 0, 0))
+	await _fis(4)
+	print("CABE ", j.cabe_aqui, " em ", li.pecas[q].position)
+	j.por_vaca()
+	await _fis(20)
+	print("MUDOU ", antes, " para ", li.pecas[q].position, " linhas ", quantas, " ", li.linhas.size(), " falta '", pl.falta(q), "' aviso ", j.telas._aviso.text)
+	await _ver(li.pecas[q].position + Vector3(4, 0, 6), li.pecas[q].position, "f9_mudou")
+	j.pegar("esteira")
+	await _ver(Vector3(-28, 0.1, 6), Vector3(-34, 1, 6), "f10_esteira_na_mao")
+	var t := Time.get_ticks_usec()
+	for i in 60:
+		await get_tree().process_frame
+	print("COM A ESTEIRA NA MÃO, ms por quadro ", (Time.get_ticks_usec() - t) / 60000.0)
+	j.pegar("corda")
+	t = Time.get_ticks_usec()
+	for i in 60:
+		await get_tree().process_frame
+	print("SEM, ms por quadro ", (Time.get_ticks_usec() - t) / 60000.0)
+	j.telas.arvore()
+	pl.trocar_skill("reguladas")
+	j.telas.arvore()
+	await _foto("f11_arvore")
+	pl.trocar_skill("reguladas")
+	j.telas.fechar()
+	print("COMPLETA pronta")

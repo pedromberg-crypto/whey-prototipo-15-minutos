@@ -46,9 +46,9 @@ var cons := [
 	{"nome": "Contêiner", "lote": 6, "tem": 0, "faz": "encomendas que pagam até o dobro", "preco": 80000, "n": 1, "max": 1, "fotos": ["fabrica/conteiner"], "mel": []}]
 ## As famílias de ferramenta: [nome, quanto leva, foto, tamanho na tela, preço].
 var fams := [
-	{"nome": "Leite", "un": "L", "n": 2, "v": [["Balde de 5 L", 5, "balde", 0.62, 0], ["Balde de 10 L", 10, "balde", 0.78, 15], ["Carrinho com latões", 30, "carrinho", 0.92, 60], ["Carrinho de 60 L", 60, "carrinho", 1.08, 800]]},
-	{"nome": "Potes", "un": "potes", "n": 1, "v": [["Caixa de 6", 6, "caixa", 0.66, 0], ["Caixa de 12", 12, "caixa12", 0.84, 500], ["Caixa alta de 24", 24, "caixa24", 0.9, 2500], ["Carrinho de 48", 48, "caixa48", 1.08, 15000]]},
-	{"nome": "Ovos", "un": "ovos", "n": 0, "v": [["Cesta de 6", 6, "cesta", 0.66, 0], ["Cesta de 12", 12, "cesta", 0.84, 500], ["Cesta dupla de 24", 24, "cesta24", 0.96, 2500], ["Carrinho de 48", 48, "cesta48", 1.08, 9000]]}]
+	{"nome": "Leite", "un": "L", "n": 2, "v": [["Balde de 5 L", 5, "balde", 0.62, 0], ["Balde de 10 L", 10, "balde", 0.78, 15], ["Carrinho com latões", 30, "carrinho", 0.92, 60], ["Carrinho de 60 L", 60, "inicio/leite_60", 1.0, 800]]},
+	{"nome": "Potes", "un": "potes", "n": 1, "v": [["Caixa de 6", 6, "inicio/potes_1", 0.66, 0], ["Caixa de 12", 12, "inicio/potes_2", 0.84, 500], ["Caixa alta de 24", 24, "inicio/potes_3", 0.92, 2500], ["Carrinho de 48", 48, "inicio/potes_4", 1.12, 15000]]},
+	{"nome": "Ovos", "un": "ovos", "n": 0, "v": [["Cartela de 6", 6, "inicio/ovos_1", 0.62, 0], ["Cartela com alça de 12", 12, "inicio/ovos_2", 0.84, 500], ["Armário de 24", 24, "inicio/ovos_3", 0.96, 2500], ["Estante de 48", 48, "inicio/ovos_4", 1.12, 9000]]}]
 var voce := [{"nome": "Mão firme", "diz": "Cada clique tira o dobro de leite", "preco": 15, "tem": true, "foto": "mao"}, {"nome": "Banquinho", "diz": "Sentado, cada clique tira o dobro de novo", "preco": 50, "tem": false, "foto": "banco"}]
 
 var dinheiro := 14000
@@ -125,7 +125,10 @@ func _fotografar() -> void:
 	Vitrine.palco(v, c)
 	v.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(v)
-	var ids := ["balde", "carrinho", "caixa", "caixa12", "caixa24", "caixa48", "cesta", "cesta24", "cesta48", "banco"]
+	var ids := ["balde", "carrinho", "inicio/leite_60", "banco"]
+	var lugares: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://modelos/fazenda/inicio/lugares_mao.json"))
+	for k in range(1, 5):
+		ids.append_array(["inicio/potes_%d" % k, "inicio/ovos_%d" % k])
 	for x: Dictionary in cons:
 		for q: String in x.fotos:
 			if q not in ids:
@@ -133,15 +136,13 @@ func _fotografar() -> void:
 	for id: String in ids:
 		var n := Node3D.new()
 		v.add_child(n)
-		if id == "caixa12":
-			Formas.caixote(n)
-			for k in 12:
-				Formas.pote(n, Vector3(-0.21 + (k % 4) * 0.14, 0.05, -0.14 + (k / 4) * 0.14)).scale = Vector3.ONE * 0.36
-		elif id.begins_with("caixa") and id != "caixa" or id.begins_with("cesta") and id != "cesta":      # provisório: a forma certa sai do item V2
-			var tipo := id.left(5)
-			for i in 2 if id.ends_with("24") else 4:
-				var g := Formas.grupo(n, Vector3(0, 0.19 * i, 0) if tipo == "caixa" and id.ends_with("24") else Vector3(0.0 if tipo == "caixa" else 0.55 * (i % 2), 0.19 * (i % 2) if tipo == "caixa" else 0.0, 0.56 * (i / 2)))
-				Vitrine.montar(g, tipo)
+		if id.begins_with("inicio/potes_") or id.begins_with("inicio/ovos_"):
+			var g := Fazenda3D.por(n, id)
+			var l: Dictionary = lugares[id.trim_prefix("inicio/")]
+			for k in l.lugares.size():
+				var pt := Vector3(l.lugares[k][0], l.lugares[k][1], l.lugares[k][2])
+				var x := Formas.pote(g, pt) if "potes" in id else Fazenda3D.por(g, "inicio/ovo_caipira" if k % 5 in [1, 3] else "inicio/ovo_em_pe", pt)
+				x.scale = Vector3.ONE * float(l.escala)
 		elif "/" in id:
 			var m := Fazenda3D.por(n, id)
 			if m.has_node("leite"):

@@ -1,0 +1,1096 @@
+class_name Maquinas
+extends Node
+## As construções numeradas: quantas cópias o jogador quiser, cada uma com o seu nível, o seu estoque e o seu limite.
+## O nome de cada uma é tipo#número ("misturador#3"). Os canos e as esteiras são os de linhas.gd; aqui fica o que passa por eles.
+## Cada máquina só recebe o que chega pelas linhas dela. Por isso dá para ter fábricas separadas lado a lado.
+
+const NIVEIS := 5
+const PASSO_S := 0.1
+const LEITE_VACA := 120.0     # litros por minuto
+const RACAO_VACA := 1.0       # sacas por minuto
+const RACAO_GRANJA := 5.0
+const RACAO := 1.5
+const HIPER := 300.0
+const VIAGEM_S := 12.0        # da doca à cidade e de volta
+const BALDE_S := 5.0          # o que passou no último minuto, de 5 em 5 segundos
+const BALDES := 12
+const CARGA_S := [2.0, 3.0, 4.0, 6.0, 8.0]      # potes por segundo do palete para o caminhão
+const REFINO := 0.8           # 5 potes entram na refinadora e saem 4
+const NOBRE := 2.0            # e cada um vale o dobro
+const NA_CAIXA := 1.1         # o pote que vai em caixa fechada vale 10% a mais
+const APERTA := 2.0           # e o caminhão leva o dobro deles
+const SELECAO := 1.15         # o pote com ovo selecionado vale 15% a mais
+const SOJA_POTES := 2.0       # potes de proteína vegetal por saca de soja
+const VEGETAL := 120.0        # $ de cada um
+const OMEGA := 200.0          # cada peixe vira um pote de ômega-3 e um de colágeno
+const COLAGENO := 120.0
+## Cada grão: quanto a lavoura rende, o que a extratora faz com ele e quanto vale.
+const GRAOS := {
+	"milho": {"rende": 1.0, "pote": "hipercalórico", "un": "hipercalóricos", "vale": HIPER},
+	"soja": {"rende": 1.0, "pote": "óleo de soja", "un": "óleos de soja", "vale": 180.0},
+	"amendoim": {"rende": 1.5, "pote": "pasta de amendoim", "un": "pastas de amendoim", "vale": 150.0}}
+## Quem dá para contratar em cada linha: id -> nome, o que faz, salário por minuto e em que tipos mexe.
+const EQUIPE := {
+	"tratador": {"nome": "Tratador", "diz": "+15% de leite e de ovos", "mais": 1.15, "paga": 200.0, "onde": ["curral", "granja"], "cara": 4},
+	"agricultor": {"nome": "Agricultor", "diz": "+20% na lavoura e nos peixes", "mais": 1.2, "paga": 200.0, "onde": ["lavoura", "tanque"], "cara": 7},
+	"operador": {"nome": "Operador", "diz": "+15% de capacidade nas máquinas", "mais": 1.15, "paga": 400.0, "onde": ["misturador", "extratora", "prensa", "envase", "moinho", "refinadora", "encaixotadora", "organizador"], "cara": 10},
+	"motorista": {"nome": "Motorista", "diz": "A viagem do caminhão cai de 12 para 9 segundos", "mais": 0.75, "paga": 300.0, "onde": ["doca"], "cara": 13}}
+const VACAS := [
+	[[0, 0.35, 0]],
+	[[-1.95, 0.15, 0], [-0.65, 0.15, 0], [0.65, 0.15, 0], [1.95, 0.15, 0]],
+	[[-2.5, -2.4, 180], [0, -2.4, 180], [2.5, -2.4, 180], [-2.5, 2.4, 0], [0, 2.4, 0], [2.5, 2.4, 0]],
+	[[-3.15, -2.4, 180], [-1.05, -2.4, 180], [1.05, -2.4, 180], [3.15, -2.4, 180], [-3.15, 2.4, 0], [-1.05, 2.4, 0], [1.05, 2.4, 0], [3.15, 2.4, 0]],
+	[[-3.6, -2.4, 180], [-1.8, -2.4, 180], [0, -2.4, 180], [1.8, -2.4, 180], [3.6, -2.4, 180], [-3.6, 2.4, 0], [-1.8, 2.4, 0], [0, 2.4, 0], [1.8, 2.4, 0], [3.6, 2.4, 0]]]
+const CURRAL_M := [3.0, 6.0, 8.0, 9.0, 10.0]
+
+## taxa: por minuto, ou quanto guarda, em cada nível. certos: os níveis que já estão no jogo ou que o Pedro aprovou. Os outros são proposta.
+const TIPOS := {
+	"lavoura": {"nome": "Lavoura", "modelo": "fabrica/lavoura_%d", "taxa": [12, 18, 30, 48, 75], "un": "sacas", "certos": [1, 2]},
+	"silo": {"nome": "Silo", "modelo": "fabrica/silo_%d", "taxa": [60, 120, 240, 480, 960], "un": "sacas", "guarda": "milho", "certos": [1]},
+	"moinho": {"nome": "Moinho de ração", "modelo": "fabrica/moinho_%d", "taxa": [24, 36, 60, 100, 150], "un": "sacas", "certos": [1]},
+	"tanque": {"nome": "Tanque de peixes", "modelo": "fabrica/tanque_%d", "taxa": [10, 16, 26, 40, 60], "un": "peixes", "certos": []},
+	"prensa": {"nome": "Prensa de peixe", "modelo": "fabrica/prensa_%d", "taxa": [16, 26, 40, 60, 90], "un": "peixes", "certos": []},
+	"organizador": {"nome": "Organizador de ovos", "modelo": "fabrica/organizador_%d", "taxa": [60, 100, 160, 260, 400], "un": "ovos", "certos": []},
+	"extratora": {"nome": "Extratora", "modelo": "fabrica/prensa_%d", "taxa": [24, 40, 60, 90, 130], "un": "hipercalóricos", "certos": [1, 2]},
+	"curral": {"nome": "Curral", "modelo": "fabrica/curral_%d", "taxa": [1, 10, 30, 70, 150], "un": "L", "certos": [2]},
+	"granja": {"nome": "Galinheiro", "modelo": "fabrica/galinheiro_%d", "taxa": [12, 24, 40, 63, 160], "un": "ovos", "certos": [1, 2, 3, 4]},
+	"receptor": {"nome": "Receptor de leite", "modelo": "pecas/receptor_%d", "taxa": [240, 480, 960, 1900, 3800], "un": "L", "guarda": "leite", "certos": [1]},
+	"deposito": {"nome": "Depósito de ovos", "modelo": "fabrica/deposito_ovos_%d", "taxa": [48, 96, 200, 400, 800], "un": "ovos", "guarda": "ovos", "certos": [1]},
+	"misturador": {"nome": "Misturador", "modelo": "fabrica/misturador_%d", "taxa": [45, 75, 110, 160, 240], "un": "potes", "certos": [1, 2]},
+	"refinadora": {"nome": "Refinadora", "modelo": "fabrica/refinadora_%d", "taxa": [40, 65, 100, 150, 230], "un": "potes", "certos": []},
+	"encaixotadora": {"nome": "Encaixotadora", "modelo": "fabrica/encaixotadora_%d", "taxa": [60, 100, 150, 210, 300], "un": "potes", "certos": []},
+	"envase": {"nome": "Envasadora", "modelo": "pecas/embaladora_%d", "taxa": [60, 90, 120, 180, 240], "un": "potes", "certos": [1, 2, 3, 4, 5]},
+	"doca": {"nome": "Caminhão", "modelo": "fabrica/palete", "taxa": [24, 40, 64, 100, 150], "un": "potes", "certos": [1]}}
+## O que cada tipo precisa receber para funcionar: [recurso, tipos que mandam, frase].
+const PRECISA := {
+	"silo": [["milho", ["lavoura"], "a esteira da lavoura"]], "moinho": [["milho", ["silo"], "a esteira do silo"]], "extratora": [["milho", ["silo_b", "lavoura"], "a esteira do silo ou da lavoura"]],
+	"prensa": [["peixe", ["tanque"], "a esteira do tanque de peixes"]], "organizador": [["ovos", ["granja"], "a esteira do galinheiro"]],
+	"receptor": [["leite", ["curral"], "o cano do curral"]], "deposito": [["ovos", ["granja", "organizador"], "a esteira do galinheiro"]],
+	"misturador": [["leite", ["receptor", "moinho"], "o cano de leite, ou a esteira da farinha de soja"]], "envase": [["whey", ["misturador", "extratora", "refinadora", "prensa_b"], "o cano do misturador"]], "refinadora": [["whey", ["misturador"], "o cano do misturador"]], "encaixotadora": [["potes", ["envase"], "a esteira da envasadora"]], "doca": [["potes", ["envase", "encaixotadora"], "a esteira da envasadora"]]}
+const MANDA := {"tanque": "a prensa", "prensa": "a envasadora", "organizador": "o depósito", "lavoura": "o silo", "silo": "o moinho ou a extratora", "moinho": "a criação", "extratora": "a envasadora", "curral": "o receptor", "granja": "o depósito", "receptor": "o misturador", "deposito": "o misturador", "misturador": "a envasadora", "envase": "o caminhão", "refinadora": "a envasadora", "encaixotadora": "o caminhão"}
+const O_NOME := {"prensa": "a prensa", "organizador": "o organizador", "silo": "o silo", "moinho": "o moinho", "extratora": "a extratora", "curral": "a criação", "granja": "a criação", "receptor": "o receptor", "deposito": "o depósito", "misturador": "o misturador", "refinadora": "a refinadora", "envase": "a envasadora", "encaixotadora": "a encaixotadora", "doca": "o caminhão"}
+const ORDEM := ["doca", "encaixotadora", "envase", "refinadora", "misturador", "extratora", "prensa", "receptor", "deposito", "organizador", "curral", "granja", "tanque", "moinho", "silo", "lavoura"]      # quem recebe anda antes de quem manda
+const GIRA := ["roda", "tambor", "pas", "pedra", "rolo", "ventilador", "rosca", "mesa", "escova", "ventoinha"]
+const SOBE := ["prensa", "pistao", "garra", "ponte", "ventosas", "filme", "batente"]
+
+## As 12 do jogo original. efeito vazio: o porquê de ainda não mudar nada aqui.
+const SKILLS := [
+	["Fazenda", [["pasto", "Pasto melhor", "+20% de leite", ""], ["vacas", "Bom negociador", "Vacas custam 25% menos", "preco"], ["obra", "Obra barata", "Currais custam 40% menos", "preco"], ["rebanho", "Rebanho forte", "+20% de leite", ""]]],
+	["Fábrica", [["reguladas", "Máquinas reguladas", "+25% de capacidade nas máquinas", ""], ["lote", "Compra em lote", "Máquinas custam 30% menos", "preco"], ["transporte", "Transporte barato", "Canos, esteiras e caminhão pela metade", "preco"], ["maxima", "Produção máxima", "+25% de capacidade nas máquinas", ""]]],
+	["Operação", [["coleta", "Coleta automática", "A ordenha custa $ 1, e não $ 5", "falta"], ["firme", "Esteira firme", "Potes não caem nas curvas", "falta"], ["manutencao", "Manutenção", "Metade das quebras", "falta"], ["concentrado", "Whey concentrado", "Cada pote usa 20% menos leite", ""]]]]
+
+var jogo: Prototipo
+var fichas := {}              # nome -> {tipo, nivel, est, sai, vacas, nutrida, lim, baldes, ...}
+var skill := {}
+var ligada := false           # a fazenda completa está montada
+var faixas: Array[Dictionary] = []      # {nome, diz, pecas}
+var equipe := {}              # "faixa:função" -> o boneco
+var quadro: Node3D            # o quadro de vagas
+var casa: Node3D
+var _de := {}                 # quem recebe de cada uma: nome -> [nomes]
+var _vem := {}                # e de quem cada uma recebe
+var _marca := -1
+var _t := 0.0
+var _numero := 0
+var _placa_t := 0.0
+var _balde := 0
+var _balde_t := 0.0
+var _medindo := 0.0
+var _ocupado := false
+static var _luz := {}
+
+
+# ------------------------------------------------------------------ peças
+
+static func e_copia(q: String) -> bool:
+	return "#" in q
+
+
+func por(tipo: String, onde: Vector3, nivel := 1, giro := 0.0) -> String:
+	_numero += 1
+	var q := "%s#%d" % [tipo, _numero]
+	fichas[q] = {"tipo": tipo, "nivel": nivel, "est": {}, "sai": {"n": 0.0, "v": 0.0}, "vacas": 0, "nutrida": 0.0, "lim": {}, "baldes": [], "caminhao": "parado", "carga": {"n": 0.0, "v": 0.0}, "s": 0.0, "fase": randf(), "grao": "milho", "faixa": -1, "sai_b": {"n": 0.0, "v": 0.0}}
+	fichas[q].baldes.resize(BALDES)
+	fichas[q].baldes.fill(0.0)
+	_vestir(q, Transform3D(Basis(Vector3.UP, giro), onde))
+	return q
+
+
+## Põe na fazenda o modelo do nível de agora, no lugar do antigo.
+func _vestir(q: String, t: Transform3D) -> void:
+	var f: Dictionary = fichas[q]
+	var li := jogo.linhas
+	var velho: Node3D = li.pecas.get(q)
+	var nome: String = "inicio/galinheiro" if f.tipo == "granja" and f.nivel == 1 else "fabrica/envasadora_1" if f.tipo == "envase" and f.nivel == 1 else (TIPOS[f.tipo].modelo % f.nivel if "%" in TIPOS[f.tipo].modelo else TIPOS[f.tipo].modelo)
+	var n := Fazenda3D.por(li, nome)
+	n.transform = t
+	li.pecas[q] = n
+	Linhas.largo[q] = {"curral": CURRAL_M[f.nivel - 1] + 0.4, "lavoura": 5.6, "granja": 4.4, "tanque": 4.4}.get(f.tipo, 2.4)
+	var l: float = Linhas.largo[q] - 0.4
+	li.corpos[q] = Formas.parede(n, Vector3(l, 1.2 if f.tipo == "doca" else 2.6, l), Vector3(0, 0.6 if f.tipo == "doca" else 1.3, 0))
+	if f.tipo == "granja":
+		if velho:
+			Galinha.mudar(velho, n)
+		Galinha.soltar(n, 4 if not velho else 1)
+	if f.tipo == "lavoura":
+		_semear(q)
+	if f.tipo == "doca":
+		f.carro = Fazenda3D.por(Formas.grupo(n), "pecas/caminhao_%d" % f.nivel)
+		f.carro.rotation.y = PI / 2.0      # o modelo vem de lado
+		f.carro = f.carro.get_parent()
+		f.carro_corpo = Formas.parede(f.carro, Vector3(2.5, 2.8, 7.6), Vector3(0, 1.4, 0))
+		_no_lugar(q)
+	if f.tipo == "curral":
+		_por_vacas(q)
+	f.move = []
+	for c in n.get_children():
+		var base := str(c.name).get_slice("_", 0)
+		if c is MeshInstance3D and (base in GIRA or base in SOBE):
+			f.move.append([c, _eixo(c.mesh.get_aabb().size) if base in GIRA else Vector3.ZERO, c.position.y])
+	f.placa = _por_placa(n, 4.2 if f.tipo != "curral" else 5.2)
+	if velho:
+		velho.queue_free()
+
+
+## Os pés do grão desta lavoura, e a cor do grão colhido.
+func _semear(q: String) -> void:
+	var f: Dictionary = fichas[q]
+	var n: Node3D = jogo.linhas.pecas[q]
+	if is_instance_valid(f.get("plantas")) and f.plantas.get_parent() == n:
+		f.plantas.queue_free()
+	f.plantas = Fazenda3D.por(n, "fabrica/plantas_" + f.grao)
+	var monte := n.get_node_or_null("grao") as MeshInstance3D
+	if monte:
+		monte.material_override = null if f.grao == "milho" else Malhas.material(Color("d9cf9a") if f.grao == "soja" else Color("b9783f"))
+
+
+## Planta o próximo grão. O que vem depois dela muda de produto sozinho.
+func trocar_grao(q: String, para := "") -> void:
+	var f: Dictionary = fichas[q]
+	f.grao = para if para else _outro_grao(q)
+	f.sai = {"n": 0.0, "v": 0.0}
+	_semear(q)
+	_marca = -1
+	_ver_linhas()
+	jogo.linhas.redesenhar()
+	jogo.telas.anunciar(nome(q), _diz_nivel(q, f.nivel))
+
+
+func _outro_grao(q: String) -> String:
+	var gs := GRAOS.keys()
+	return gs[(gs.find(fichas[q].grao) + 1) % gs.size()]
+
+
+## O grão que chega nesta máquina, seguindo as esteiras até a lavoura.
+func _grao_de(q: String, passos := 0) -> String:
+	if fichas[q].tipo == "lavoura":
+		return fichas[q].grao
+	if passos < 6:
+		for d: String in recebe_de(q):
+			var p := d.trim_suffix("_b")
+			if fichas[p].tipo in ["lavoura", "silo", "moinho"]:
+				return _grao_de(p, passos + 1)
+	return "milho"
+
+
+func nome(q: String) -> String:
+	var f: Dictionary = fichas[q]
+	match f.tipo:
+		"lavoura": return "Lavoura de " + f.grao
+		"moinho" when manda_para(q).any(func(d: String) -> bool: return Linhas.tipo_de(d) == "misturador"): return "Moinho de farinha de soja"
+	return TIPOS[f.tipo].nome
+
+
+func unidade(q: String) -> String:
+	var f: Dictionary = fichas[q]
+	return GRAOS[f.grao].un if f.tipo == "extratora" else TIPOS[f.tipo].un
+
+
+## O que sai por esta ponta, para a tela.
+func produto(q: String) -> String:
+	var f: Dictionary = fichas[q.trim_suffix("_b")]
+	match f.tipo:
+		"extratora": return GRAOS[f.grao].pote
+		"prensa": return "colágeno" if q.ends_with("_b") else "ômega-3"
+		"misturador":
+			var de := recebe_de(q).map(func(d: String) -> String: return Linhas.tipo_de(d))
+			return "proteína de soja" if "moinho" in de and "receptor" not in de else "whey"
+	return "whey"
+
+
+# ------------------------------------------------------------------ equipe
+
+func contratado(q: String, funcao: String) -> bool:
+	return equipe.has("%d:%s" % [fichas[q].faixa, funcao])
+
+
+func _ajuda(q: String) -> float:
+	for f: String in EQUIPE:
+		if fichas[q].tipo in EQUIPE[f].onde:
+			return EQUIPE[f].mais if contratado(q, f) else 1.0
+	return 1.0
+
+
+## Onde esta pessoa trabalha: a primeira máquina da linha que é da função dela. Vazio: não há serviço para ela aqui.
+func posto(faixa: int, funcao: String) -> String:
+	for tipo: String in EQUIPE[funcao].onde:
+		for q: String in faixas[faixa].pecas:
+			if fichas[q].tipo == tipo:
+				return q
+	return ""
+
+
+## Contrata, ou dispensa quem já está.
+func contratar(faixa: int, funcao: String) -> void:
+	var k := "%d:%s" % [faixa, funcao]
+	if equipe.has(k):
+		equipe[k].queue_free()
+		equipe.erase(k)
+		return
+	if posto(faixa, funcao) == "":
+		return
+	var b := Boneco.new()
+	add_child(b)
+	b.cara = EQUIPE[funcao].cara + faixa % 3
+	b.scale = Vector3.ONE
+	equipe[k] = b
+
+
+func salarios(faixa := -1) -> float:
+	var s := 0.0
+	for k: String in equipe:
+		if faixa < 0 or k.begins_with("%d:" % faixa):
+			s += EQUIPE[k.get_slice(":", 1)].paga
+	return s
+
+
+## Cada um anda de um lado para o outro ao lado da máquina dele, e para um pouco em cada ponta.
+func _passear() -> void:
+	for k: String in equipe:
+		var q := posto(k.get_slice(":", 0).to_int(), k.get_slice(":", 1))
+		var b: Boneco = equipe[k]
+		var n: Node3D = jogo.linhas.pecas[q]
+		var lado := Linhas.tam(q) / 2.0 + 0.45
+		var t := fposmod(jogo.tempo + hash(k) % 10, 10.0)
+		var anda := t < 2.0 or t >= 5.0 and t < 7.0
+		var z := lerpf(-1.0, 1.0, clampf(t / 2.0, 0.0, 1.0) if t < 5.0 else 1.0 - clampf((t - 5.0) / 2.0, 0.0, 1.0))
+		b.global_position = n.to_global(Vector3(lado, 0, z))
+		b.global_rotation.y = n.global_rotation.y + ((0.0 if t < 5.0 else PI) if anda else -PI / 2.0)
+		b._mexer(1.0 if anda else 0.0, 0.0)
+
+
+## O eixo de uma roda ou de um tambor: a medida que mais destoa das outras duas.
+static func _eixo(s: Vector3) -> Vector3:
+	var x := absf(s.y - s.z)
+	var y := absf(s.x - s.z)
+	var z := absf(s.x - s.y)
+	return Vector3.RIGHT if x <= y and x <= z else Vector3.UP if y <= z else Vector3.BACK
+
+
+func _por_placa(n: Node3D, alto: float) -> Label3D:
+	var l := Malhas.texto(n, "", Vector3(0, alto, 0), 44, Color("fffdf2"))
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.shaded = false
+	l.no_depth_test = true
+	l.outline_size = 14
+	l.outline_modulate = Campo.BREU
+	l.font = Campo.fonte(700)
+	l.visible = false
+	return l
+
+
+func _por_vacas(q: String) -> void:
+	var f: Dictionary = fichas[q]
+	var n: Node3D = jogo.linhas.pecas[q]
+	if f.has("gado") and is_instance_valid(f.gado):
+		f.gado.queue_free()
+	f.gado = Formas.grupo(n)
+	var ps: Array = VACAS[f.nivel - 1]
+	for i in mini(f.vacas, ps.size()):      # as outras ficam lá dentro: a placa diz quantas são
+		Malhas.vaca(Formas.grupo(f.gado, Vector3(ps[i][0], 0.05, ps[i][1]), ps[i][2]), ["holandesa", "jersey", "girolando", "pardo"][i % 4])
+
+
+func cabem_vacas(q: String) -> int:
+	return TIPOS.curral.taxa[fichas[q].nivel - 1]
+
+
+func mudar_vacas(q: String, n: int) -> void:
+	var f: Dictionary = fichas[q]
+	f.vacas = clampi(n, 1, cabem_vacas(q))
+	_por_vacas(q)
+	jogo.telas.avisar("%d de %d vacas" % [f.vacas, cabem_vacas(q)])
+
+
+## Troca o nível na hora. No curral muda também o tamanho: as linhas dele se refazem sozinhas.
+func mudar_nivel(q: String, nivel: int) -> void:
+	var f: Dictionary = fichas[q]
+	var era: int = f.nivel
+	nivel = clampi(nivel, 1, NIVEIS)
+	if nivel == era or _ocupado:
+		return
+	var li := jogo.linhas
+	var t: Transform3D = li.pecas[q].transform
+	f.nivel = nivel
+	if f.tipo == "curral":
+		f.vacas = mini(f.vacas, cabem_vacas(q))
+		if not _cabe_curral(q, t):
+			f.nivel = era
+			jogo.telas.avisar("O curral nível %d é maior e não cabe aqui. Mude ele de lugar antes" % nivel)
+			return
+	_vestir(q, t)
+	if f.tipo == "curral":
+		_ocupado = true
+		var erro: String = await li.acompanhar(q)
+		_ocupado = false
+		if erro:
+			f.nivel = era
+			f.vacas = mini(f.vacas, cabem_vacas(q))
+			_vestir(q, t)
+			li.redesenhar()
+			jogo.telas.avisar("Neste nível as ligações não têm caminho. " + erro)
+			return
+	jogo.telas.anunciar("%s nível %d" % [nome(q), nivel], _diz_nivel(q, nivel))
+
+
+func _cabe_curral(q: String, t: Transform3D) -> bool:
+	var meio: float = CURRAL_M[fichas[q].nivel - 1] / 2.0
+	for o: String in jogo.linhas.pecas:
+		if o != q:
+			var p: Vector3 = jogo.linhas.pecas[o].position - t.origin
+			if maxf(absf(p.x), absf(p.z)) < meio + Linhas.tam(o) / 2.0 - 0.2:
+				return false
+	return true
+
+
+static func _n(v: float) -> String:
+	return Dados.milhar(roundf(v))
+
+
+func _diz_nivel(q: String, nivel: int) -> String:
+	var tipo: String = fichas[q].tipo
+	var x: Dictionary = TIPOS[tipo]
+	match tipo:
+		"curral": return "cabem %d vacas" % x.taxa[nivel - 1]
+		"receptor", "deposito", "silo": return "guarda %s %s" % [_n(x.taxa[nivel - 1]), x.un]
+		"doca": return "%d potes por viagem, até %d por minuto" % [x.taxa[nivel - 1], roundi(doca_por_minuto(nivel, viagem_s(q)))]
+	return "%s %s por minuto" % [_n(limite(q, nivel)), unidade(q)]
+
+
+# ------------------------------------------------------------------ limites
+
+func _leite_mult() -> float:
+	return (1.2 if skill.has("pasto") else 1.0) * (1.2 if skill.has("rebanho") else 1.0)
+
+
+func _maquina_mult() -> float:
+	return (1.25 if skill.has("reguladas") else 1.0) * (1.25 if skill.has("maxima") else 1.0)
+
+
+func litros_pote() -> float:
+	return Prototipo.LITROS_POTE * (0.8 if skill.has("concentrado") else 1.0)
+
+
+static func doca_por_minuto(nivel: int, viagem := VIAGEM_S) -> float:
+	var c: float = TIPOS.doca.taxa[nivel - 1]
+	return 60.0 * c / (c / CARGA_S[nivel - 1] + viagem)
+
+
+func viagem_s(q: String) -> float:
+	return VIAGEM_S * _ajuda(q)
+
+
+## Quanto esta máquina consegue por minuto, sem contar o que chega nela.
+func limite(q: String, nivel := 0) -> float:
+	var f: Dictionary = fichas[q]
+	var t: float = TIPOS[f.tipo].taxa[(nivel if nivel else f.nivel) - 1]
+	match f.tipo:
+		"curral": return f.vacas * LEITE_VACA * _leite_mult() * _ajuda(q) * (1.0 + (RACAO - 1.0) * f.nutrida)
+		"granja": return t * _ajuda(q) * (1.0 + (RACAO - 1.0) * f.nutrida)
+		"misturador", "envase", "moinho", "extratora", "refinadora", "encaixotadora", "prensa", "organizador": return t * _maquina_mult() * _ajuda(q)
+		"lavoura": return t * GRAOS[f.grao].rende * _ajuda(q)
+		"tanque": return t * _ajuda(q)
+		"doca": return doca_por_minuto(nivel if nivel else f.nivel, viagem_s(q)) * (APERTA if so_caixas(q) else 1.0)
+	return t
+
+
+## Este caminhão só recebe potes em caixa?
+func so_caixas(q: String) -> bool:
+	var l := recebe_de(q)
+	return not l.is_empty() and l.all(func(d: String) -> bool: return Linhas.tipo_de(d) == "encaixotadora")
+
+
+func _come(q: String) -> float:
+	var f: Dictionary = fichas[q]
+	return f.vacas * RACAO_VACA if f.tipo == "curral" else RACAO_GRANJA
+
+
+## Quanto cabe de cada coisa na entrada.
+func _cabe(q: String, r: String) -> float:
+	var f: Dictionary = fichas[q]
+	if TIPOS[f.tipo].has("guarda"):
+		return TIPOS[f.tipo].taxa[f.nivel - 1]
+	match r:
+		"racao": return maxf(3.0, _come(q) / 2.0)
+		"leite": return limite(q) / 60.0 * 8.0 * litros_pote()
+		"potes", "caixas" when f.tipo == "doca": return 2.0 * TIPOS.doca.taxa[f.nivel - 1] * (APERTA if r == "caixas" else 1.0)
+	return maxf(4.0, limite(q) / 60.0 * 8.0)
+
+
+# ------------------------------------------------------------------ passo
+
+func passo(dt: float) -> void:
+	if not ligada:
+		return
+	_t += dt
+	while _t >= PASSO_S:
+		_t -= PASSO_S
+		_andar(PASSO_S)
+	_placa_t -= dt
+	if _placa_t <= 0.0:
+		_placa_t = 0.4
+		_escrever()
+
+
+## Quem está ligado em quem. Só refaz quando alguma linha muda.
+func _ver_linhas() -> void:
+	var li := jogo.linhas
+	if li.mudancas == _marca:
+		return
+	_marca = li.mudancas
+	_de.clear()
+	_vem.clear()
+	for l in li.linhas:
+		if l.para == "":
+			continue
+		var de: String = Linhas._origem(l)
+		var para: String = Linhas._destino(l)
+		if e_copia(de) and e_copia(para):
+			_de.get_or_add(de, []).append(para)
+			_vem.get_or_add(para, []).append(de)
+	for q: String in fichas:      # grão novo: o que restava do outro se perde
+		if fichas[q].tipo in ["silo", "moinho", "extratora"]:
+			var g := _grao_de(q)
+			if g != fichas[q].grao:
+				fichas[q].grao = g
+				fichas[q].est.clear()
+				fichas[q].sai = {"n": 0.0, "v": 0.0}
+
+
+func recebe_de(q: String) -> Array:
+	return _vem.get(q, [])
+
+
+func manda_para(q: String) -> Array:
+	return _de.get(q, []) + _de.get(q + "_b", [])
+
+
+func _andar(dt: float) -> void:
+	_ver_linhas()
+	_medindo = minf(_medindo + dt, BALDE_S * BALDES)
+	_balde_t += dt
+	if _balde_t >= BALDE_S:
+		_balde_t -= BALDE_S
+		_balde = (_balde + 1) % BALDES
+		for q: String in fichas:
+			fichas[q].baldes[_balde] = 0.0
+	for tipo: String in ORDEM:
+		for q: String in fichas:
+			if fichas[q].tipo == tipo:
+				_trabalhar(q, dt)
+
+
+func _limitou(q: String, por_que: String, dt: float) -> void:
+	var l: Dictionary = fichas[q].lim
+	for k: String in l:
+		l[k] *= 1.0 - dt / 6.0
+	l[por_que] = l.get(por_que, 0.0) + dt
+
+
+## Faz passar n desta coisa para os que estão ligados, em partes iguais, até onde cabe. v é o valor de tudo. Devolve quanto foi.
+func _mandar(q: String, destinos: Array, r: String, n: float, v := 0.0) -> float:
+	var foi := 0.0
+	var faltam := destinos.size()
+	for vez in 2:
+		faltam = destinos.size()
+		for d: String in destinos:
+			var p := d.trim_suffix("_b")
+			var onde := "hiper" if d.ends_with("_b") else r
+			if r == "racao" and fichas[p].tipo == "misturador":
+				if fichas[q].grao != "soja":      # só a soja vira proteína
+					faltam -= 1
+					continue
+				onde = "farinha"
+			var e: Dictionary = fichas[p].est
+			var vai := minf((n - foi) / faltam, maxf(0.0, _cabe(p, onde) - e.get(onde, 0.0)))
+			faltam -= 1
+			if vai > 0.0:
+				e[onde] = e.get(onde, 0.0) + vai
+				if v > 0.0:
+					e[onde + "$"] = e.get(onde + "$", 0.0) + v * vai / n
+				foi += vai
+				jogo.linhas.fluxo.conta(q, d, vai)
+		if foi >= n - 0.0001:
+			break
+	return foi
+
+
+## Tira da saída o que foi embora.
+func _escoar(q: String, r: String, destinos: Array, qual := "sai") -> void:
+	var s: Dictionary = fichas[q][qual]
+	if s.n <= 0.0 or destinos.is_empty():
+		return
+	var foi := _mandar(q, destinos, r, s.n, s.v)
+	s.v *= 1.0 - foi / s.n
+	s.n -= foi
+
+
+func _trabalhar(q: String, dt: float) -> void:
+	var f: Dictionary = fichas[q]
+	var e: Dictionary = f.est
+	var pode := limite(q) / 60.0 * dt
+	var fez := 0.0
+	match f.tipo:
+		"receptor", "deposito":
+			var r: String = TIPOS[f.tipo].guarda
+			var tem: float = e.get(r, 0.0)
+			if tem > 0.0:
+				fez = _mandar(q, _de.get(q, []), r, tem, e.get(r + "$", 0.0))      # nos ovos, o $ conta quantos são selecionados
+				e[r + "$"] = e.get(r + "$", 0.0) * (1.0 - fez / tem)
+			e[r] = tem - fez
+			_limitou(q, "vazio" if e[r] < 0.5 else "cheio" if e[r] > _cabe(q, r) * 0.98 else "bem", dt)
+		"silo":
+			var tem: float = e.get("milho", 0.0)
+			if tem > 0.0:
+				fez = _mandar(q, _de.get(q, []), "milho", tem)      # a ração primeiro: é ela que faz o leite render
+				if tem - fez > 0.0:
+					fez += _mandar(q, _de.get(q + "_b", []), "milho", tem - fez)
+				e.milho = tem - fez
+			_limitou(q, "vazio" if e.get("milho", 0.0) < 0.5 else "cheio" if e.milho > _cabe(q, "milho") * 0.98 else "bem", dt)
+		"lavoura", "curral", "granja", "tanque":
+			if f.tipo in ["curral", "granja"]:
+				var quer := _come(q) / 60.0 * dt
+				var come := minf(quer, e.get("racao", 0.0))
+				e.racao = e.get("racao", 0.0) - come
+				f.nutrida = lerpf(f.nutrida, come / quer, minf(1.0, dt / 4.0))
+			var vaga: float = maxf(0.0, limite(q) / 60.0 * 4.0 - f.sai.n)
+			fez = minf(pode, vaga)
+			f.sai.n += fez
+			_limitou(q, "limite" if fez >= pode * 0.98 else "saida", dt)
+			_escoar(q, {"lavoura": "milho", "curral": "leite", "granja": "ovos", "tanque": "peixe"}[f.tipo], _de.get(q, []))
+		"moinho", "extratora":
+			var vaga: float = maxf(0.0, maxf(4.0, limite(q) / 60.0 * 4.0) - f.sai.n)
+			var tem: float = e.get("milho", 0.0)
+			fez = minf(minf(pode, tem), vaga)
+			e.milho = tem - fez
+			f.sai.n += fez
+			if f.tipo == "extratora":
+				f.sai.v += fez * GRAOS[f.grao].vale
+			_limitou(q, "limite" if fez >= pode * 0.98 else "saida" if vaga < tem else "milho", dt)
+			_escoar(q, "racao" if f.tipo == "moinho" else "whey", _de.get(q, []))
+		"prensa":
+			var vaga: float = maxf(0.0, maxf(4.0, limite(q) / 60.0 * 4.0) - maxf(f.sai.n, f.sai_b.n))
+			var tem: float = e.get("peixe", 0.0)
+			fez = minf(minf(pode, tem), vaga)
+			e.peixe = tem - fez
+			f.sai.n += fez
+			f.sai.v += fez * OMEGA
+			f.sai_b.n += fez
+			f.sai_b.v += fez * COLAGENO
+			_limitou(q, "limite" if fez >= pode * 0.98 else "saida" if vaga < tem else "peixe", dt)
+			_escoar(q, "whey", _de.get(q, []))
+			_escoar(q, "whey", _de.get(q + "_b", []), "sai_b")
+		"misturador":
+			var vaga: float = maxf(0.0, limite(q) / 60.0 * 4.0 - f.sai.n)
+			var a: float = e.get("leite", 0.0) / litros_pote()
+			var b: float = e.get("farinha", 0.0) * SOJA_POTES
+			var tem := a + b
+			fez = minf(minf(pode, tem), vaga)
+			var soja := minf(b, maxf(fez / 2.0, fez - a))      # com os dois, metade de cada
+			var whey := fez - soja
+			var ovos: float = e.get("ovos", 0.0)
+			var com := minf(whey, ovos)
+			var bons: float = e.get("ovos$", 0.0) * com / ovos if ovos > 0.0 else 0.0
+			e.leite = maxf(0.0, e.get("leite", 0.0) - whey * litros_pote())
+			e.farinha = maxf(0.0, e.get("farinha", 0.0) - soja / SOJA_POTES)
+			e.ovos = ovos - com
+			e["ovos$"] = maxf(0.0, e.get("ovos$", 0.0) - bons)
+			f.sai.n += fez
+			f.sai.v += (whey - com + (com + bons * (SELECAO - 1.0)) * Etapa2.OVO_2) * Prototipo.WHEY + soja * VEGETAL
+			f.com_ovo = lerpf(f.get("com_ovo", 0.0), com / fez if fez > 0.0 else 0.0, dt / 4.0)
+			_limitou(q, "limite" if fez >= pode * 0.98 else "saida" if vaga < tem else "farinha de soja" if produto(q) != "whey" else "leite", dt)
+			_escoar(q, "whey", _de.get(q, []))
+		"refinadora", "encaixotadora", "organizador":
+			var entra: String = {"refinadora": "whey", "encaixotadora": "potes", "organizador": "ovos"}[f.tipo]
+			var rende := REFINO if f.tipo == "refinadora" else 1.0
+			var vaga: float = maxf(0.0, limite(q) / 60.0 * 4.0 - f.sai.n) / rende
+			var tem: float = e.get(entra, 0.0)
+			fez = minf(minf(pode, tem), vaga)
+			if fez > 0.0:
+				var v: float = e.get(entra + "$", 0.0) * fez / tem
+				e[entra] = tem - fez
+				e[entra + "$"] = e.get(entra + "$", 0.0) - v
+				f.sai.n += fez * rende
+				f.sai.v += fez if f.tipo == "organizador" else v * (REFINO * NOBRE if f.tipo == "refinadora" else NA_CAIXA)
+			_limitou(q, "limite" if fez >= pode * 0.98 else "saida" if vaga < tem else entra, dt)
+			_escoar(q, {"refinadora": "whey", "encaixotadora": "caixas", "organizador": "ovos"}[f.tipo], _de.get(q, []))
+		"envase":
+			var vaga: float = maxf(0.0, limite(q) / 60.0 * 4.0 - f.sai.n)
+			var a: float = e.get("whey", 0.0)
+			var b: float = e.get("hiper", 0.0)
+			fez = minf(minf(pode, a + b), vaga)
+			var de_b := minf(b, maxf(fez / 2.0, fez - a))      # metade de cada entrada. Se uma não tem, a outra usa a vez dela
+			for x: Array in [["whey", a, fez - de_b], ["hiper", b, de_b]]:
+				if x[2] > 0.0:
+					var v: float = e.get(x[0] + "$", 0.0) * x[2] / x[1]
+					e[x[0]] = x[1] - x[2]
+					e[x[0] + "$"] = e.get(x[0] + "$", 0.0) - v
+					f.sai.v += v
+			f.sai.n += fez
+			_limitou(q, "limite" if fez >= pode * 0.98 else "saida" if vaga < a + b else "whey", dt)
+			_escoar(q, "potes", _de.get(q, []))
+		"doca": fez = _carregar(q, dt)
+	f.baldes[_balde] += fez
+	f.anda = fez > pode * 0.02 if f.tipo not in ["receptor", "deposito", "silo"] else fez > 0.0
+
+
+func _carregar(q: String, dt: float) -> float:
+	var f: Dictionary = fichas[q]
+	var e: Dictionary = f.est
+	var tem: float = e.get("potes", 0.0) + e.get("caixas", 0.0) / APERTA
+	var foi := 0.0
+	match f.caminhao:
+		"parado":
+			var cabe: float = TIPOS.doca.taxa[f.nivel - 1]
+			var braco: float = CARGA_S[f.nivel - 1] * dt      # em lugares: o pote em caixa ocupa metade
+			for x: Array in [["caixas", APERTA], ["potes", 1.0]]:
+				var ha: float = e.get(x[0], 0.0)
+				var vai := minf(ha, minf(braco, maxf(0.0, cabe - f.carga.get("lugar", 0.0))) * x[1])
+				if vai <= 0.0:
+					continue
+				var v: float = e.get(x[0] + "$", 0.0) * vai / ha
+				e[x[0]] = ha - vai
+				e[x[0] + "$"] = e.get(x[0] + "$", 0.0) - v
+				braco -= vai / x[1]
+				f.carga.n += vai
+				f.carga.v += v
+				f.carga.lugar = f.carga.get("lugar", 0.0) + vai / x[1]
+				foi += vai
+			_limitou(q, "limite" if tem > cabe * 0.5 else "potes", dt)
+			if f.carga.get("lugar", 0.0) >= cabe - 0.001:
+				f.caminhao = "viajando"
+				f.s = 0.0
+		"viajando":
+			_limitou(q, "limite" if tem > 0.5 * TIPOS.doca.taxa[f.nivel - 1] else "potes", dt)
+			f.s += dt
+			if f.s >= viagem_s(q):
+				f.caminhao = "parado"
+				f.vendeu = f.get("vendeu", 0.0) + f.carga.v
+				f.vales = f.get("vales", [])
+				f.vales.append([jogo.tempo, f.carga.v, f.carga.n])
+				jogo.potes_feitos += roundi(f.carga.n)
+				jogo.receber(f.carga.v, jogo.linhas.pecas[q].to_global(Vector3(0, 3.0, -4.0)))
+				f.carga = {"n": 0.0, "v": 0.0}
+	return foi
+
+
+## Quanto passou por minuto, no último minuto.
+func agora(q: String) -> float:
+	var s := 0.0
+	for n: float in fichas[q].baldes:
+		s += n
+	return s * 60.0 / maxf(minf(_medindo, BALDE_S * (BALDES - 1) + _balde_t), 10.0)
+
+
+# ------------------------------------------------------------------ o que segura
+
+func falta(q: String) -> String:
+	_ver_linhas()
+	var tipo: String = fichas[q].tipo
+	for p: Array in PRECISA.get(tipo, []):
+		if not recebe_de(q).any(func(d: String) -> bool: return Linhas.tipo_de(d) in p[1]) and not (tipo == "envase" and recebe_de(q + "_b")):
+			return "Falta ligar " + p[2]
+	if tipo == "misturador" and not recebe_de(q).any(func(d: String) -> bool: return Linhas.tipo_de(d) == "receptor" or fichas[d].grao == "soja"):
+		return "Esta farinha não é de soja. Plante soja na lavoura"
+	if tipo == "prensa" and (not _de.has(q) or not _de.has(q + "_b")):
+		return "Falta ligar a saída do %s até a envasadora" % ("ômega-3" if not _de.has(q) else "colágeno")
+	return "Falta ligar até " + MANDA[tipo] if tipo in MANDA and manda_para(q).is_empty() else ""
+
+
+## O motivo que mais pesou nos últimos segundos.
+func motivo(q: String) -> String:
+	var l: Dictionary = fichas[q].lim
+	var qual := ""
+	for k: String in l:
+		if qual == "" or l[k] > l[qual]:
+			qual = k
+	return qual
+
+
+func _diz_motivo(q: String) -> String:
+	var tipo: String = fichas[q].tipo
+	var m := motivo(q)
+	match m:
+		"limite": return "No limite dela" if tipo in ["lavoura", "extratora", "prensa", "envase", "refinadora", "encaixotadora"] else "No limite dele"
+		"saida": return "Sobra: %s já tem o bastante" % (O_NOME.get(Linhas.tipo_de(manda_para(q)[0]).trim_suffix("_b"), "") if manda_para(q) else MANDA.get(tipo, ""))
+		"vazio": return "Vazio: gasta tudo o que chega"
+		"cheio": return "Cheio: chega mais do que sai"
+		"bem": return "Tem estoque"
+		"": return "Começando"
+	if m == "whey" and tipo == "envase":
+		var de := recebe_de(q) + recebe_de(q + "_b")
+		m = produto(de[0]) if de else "whey"
+	return "Espera " + (fichas[q].grao if m == "milho" else m)
+
+
+## Todas as máquinas ligadas entre si formam uma linha de produção.
+func grupos() -> Array:
+	_ver_linhas()
+	var visto := {}
+	var gs := []
+	for q: String in fichas:
+		if visto.has(q):
+			continue
+		var g: Array[String] = []
+		var fila := [q]
+		visto[q] = true
+		while fila:
+			var x: String = fila.pop_back()
+			g.append(x)
+			for o: String in manda_para(x) + recebe_de(x) + recebe_de(x + "_b"):
+				o = o.trim_suffix("_b")
+				if not visto.has(o):
+					visto[o] = true
+					fila.append(o)
+		gs.append(g)
+	return gs
+
+
+## O que este grupo deve dar por minuto com tudo rodando cheio: {potes, valor, segura, salario}. O valor é antes dos salários.
+func previsto(g: Array) -> Dictionary:
+	var s := {"curral": 0.0, "granja": 0.0, "misturador": 0.0, "envase": 0.0, "doca": 0.0, "refinadora": 0.0, "encaixotadora": 0.0, "organizador": 0.0, "tanque": 0.0, "prensa": 0.0}
+	var campo := {}           # de cada grão: o que a lavoura dá, o que o moinho e a extratora aguentam
+	for x: String in GRAOS:
+		campo[x] = {"lavoura": 0.0, "moinho": 0.0, "extratora": 0.0, "cria": false, "mistura": false}
+	var direto := false       # há misturador ligado direto na envasadora, sem passar pela refinadora
+	var solto := false        # e envasadora ligada direto no caminhão
+	var sem_selecao := false  # e galinheiro ligado direto no depósito
+	var quer := 0.0
+	var paga := {}
+	var vao := func(q: String, tipo: String) -> bool: return manda_para(q).any(func(d: String) -> bool: return Linhas.tipo_de(d) == tipo)
+	for q: String in g:
+		var tipo: String = fichas[q].tipo
+		paga[fichas[q].faixa] = true
+		if TIPOS[tipo].has("guarda") or falta(q):
+			continue
+		direto = direto or tipo == "misturador" and vao.call(q, "envase")
+		solto = solto or tipo == "envase" and vao.call(q, "doca")
+		sem_selecao = sem_selecao or tipo == "granja" and vao.call(q, "deposito")
+		if tipo in ["curral", "granja"] and recebe_de(q):
+			quer += _come(q)
+		if tipo in ["lavoura", "moinho", "extratora"]:
+			var c: Dictionary = campo[fichas[q].grao]
+			c[tipo] += limite(q)
+			if tipo == "moinho":
+				c.cria = c.cria or vao.call(q, "curral") or vao.call(q, "granja")
+				c.mistura = c.mistura or vao.call(q, "misturador")
+		else:
+			s[tipo] += limite(q)
+	# a ração conta pelo que o grão consegue dar, e não pelo que já foi comido
+	var comido := 0.0
+	for x: String in campo:
+		var c: Dictionary = campo[x]
+		var vai := minf(quer - comido, minf(c.lavoura, c.moinho)) if c.cria else 0.0
+		comido += vai
+		c.lavoura -= vai
+		c.moinho -= vai
+	var racao := comido / quer if quer > 0.0 else 0.0
+	var leite := 0.0
+	var ovos := 0.0
+	for q: String in g:
+		var f: Dictionary = fichas[q]
+		if f.tipo in ["curral", "granja"] and not falta(q):
+			var tudo: float = limite(q) / (1.0 + (RACAO - 1.0) * f.nutrida) * (1.0 + (RACAO - 1.0) * (racao if recebe_de(q) else 0.0))
+			if f.tipo == "curral":
+				leite += tudo / litros_pote()
+			else:
+				ovos += tudo
+	var bons := minf(s.organizador, ovos)
+	if s.organizador > 0.0 and not sem_selecao:
+		ovos = bons
+	# o misturador: whey, proteína de soja ou os dois
+	var sacas: float = minf(campo.soja.lavoura, campo.soja.moinho) if campo.soja.mistura else 0.0
+	var po := minf(leite + sacas * SOJA_POTES, s.misturador)
+	var soja := minf(sacas * SOJA_POTES, maxf(po / 2.0, po - leite))
+	campo.soja.lavoura -= soja / SOJA_POTES
+	var com := minf(ovos, po - soja)
+	var valor_po := (po - soja - com + com * Etapa2.OVO_2 * (1.0 + (SELECAO - 1.0) * bons / maxf(ovos, 0.001))) * Prototipo.WHEY + soja * VEGETAL
+	var segura := "o misturador"
+	if s.misturador > leite + sacas * SOJA_POTES:
+		segura = "o leite" if leite > 0.0 else "a lavoura" if campo.soja.lavoura <= 0.001 else "o moinho"
+	if s.refinadora > 0.0:
+		var entra := minf(po, s.refinadora)
+		var resto := po - entra if direto else 0.0
+		if not direto and po > s.refinadora + 0.5:
+			segura = "a refinadora"
+		valor_po *= (entra * REFINO * NOBRE + resto) / maxf(po, 0.001)
+		po = entra * REFINO + resto
+	# a outra entrada: o que sai das extratoras. O peixe manda um pote para cada entrada
+	var extra := 0.0
+	var valor_extra := 0.0
+	for x: String in campo:
+		var n := minf(campo[x].lavoura, campo[x].extratora)
+		extra += n
+		valor_extra += n * GRAOS[x].vale
+		if po == 0.0 and n > 0.0:
+			segura = "a lavoura" if campo[x].lavoura <= campo[x].extratora else "a extratora"
+	var peixe := minf(s.tanque, s.prensa)
+	if po + extra == 0.0 and peixe > 0.0:
+		segura = "o tanque de peixes" if s.tanque <= s.prensa else "a prensa"
+	po += peixe
+	valor_po += peixe * COLAGENO
+	extra += peixe
+	valor_extra += peixe * OMEGA
+	var tudo := po + extra
+	for x: Array in [[s.envase, "a envasadora"], [s.encaixotadora if s.encaixotadora > 0.0 and not solto else INF, "a encaixotadora"], [s.doca, "o caminhão"]]:
+		if tudo > x[0] - 0.5:
+			tudo = minf(tudo, x[0])
+			segura = x[1]
+	var h := minf(extra, maxf(tudo / 2.0, tudo - po))
+	var na_caixa := minf(tudo, s.encaixotadora) / maxf(tudo, 0.001)
+	var salario := 0.0
+	for x: int in paga:
+		salario += salarios(x) if x >= 0 else 0.0
+	return {"potes": tudo, "valor": (h * valor_extra / maxf(extra, 0.001) + (tudo - h) * valor_po / maxf(po, 0.001)) * (1.0 + (NA_CAIXA - 1.0) * na_caixa), "segura": segura, "salario": salario}
+
+
+func total_previsto() -> Dictionary:
+	var t := {"potes": 0.0, "valor": 0.0, "salario": 0.0}
+	for g: Array in grupos():
+		var p := previsto(g)
+		t.potes += p.potes
+		t.valor += p.valor
+		t.salario += p.salario
+	return t
+
+
+## O que já saiu de verdade no último minuto, em todas as docas.
+func total_agora() -> float:
+	var s := 0.0
+	for q: String in fichas:
+		if fichas[q].tipo == "envase":
+			s += agora(q)
+	return s
+
+
+func grupo_de(q: String) -> Array:
+	for g: Array in grupos():
+		if q in g:
+			return g
+	return []
+
+
+func nome_do_grupo(g: Array) -> String:
+	for x in faixas:
+		if x.pecas.any(func(q: String) -> bool: return q in g):
+			return x.nome
+	return "Esta linha"
+
+
+# ------------------------------------------------------------------ usar
+
+func melhoria(q: String) -> Dictionary:
+	var f: Dictionary = fichas[q]
+	if f.nivel >= NIVEIS:
+		return {}
+	var t: Array = TIPOS[f.tipo].taxa
+	var mais: float = (doca_por_minuto(f.nivel + 1) / doca_por_minuto(f.nivel) if f.tipo == "doca" else float(t[f.nivel]) / t[f.nivel - 1]) - 1.0
+	return {"id": "nivel", "onde": q, "nome": "Nível %d, %s (+%d%%)" % [f.nivel + 1, _diz_nivel(q, f.nivel + 1), roundi(mais * 100.0)], "preco": 0.0, "pede": []}
+
+
+func comandos(q: String) -> Array:
+	var f: Dictionary = fichas[q]
+	var erro := falta(q)
+	var x: Dictionary = TIPOS[f.tipo]
+	var cs := [["", erro if erro else "%s de %s %s. %s" % [_n(f.est.get(x.guarda, 0.0)), _n(x.taxa[f.nivel - 1]), x.un, _diz_motivo(q)] if x.has("guarda") else "%s de %s %s por minuto. %s" % [_n(agora(q)), _n(limite(q)), unidade(q), _diz_motivo(q)]]]
+	if f.nivel > 1:
+		cs.append(["G", "Voltar ao nível %d" % (f.nivel - 1)])
+	if f.tipo == "curral":
+		cs.append(["F", "Mais vacas. São %d de %d" % [f.vacas, cabem_vacas(q)]])
+		cs.append(["Q", "Menos vacas"])
+	if f.tipo == "lavoura":
+		cs.append(["F", "Plantar " + _outro_grao(q)])
+	return cs
+
+
+func usar(q: String) -> void:
+	jogo.telas.avisar(_diz_nivel(q, fichas[q].nivel))
+
+
+## Liga e desliga uma habilidade.
+func trocar_skill(id: String) -> void:
+	if not skill.erase(id):
+		skill[id] = true
+
+
+# ------------------------------------------------------------------ aparência
+
+## Está passando alguma coisa por esta linha?
+func passa(l: Dictionary) -> bool:
+	return fichas[Linhas._origem(l).trim_suffix("_b")].get("anda", false)
+
+
+## A máquina na mira, ou a mais perto, mostra tudo. As outras em volta, só o nome e o número.
+func _escrever() -> void:
+	var olho := jogo.camera.global_position
+	var inteira := jogo.alvo if e_copia(jogo.alvo) else ""
+	if inteira == "":
+		var perto := 6.5
+		for q: String in fichas:
+			var d := Vector2(jogo.linhas.pecas[q].position.x - olho.x, jogo.linhas.pecas[q].position.z - olho.z).length() - Linhas.tam(q) / 2.0
+			if d < perto and not jogo.camera.is_position_behind(jogo.linhas.pecas[q].position):
+				perto = d
+				inteira = q
+	for q: String in fichas:
+		var f: Dictionary = fichas[q]
+		var p: Label3D = f.placa
+		var longe := olho.distance_to(p.global_position)
+		var erro := falta(q)
+		_acender(q, "d2452f" if erro else "57c04a" if motivo(q) in ["limite", "bem", "vazio", "cheio"] else "ffc93c")
+		p.visible = longe < 15.0
+		if not p.visible:
+			continue
+		p.scale = Vector3.ONE * clampf(longe / 11.0, 0.5, 1.4)
+		var x: Dictionary = TIPOS[f.tipo]
+		var linhas := ["%s, nível %d" % [nome(q), f.nivel]]
+		if x.has("guarda"):
+			linhas.append("%s de %s %s" % [_n(f.est.get(x.guarda, 0.0)), _n(x.taxa[f.nivel - 1]), x.un])
+			linhas.append("passam %s por minuto" % _n(agora(q)))
+		elif f.tipo == "doca":
+			linhas.append("%s de %s potes por minuto" % [_n(agora(q)), _n(limite(q))])
+			linhas.append("Na carga: %d de %d" % [int(f.carga.n), roundi(x.taxa[f.nivel - 1] * (APERTA if so_caixas(q) else 1.0))] if f.caminhao == "parado" else "Foi entregar %s" % Dados.dinheiro(f.carga.v))
+		else:
+			linhas.append("%s de %s %s por minuto" % [_n(agora(q)), _n(limite(q)), unidade(q)])
+		p.modulate = Color("ff9d7a") if erro else Color("ffd766") if motivo(q) == "limite" else Color("fffdf2")
+		if q != inteira:
+			p.text = nome(q) + "\n" + (erro if erro else linhas[1].get_slice(" por minuto", 0))
+			continue
+		if f.tipo == "curral":
+			linhas.append("%d de %d vacas" % [f.vacas, cabem_vacas(q)])
+		if f.tipo == "envase":
+			for lado: Array in [["", "whey"], ["_b", "hiper"]]:
+				var de := recebe_de(q + lado[0])
+				if de:
+					linhas.append("Fila de %s: %d" % [produto(de[0]) if Linhas.tipo_de(de[0]) != "refinadora" else "whey refinado", int(f.est.get(lado[1], 0.0))])
+		if f.tipo in ["curral", "granja"] and recebe_de(q):
+			linhas.append("Com ração: +%d%%" % roundi((RACAO - 1.0) * f.nutrida * 100.0))
+		if f.tipo == "refinadora":
+			linhas.append("5 potes viram 4, que valem o dobro")
+		if f.tipo == "organizador":
+			linhas.append("Ovo selecionado: o pote com ele vale 15% a mais")
+		if f.tipo == "prensa":
+			linhas.append("Cada peixe vira 1 ômega-3 e 1 colágeno")
+		if f.tipo == "extratora":
+			linhas.append("Cada saca vira 1 pote de " + GRAOS[f.grao].pote)
+		if f.tipo == "encaixotadora":
+			linhas.append("Caixas de 4: o caminhão leva o dobro, e valem 10% a mais")
+		if f.tipo == "misturador":
+			linhas.append("Cada saca vira 2 potes de proteína de soja" if produto(q) != "whey" else "%d%% saem com ovo" % roundi(f.get("com_ovo", 0.0) * 100.0))
+		linhas.append(erro if erro else _diz_motivo(q))
+		if f.nivel not in x.certos or f.grao != "milho":
+			linhas.append("(número proposto)")
+		p.text = "\n".join(linhas)
+
+
+func _acender(q: String, cor: String) -> void:
+	var l := jogo.linhas.pecas[q].get_node_or_null("lampada") as MeshInstance3D
+	if not l:
+		return
+	if not _luz.has(cor):
+		_luz[cor] = Malhas.material(Color(cor), 1.2)
+	l.material_override = _luz[cor]
+
+
+func _process(dt: float) -> void:
+	if not ligada or jogo.parado:
+		return
+	_passear()
+	for q: String in fichas:
+		var f: Dictionary = fichas[q]
+		if f.get("anda", false):
+			for m: Array in f.move:
+				if m[1] == Vector3.ZERO:
+					m[0].position.y = m[2] + absf(sin(jogo.tempo * 3.0)) * 0.08
+				else:
+					m[0].rotate_object_local(m[1], dt * 3.0)
+		match f.tipo:
+			"lavoura":
+				f.fase = fposmod(f.fase + dt / 18.0, 1.0)      # cresce, é colhida e brota de novo
+				f.plantas.scale = Vector3(1, lerpf(0.3, 1.0, minf(1.0, f.fase * 1.25)), 1)
+			"tanque":      # os três peixes dão a volta na água
+				for i in 3:
+					var x: Node3D = jogo.linhas.pecas[q].get_node("peixe_%d" % (i + 1))
+					var g := dt * (0.35 + i * 0.12)
+					x.position = Vector3(0.2, x.position.y, 0.2) + Vector3(x.position.x - 0.2, 0, x.position.z - 0.2).rotated(Vector3.UP, g)
+					x.rotation.y += g
+			"silo": jogo.linhas.pecas[q].get_node("nivel").scale.y = maxf(0.02, f.est.get("milho", 0.0) / _cabe(q, "milho"))
+			"receptor", "deposito":
+				var r: String = TIPOS[f.tipo].guarda
+				for i in 4:
+					(jogo.linhas.pecas[q].get_node(("nivel_%d" if r == "leite" else "ovos_%d") % (i + 1)) as Node3D).visible = f.est.get(r, 0.0) / _cabe(q, r) > i / 4.0 + 0.01
+			"granja":
+				for i in 6:
+					(jogo.linhas.pecas[q].get_node("ovo_%d" % (i + 1)) as Node3D).visible = i < 4
+			"doca":
+				for i in 8:
+					(jogo.linhas.pecas[q].get_node("caixa_%d" % (i + 1)) as Node3D).visible = i < (f.est.get("potes", 0.0) / _cabe(q, "potes") + f.est.get("caixas", 0.0) / _cabe(q, "caixas")) * 8.0
+				_dirigir(q, dt)
+
+
+func _no_lugar(q: String) -> void:
+	var c: Node3D = fichas[q].carro
+	c.position = Vector3(0, 0, -5.4)
+	c.rotation = Vector3.ZERO
+	c.visible = true
+	fichas[q].carro_corpo.collision_layer = 1
+	var p := c.to_local(jogo.jogador.position)      # quem estiver na vaga sai para o lado
+	if absf(p.x) < 1.6 and absf(p.z) < 4.2:
+		jogo.jogador.position = c.to_global(Vector3(2.2 if p.x > 0.0 else -2.2, 0.1, p.z))
+
+
+## Sai pela rua da frente, vai até o portão e some. Na volta, faz o mesmo caminho.
+func _dirigir(q: String, dt: float) -> void:
+	var f: Dictionary = fichas[q]
+	var c: Node3D = f.carro
+	if f.caminhao == "parado":
+		if f.get("andou", false):
+			f.andou = false
+			_no_lugar(q)
+		return
+	f.andou = true
+	f.carro_corpo.collision_layer = 0
+	var n: Node3D = jogo.linhas.pecas[q]
+	var a := n.to_global(Vector3(0, 0, -5.4))
+	var rua := n.to_global(Vector3(0, 0, -13.0)).z
+	var ps := [a]
+	if f.has("beira"):      # as do canto sudoeste saem pela beira oeste
+		rua = -23.5
+		ps.append_array([Vector3(f.beira, 0, a.z), Vector3(f.beira, 0, rua)])
+	elif a.x >= 5.5:
+		rua = minf(rua, -33.5)
+	ps.append(Vector3(a.x, 0, rua) if not f.has("beira") else Vector3(0, 0, rua))
+	if rua > -33.0:      # passa na frente dos caminhões que param mais adiante
+		ps.append_array([Vector3(5.5, 0, rua), Vector3(5.5, 0, -33.5)])
+	ps.append_array([Vector3(46, 0, minf(rua, -33.5)), Vector3(46, 0, -9), Vector3(75, 0, -9)])
+	var total := 0.0
+	for i in ps.size() - 1:
+		total += ps[i].distance_to(ps[i + 1])
+	total = minf(total, 125.0)      # quem vem de longe some antes do portão
+	var dura := viagem_s(q)
+	var volta: bool = f.s > dura / 2.0
+	var k: float = (dura - f.s if volta else f.s) / (dura / 2.0 - 1.0)
+	c.visible = k < 1.0
+	var onde := Linhas._no_trilho(ps, clampf(k, 0.0, 1.0) * total)
+	var frente := Linhas._no_trilho(ps, minf(clampf(k, 0.0, 1.0) * total + 1.5, total)) - Linhas._no_trilho(ps, maxf(clampf(k, 0.0, 1.0) * total - 1.5, 0.0))
+	c.global_position = onde
+	if frente.length() > 0.1:
+		c.global_rotation.y = lerp_angle(c.global_rotation.y, atan2(-frente.x, -frente.z) + (PI if volta and k > 0.12 else 0.0), minf(1.0, dt * 8.0))
