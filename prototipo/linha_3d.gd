@@ -5,7 +5,7 @@ extends Node3D
 
 const ALTO := {"cano": 0.35, "esteira": 0.6}      # o meio do cano e o alto da correia, no modelo
 const RAIO := {"cano": 0.27, "esteira": 0.5}      # das curvas
-const CURVA := 0.8                                # o raio da curva da esteira. Onde falta espaço ela fecha, mas continua redonda
+const CURVA := 0.95                                # o raio da curva da esteira. Onde falta espaço ela fecha, mas continua redonda
 const ESSE := 0.62                                # o raio das duas curvas de um desvio curto, em S
 const BEIRA := 0.05                               # metros retos que sobram na boca, antes da curva da esteira
 const RETO := 0.35                                # e do cano

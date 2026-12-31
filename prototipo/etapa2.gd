@@ -595,6 +595,11 @@ func passo(dt: float) -> void:
 				_chegar()
 
 
+## O chão da caminhonete parada. Nenhuma linha passa por aqui.
+func vaga() -> PackedVector2Array:
+	return PackedVector2Array([Vector2(VAGA.x - 2.2, VAGA.z - 1.05), Vector2(VAGA.x + 2.2, VAGA.z - 1.05), Vector2(VAGA.x + 2.2, VAGA.z + 1.05), Vector2(VAGA.x - 2.2, VAGA.z + 1.05)])
+
+
 ## Põe a caminhonete no lugar desta hora, com as rodas e o balanço.
 func _rodar(dt: float) -> void:
 	if caminhao not in ["indo", "voltando"]:

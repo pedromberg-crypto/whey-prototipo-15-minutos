@@ -66,7 +66,7 @@ func _curvas(j: Node) -> void:
 		for p: Node3D in l.partes:
 			n += p.raios.size()
 			for r: float in p.raios:
-				if r < 0.518:
+				if r < 0.8:      # a esteira tem meio metro para cada lado: menos que isto e a beira de dentro parece uma quina
 					quinas.append([l.de, l.para, r])
 			for k in range(1, p.caminho.size() - 1):
 				var a: Vector3 = p.caminho[k] - p.caminho[k - 1]

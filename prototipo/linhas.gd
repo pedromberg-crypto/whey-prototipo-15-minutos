@@ -64,6 +64,7 @@ const SAI_COR := Color("f2b632")
 const PONTA_COR := Color("f08a24")
 const ENTRA_COR := Color("3d9bd6")
 const OVO_ENTRA := Vector3(-9.2, 0, -42.6)
+const BOCA := 1.0             # da parede da máquina até a primeira quina que a esteira pode fazer
 const MESA := 0.5             # metade do lado da mesa em que as esteiras se encontram
 const ALTURAS := [0.0, 0.8, 2.0]      # quanto a linha sobe: no chão, por cima de outra, e alta para passar andando embaixo
 const NOME_ALTURA := ["no chão", "por cima", "alta"]
@@ -398,6 +399,9 @@ func porta(tipo: String, q: String, sai: bool) -> Dictionary:
 			if not pecas.has(q):
 				return {}
 			pos = pecas[q].to_global(Vector3(0.5 if tipo_de(q) == "misturador" and tipo == "esteira" else -0.5, 0, -1.6 if sai else 1.6))
+	if tipo == "esteira":      # um metro reto na frente da boca: é o que a curva precisa para abrir
+		var b := _boca(tipo, q, sai)
+		pos = b.origin + b.basis.z.normalized() * BOCA
 	pos.y = 0.0
 	return {"q": q, "sai": sai, "pos": pos}
 
@@ -467,6 +471,11 @@ func _longe(p: Vector3, tipo: String) -> float:
 	return minf(d, _chao(p).distance_to(_chao(mira(p.y + Linha3D.ALTO[tipo])))) if p.y > 0.1 else d
 
 
+## A que distância da quina uma linha pode emendar em outra: a mesa e a curva inteira precisam caber. No trecho curto, o meio dele.
+static func _longe_da_quina(tipo: String, metros_: float) -> float:
+	return 0.7 if tipo == "cano" else clampf(metros_ / 2.0 - 0.05, 0.7, MESA + Linha3D.CURVA)
+
+
 ## O ponto desta linha mais perto da mira: {p, d}. emenda: só onde cabe uma mesa ou uma junção.
 func _ponto_em(l: Dictionary, emenda := false) -> Dictionary:
 	var achou := {"p": Vector3.ZERO, "d": INF, "lado": Vector3.ZERO}
@@ -476,7 +485,7 @@ func _ponto_em(l: Dictionary, emenda := false) -> Dictionary:
 		if emenda:
 			if absf(a.y - b.y) > 0.01 or a.distance_to(b) < 1.5:
 				continue
-			var d := (b - a).normalized() * 0.7
+			var d := (b - a).normalized() * _longe_da_quina(l.tipo, a.distance_to(b))
 			a += d
 			b -= d
 		for y: float in [0.0, maxf(a.y, b.y) + Linha3D.ALTO[l.tipo]]:
@@ -958,6 +967,10 @@ func cabe(tipo: String, c: Array[Vector3]) -> bool:
 		if _na_mao_chao:
 			var faixa := _retangulo(Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), (c[i] + c[i + 1]) / 2.0), LARGO[tipo] * 0.9, _chao(d).length())
 			if _na_mao_chao.any(func(p: PackedVector2Array) -> bool: return not Geometry2D.intersect_polygons(p, faixa).is_empty()):
+				return false
+		if jogo.tem.has("caminhonete"):      # a vaga é dela, mesmo enquanto ela viaja
+			var faixa := _retangulo(Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), (c[i] + c[i + 1]) / 2.0), LARGO[tipo] * 0.9, _chao(d).length())
+			if not Geometry2D.intersect_polygons(jogo.e2.vaga(), faixa).is_empty():
 				return false
 		var alto := maxf(c[i].y, c[i + 1].y)      # no alto, o chão embaixo também tem de estar livre, por causa dos pilares
 		if absf(c[i + 1].x) > 47.0 or absf(c[i + 1].z) > 47.0:
@@ -2612,7 +2625,7 @@ func _procurar(b: Dictionary, ate := 0) -> bool:
 func _fecha_boca(t: Array[Vector3], nova: Dictionary) -> bool:
 	if _sei_bocas.is_empty():
 		for tipo: String in LIGA:
-			_sei_bocas[tipo] = portas(tipo).filter(func(p: Dictionary) -> bool: return not _ocupada(tipo, p))
+			_sei_bocas[tipo] = portas(tipo).filter(func(p: Dictionary) -> bool: return not _ocupada(tipo, p) or not linhas.any(func(l: Dictionary) -> bool: return _toca(l, tipo, p.q, p.sai)))      # a que ainda não tem com quem ligar também: a peça dela vem depois
 	var area := _area(t)
 	for tipo: String in LIGA:
 		for p in _sei_bocas[tipo]:
@@ -2621,7 +2634,7 @@ func _fecha_boca(t: Array[Vector3], nova: Dictionary) -> bool:
 			var dela: bool = p.q.trim_suffix("_b") in [nova.de.trim_suffix("_b"), nova.para.trim_suffix("_b")]
 			if dela and tipo == nova.tipo:
 				continue
-			var perto: float = 0.6 if dela else LADO_A_LADO[tipo] + 0.2      # as entradas de uma máquina ficam a 1 metro uma da outra
+			var perto: float = (0.8 if tipo == "esteira" else 0.6) if dela else LADO_A_LADO[tipo] + 0.2      # as entradas de uma máquina ficam a 1 metro uma da outra
 			for i in t.size() - 1:
 				if Geometry3D.get_closest_point_to_segment(_chao(p.pos), _chao(t[i]), _chao(t[i + 1])).distance_to(_chao(p.pos)) < perto:
 					return true
@@ -2662,6 +2675,7 @@ func _tenta(b: Dictionary, c: Array) -> bool:
 ## [parada, lado, [ponto, linha, chega], perto do fim, altura]
 func _jeitos_no_meio(tipo: String, a: Dictionary, b: Dictionary) -> Array:
 	var emendas := []
+	var perto := []      # colado em uma quina: só se não houver outro lugar
 	for o in linhas:
 		if o.tipo != tipo or o.para == "":
 			continue
@@ -2672,8 +2686,14 @@ func _jeitos_no_meio(tipo: String, a: Dictionary, b: Dictionary) -> Array:
 			var de: Vector3 = o.pontos[i]
 			var ate: Vector3 = o.pontos[i + 1]
 			if absf(de.y - ate.y) < 0.01 and de.distance_to(ate) >= 1.5:
-				for k in int(de.distance_to(ate) - 1.4) + 1:
-					emendas.append([de + (ate - de).normalized() * (0.7 + k), o.id, chega])
+				var metros_ := de.distance_to(ate)
+				var folga := _longe_da_quina(tipo, metros_)
+				for k in int(metros_ - folga * 2.0) + 1:
+					emendas.append([de + (ate - de).normalized() * (folga + k), o.id, chega])
+				if folga > 0.7:
+					for m: float in [0.7, metros_ - 0.7]:
+						perto.append([de + (ate - de).normalized() * m, o.id, chega])
+	emendas.append_array(perto)
 	var l := []
 	for parada: float in [0.0, 2.0, -2.0, 4.0, -4.0, 7.0, -7.0]:
 		for lado: Vector3 in ([Vector3.ZERO] if parada == 0.0 else [Vector3.RIGHT, Vector3.BACK]):
