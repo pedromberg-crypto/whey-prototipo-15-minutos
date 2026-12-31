@@ -5,8 +5,9 @@ extends Node3D
 
 const VACA := Vector3(3, 0, -16)
 const UBERE := Vector3(0.0, 0.52, 0.42)      # a partir da vaca, que pode mudar de lugar
-const VENDA := Vector3(15.5, 0, -43)
-const FOGAO := Vector3(-6.5, 0, -44)
+const VENDA := Vector3(11.6, 0, -42.4)
+const FOGAO := Vector3(-6.5, 0, -43.4)
+const PATIO := Rect2(-9, -41.4, 31, 3.0)      # o caminho de terra da vila, na frente da casa
 const CASA_PORTA := Vector3(1.5, 0.1, -42)
 const ALCANCE := 3.3
 
@@ -254,7 +255,7 @@ func _ready() -> void:
 		var l := _curral_largo + 1.0
 		return [Rect2(m.x - l / 2.0, m.z - l / 2.0, l, l)] + e2.no_chao() + linhas.no_chao()
 	paisagem.construido = func() -> Array:      # o tamanho exato de cada uma, sem a folga do "ocupado"
-		return [Paisagem.no_gramado(Rect2(VENDA.x - 2.6, VENDA.z - 2.0, 5.2, 3.4)), Paisagem.no_gramado(Rect2(FOGAO.x - 1.8, FOGAO.z - 1.15, 3.5, 2.3))] + _pisado() + e2.construido() + linhas.construido()
+		return [Paisagem.no_gramado(Rect2(VENDA.x - 2.6, VENDA.z - 2.0, 5.2, 3.4)), Paisagem.no_gramado(Rect2(FOGAO.x - 1.8, FOGAO.z - 1.15, 3.5, 2.3))] + _caminhos() + _pisado() + e2.construido() + linhas.construido()
 	paisagem.quem = func() -> Node3D: return jogador
 	add_child(paisagem)
 	if cego:
@@ -290,6 +291,13 @@ func _ready() -> void:
 	add_child(planta)
 	add_child(linhas)
 	_mostrar_carga()
+
+
+## O pátio da vila e o caminho até a porta da casa, seja qual for o tamanho dela.
+func _caminhos() -> Array:
+	var casa := Paisagem.casa_em(paisagem.patente)
+	var x: float = casa.position.x - Paisagem.CASAS[paisagem.patente].position.x + Interior.PORTA[paisagem.patente]
+	return [Paisagem.no_gramado(PATIO), Paisagem.no_gramado(Rect2(x - 1.2, casa.end.y, 2.4, PATIO.position.y - casa.end.y))]
 
 
 ## Onde as vacas pisam. Vazio até o curral ficar pronto.
@@ -382,12 +390,12 @@ func _montar_familia(id: String) -> void:
 		_ovos_mao = nos
 
 
-## O pote comum e o de ovo no mesmo lugar: aparece um ou nenhum.
+## Os três potes no mesmo lugar: aparece um ou nenhum.
 func _dois_potes(pai: Node3D, pos: Vector3, esc: float) -> Node3D:
 	var n := Formas.grupo(pai, pos)
 	n.scale = Vector3.ONE * esc
-	Formas.pote(n, Vector3.ZERO).name = "comum"
-	Fazenda3D.por(n, "inicio/pote_ovo").name = "com_ovo"
+	for q: String in ["whey", "ovo", "hiper"]:
+		Formas.pote(n, Vector3.ZERO, q).name = q
 	n.visible = false
 	return n
 
@@ -396,8 +404,8 @@ func _mostrar_potes(nos: Array[Node3D], quais: Array[Dictionary]) -> void:
 	for i in nos.size():
 		nos[i].visible = i < quais.size()
 		if nos[i].visible:
-			nos[i].get_node("comum").visible = not quais[i].ovo
-			nos[i].get_node("com_ovo").visible = quais[i].ovo
+			for q: Node3D in nos[i].get_children():
+				q.visible = q.name == Linhas.qual_pote(quais[i])
 
 
 # ------------------------------------------------------------------ regras

@@ -584,8 +584,8 @@ func _completa() -> void:
 	await _ver(Vector3(-21.5, 0.1, 40), Vector3(-22.5, 0.8, 36.5), "p2_peixe")
 	await _ver(Vector3(-22, 0.1, 47), Vector3(-25, 1.2, 43), "p3_amendoim")
 	await _ver(Vector3(24, 0.1, 13.5), Vector3(19.2, 1.4, 13.3), "p4_organizador")
-	await _ver(Vector3(-13.5, 0.1, -27), Vector3(-15.5, 1.5, -32), "p5_vagas")
-	await _mira(Vector3(-13.5, 0, -28.7), Vector3(-13.5, 1.3, -31))
+	await _ver(Vector3(11, 0.1, -31), Vector3(10, 1.5, -43), "p5_vagas")
+	await _mira(Vector3(6.4, 0, -40.3), Vector3(6.4, 1.3, -42.6))
 	print("QUADRO ", j.alvo, " ", j.telas._comandos())
 	for f: String in Maquinas.EQUIPE:
 		pl.contratar(5, f)

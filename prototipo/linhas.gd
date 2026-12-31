@@ -35,7 +35,7 @@ const LUGARES := {
 	"receptor": [Vector3(-3.5, 0, -36.5), Vector3(-1, 0, -34), Vector3(2, 0, -36), Vector3(-4, 0, -30), Vector3(4, 0, -26)],
 	"deposito": [Vector3(-9, 0, -36.5), Vector3(-9.5, 0, -32), Vector3(-7, 0, -30), Vector3(-12, 0, -28), Vector3(-4, 0, -24)],
 	"curral": [Vector3(3, 0, -22), Vector3(-4, 0, -20), Vector3(14, 0, -22), Vector3(-6, 0, -10), Vector3(20, 0, -10)],
-	"misturador": [Vector3(-13.5, 0, -36), Vector3(-14, 0, -32), Vector3(1.5, 0, -37), Vector3(-2, 0, -29), Vector3(5, 0, -39), Vector3(-20, 0, -38), Vector3(6, 0, -22)],
+	"misturador": [Vector3(-13.5, 0, -36), Vector3(-14, 0, -32), Vector3(1.5, 0, -37), Vector3(-2, 0, -29), Vector3(5, 0, -36.6), Vector3(-20, 0, -38), Vector3(6, 0, -22)],
 	"curral2": [Vector3(14, 0, -22), Vector3(-6, 0, -10), Vector3(20, 0, -10), Vector3(6, 0, -4), Vector3(28, 0, -22), Vector3(-20, 0, 4)],
 	"granja": [Vector3(-17, 0, -22), Vector3(-32, 0, -22), Vector3(-22, 0, -17), Vector3(-10, 0, -20), Vector3(-26, 0, -28), Vector3(-14, 0, -12), Vector3(-28, 0, 2)],
 	"misturador3": [Vector3(-14, 0, -31), Vector3(-10, 0, -27), Vector3(1.5, 0, -32), Vector3(-2, 0, -29), Vector3(-6, 0, -22), Vector3(10, 0, -16)],
@@ -88,6 +88,7 @@ var _na_mao_chao := []       # o chão da peça que está na mão, na hora de ca
 var _poupa := false          # o ligador automático desvia das entradas livres, se der
 var somar := false           # do meio de uma linha: trazer mais para ela, em vez de levar dela
 var _juncoes := []
+var _ultima_mistura := {"whey": 1.0}
 var _base := {}              # o plano das linhas prontas, para conferir a que está na mão. Vazio: refazer
 var _pares := {}             # as ligações prontas, "de>para". Vazio: refazer
 var _sei := {}               # o caminho e o chão de cada linha pronta, enquanto se procura caminho
@@ -587,6 +588,7 @@ func trocar() -> void:
 	if x:
 		if not x.soma and x.q in Fluxo.DIVIDEM:
 			jogo.telas.avisar(fluxo.trocar(x.q))
+			_desenhar_todas()      # a luz da junção muda
 			jogo.anotar("dividiu", "Junção %s: %s" % [nome_de(x.q), fluxo.diz(x.q).to_lower()])
 		return
 	var l := mirada()
@@ -1490,13 +1492,6 @@ static func _marcar_juncao(pl: Dictionary, a: Dictionary, b: Dictionary, p: Vect
 
 
 ## O sinal deste encontro. Vale a regra do jogo; onde ela não diz nada, vale a contagem das linhas.
-static func _sinal(pl: Dictionary, tipo: String, g: Array, conta: String) -> String:
-	var l: Array = pl.juncoes.filter(func(x: Dictionary) -> bool: return x.tipo == tipo and g.any(func(p: Vector3) -> bool: return p.distance_to(x.p) < 0.3))
-	if l and l.all(func(x: Dictionary) -> bool: return x.soma == l[0].soma):
-		return "somar" if l[0].soma else "dividir"
-	return conta
-
-
 static func _no_plano(p: Vector3, tipo: String) -> Vector3:
 	return p - Vector3(0, Linha3D.ALTO[tipo], 0)
 
@@ -1734,7 +1729,7 @@ func _mesas_de(c: Array[Vector3], encontros: Array) -> Array:
 	return l
 
 
-## As mesas e as junções. Mesas coladas viram uma só. Onde linhas se juntam ou se dividem vai o sinal, e setas mostram o que entra e o que sai.
+## As mesas e as junções. Mesas coladas viram uma só. Em cada uma, um risco de luz mostra por onde se entra e se sai.
 func _por_encontros(pai: Node3D, pl: Dictionary, prontos: Array) -> Array[Node3D]:
 	var l: Array[Node3D] = []
 	var canos := []
@@ -1746,48 +1741,67 @@ func _por_encontros(pai: Node3D, pl: Dictionary, prontos: Array) -> Array[Node3D
 	for p: Vector3 in canos:
 		var n := Formas.grupo(pai, p)
 		_por_peca(n, "cano_juncao", Vector3.ZERO) if p.y < 0.05 else n.add_child(Linha3D.no_alto("cano_juncao", p.y))
-		var em_cima := prontos.any(func(c: Array) -> bool: return _ate(p + Vector3(0, 0.85, 0), c).d < 0.32)
-		if not em_cima:
-			_por_sinal(n, _sinal(pl, "cano", [p], _que_faz(p, Linha3D.ALTO.cano, prontos)), Vector3(0, 0.58, 0))
+		_por_luz(n, p, p, "cano", prontos, [p])
 		l.append(n)
 	for g: Array in MesaEsteira.grupos(esteiras):
 		var n := Formas.grupo(pai, g[0])
-		n.add_child(MesaEsteira.criar(g) if g.size() > 1 else Linha3D.no_alto("esteira_mesa", g[0].y))
+		var de_lado := _bracos(g[0], Linha3D.ALTO.esteira, prontos).any(func(b: Array) -> bool: return not b[1] and absf(b[0].x) > 0.7)      # os roletes ficam atravessados para quem chega
+		if g.size() > 1:
+			n.add_child(MesaEsteira.criar(g, de_lado))
+		else:
+			var m := Linha3D.no_alto("esteira_mesa", g[0].y)
+			m.rotation.y = PI / 2.0 if de_lado else 0.0
+			n.add_child(m)
 		for p: Vector3 in g:
-			for b: Array in _bracos(p, Linha3D.ALTO.esteira, prontos):
-				if g.any(func(o: Vector3) -> bool: return o != p and o.distance_to(p + b[0] * o.distance_to(p)) < 0.3):
-					continue      # deste lado é a mesma mesa
-				var s := Fazenda3D.por(n, "linhas/seta_" + ("sai" if b[1] else "entra"), p - g[0] + b[0] * 0.3)
-				s.rotation.y = atan2(-b[0].x, -b[0].z) + (0.0 if b[1] else PI)
-		var onde := _canto_livre(g, prontos)
-		_por_sinal(n, _sinal(pl, "esteira", g, _que_faz_grupo(g, prontos)), onde - g[0] + Vector3(0, 0.66, 0))
+			_por_luz(n, p, g[0], "esteira", prontos, g)
 		l.append(n)
 	return l
 
 
-static func _por_sinal(pai: Node3D, faz: String, p: Vector3) -> void:
-	if faz == "":
-		return
-	var n := Formas.grupo(pai, p)
-	n.scale = Vector3.ONE * 0.82
-	Fazenda3D.por(n, "linhas/sinal_%s_corpo" % faz)
-	for i in 4:
-		Fazenda3D.por(n, "linhas/sinal_%s_face" % faz).rotation.y = i * PI / 2.0
+## Os riscos de luz de uma junção, do meio para cada lado por onde algo passa. Quem recebe primeiro fica aceso com uma ponta de seta, e os outros destinos apagam.
+func _por_luz(pai: Node3D, p: Vector3, zero: Vector3, tipo: String, prontos: Array, grupo: Array) -> void:
+	var alto: float = Linha3D.ALTO[tipo]
+	var ate := 0.5 if tipo == "esteira" else 0.22
+	var y := 0.628 if tipo == "esteira" else 0.606
+	var acha := {}      # direção -> 0 normal, 1 recebe primeiro, -1 recebe depois
+	for i in prontos.size():
+		for b: Array in _bracos(p, alto, [prontos[i]]):
+			var vale := 0
+			if b[1]:
+				var primeiro := fluxo.primeiro(_origem(linhas[i]))
+				if primeiro:
+					vale = 1 if primeiro == _destino(linhas[i]) else -1
+			var k := Vector2i(roundi(b[0].x), roundi(b[0].z))
+			acha[k] = maxi(vale, acha.get(k, -1))
+	for k: Vector2i in acha:
+		var d := Vector3(k.x, 0, k.y)
+		var cor := Color("5b6b6d") if acha[k] < 0 else Color("ffb81f") if acha[k] > 0 else Color("ffe9a8")
+		var vai := ate
+		for o: Vector3 in grupo:      # deste lado é a mesma mesa: o risco vai até o meio da outra
+			var longe := o.distance_to(p)
+			if o != p and o.distance_to(p + d * longe) < 0.3:
+				vai = maxf(vai, longe)
+		var r := Formas.grupo(pai, p - zero + Vector3(0, y, 0))
+		r.rotation.y = atan2(d.x, d.z)
+		var x := Malhas.caixa(r, Vector3(0.055, 0.012, vai), Vector3(0, 0, vai / 2.0), cor)
+		x.material_override = _luz_de(cor)
+		if acha[k] > 0:
+			for lado: float in [-1.0, 1.0]:
+				var s := Malhas.caixa(r, Vector3(0.055, 0.012, ate * 0.42), Vector3(lado * ate * 0.13, 0.001, ate * 0.78), cor)
+				s.rotation.y = -lado * PI / 4.0
+				s.material_override = x.material_override
 
 
-## Um canto da mesa onde nada passa, para o sinal.
-static func _canto_livre(g: Array, prontos: Array) -> Vector3:
-	var melhor: Vector3 = g[0]
-	var longe := -1.0
-	for p: Vector3 in g:
-		for q: Vector3 in [Vector3(0.49, 0, 0.49), Vector3(-0.49, 0, 0.49), Vector3(0.49, 0, -0.49), Vector3(-0.49, 0, -0.49)]:
-			var d := INF
-			for c: Array in prontos:
-				d = minf(d, _ate(p + q + Vector3(0, Linha3D.ALTO.esteira, 0), c).d)
-			if d > longe + 0.05:
-				longe = d
-				melhor = p + q
-	return melhor
+static var _luzes := {}
+
+
+static func _luz_de(cor: Color) -> StandardMaterial3D:
+	if not _luzes.has(cor):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = cor
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_luzes[cor] = m
+	return _luzes[cor]
 
 
 ## Por onde as linhas chegam e saem deste ponto: [direção, sai].
@@ -1808,26 +1822,6 @@ static func _bracos(p: Vector3, alto: float, prontos: Array) -> Array:
 			if l.all(func(b: Array) -> bool: return b[0].dot(d) < 0.7 or b[1] != (lado > 0.0)):
 				l.append([d, lado > 0.0])
 	return l
-
-
-## Mais linhas chegando que saindo: soma. Mais saindo: divide. Igual: é só um cruzamento.
-static func _que_faz(p: Vector3, alto: float, prontos: Array) -> String:
-	return _conta(_bracos(p, alto, prontos))
-
-
-static func _que_faz_grupo(g: Array, prontos: Array) -> String:
-	var l := []
-	for p: Vector3 in g:
-		for b: Array in _bracos(p, Linha3D.ALTO.esteira, prontos):
-			if g.all(func(o: Vector3) -> bool: return o == p or o.distance_to(p + b[0] * o.distance_to(p)) >= 0.3):
-				l.append(b)
-	return _conta(l)
-
-
-static func _conta(l: Array) -> String:
-	var saem := l.filter(func(b: Array) -> bool: return b[1]).size()
-	var entram := l.size() - saem
-	return "somar" if entram > saem else "dividir" if saem > entram else ""
 
 
 ## Uma peça da linha. No alto, os pés dela descem até o chão.
@@ -2006,7 +2000,7 @@ func _desenhar(l: Dictionary, c: Array[Vector3], mesas: Array, vaos: Array) -> v
 			elif tipo_de(_origem(l)) == "encaixotadora":
 				Fazenda3D.por(Formas.grupo(vai), "fabrica/caixa_4", Vector3(0, -0.1, 0), false).scale = Vector3.ONE * 0.72
 			elif tipo_de(_origem(l)) in ["envasadora", "envase"]:
-				Formas.pote(vai, Vector3.ZERO).scale = Vector3.ONE * 0.8
+				Formas.grupo(vai)      # o pote entra em _por_produto()
 			else:
 				Malhas.esfera(vai, 0.11, Vector3.ZERO, Color("f1d9b5")).scale = Vector3(1, 1.25, 1)
 
@@ -2018,6 +2012,68 @@ static func _no_trilho(c: Array, s: float) -> Vector3:
 			return c[i].lerp(c[i + 1], s / maxf(t, 0.001))
 		s -= t
 	return c[-1]
+
+
+## Cada volta na esteira é um pote novo: o produto dele segue a proporção do que a máquina está fazendo.
+func _por_produto(l: Dictionary, onde: Node3D, volta: int) -> void:
+	if onde.get_meta("volta", -9) == volta:
+		return
+	onde.set_meta("volta", volta)
+	var mix := mistura(_origem(l))
+	var deve: Dictionary = l.get_or_add("deve", {})      # quanto falta sair de cada um
+	var vez := ""
+	for q: String in mix:
+		deve[q] = deve.get(q, 0.0) + mix[q]
+		if vez == "" or deve[q] > deve[vez]:
+			vez = q
+	deve[vez] -= 1.0
+	if onde.get_meta("produto", "") == vez:
+		return
+	onde.set_meta("produto", vez)
+	for n in onde.get_children():
+		n.queue_free()
+	Fazenda3D.por(onde, "mao/pote_" + vez, Vector3(0, -0.13, 0)).scale = Vector3.ONE * 0.95
+
+
+static func qual_pote(p: Dictionary) -> String:
+	return "hiper" if p.get("hiper", false) else "ovo" if p.ovo else "whey"
+
+
+## O que sai desta ponta: produto -> parte, somando 1. Vazio: ela não faz produto.
+func mistura(q: String) -> Dictionary:
+	if "#" in q:
+		return jogo.planta.mistura(q)
+	match tipo_de(q):
+		"extratora": return {"hiper": 1.0}
+		"misturador", "panela": return {"ovo": 1.0} if ovos > 0 else {"whey": 1.0}
+		"envasadora":
+			var n := {}
+			for p in jogo.e2.no_palete.slice(-24):      # os últimos que ela fez
+				n[qual_pote(p)] = n.get(qual_pote(p), 0.0) + 1.0
+			for k: String in n:
+				n[k] /= minf(24.0, jogo.e2.no_palete.size())
+			if n:
+				_ultima_mistura = n
+			return _ultima_mistura
+	return {}
+
+
+## Os potes parados em cima da placa da saída: o que esta máquina faz. No máximo dois.
+func _por_mostra(b: Node3D, q: String, alto: float) -> void:
+	var mix := mistura(q)
+	var quais := mix.keys().filter(func(k: String) -> bool: return mix[k] > 0.12)
+	quais.sort_custom(func(x: String, y: String) -> bool: return mix[x] > mix[y])
+	quais = quais.slice(0, 2)
+	quais.sort()      # a ordem não troca quando as partes balançam
+	if b.get_meta("mostra", []) == quais:
+		return
+	b.set_meta("mostra", quais)
+	if b.has_node("mostra"):
+		b.get_node("mostra").free()
+	var n := Formas.grupo(b, Vector3(0, alto, 0.12))
+	n.name = "mostra"
+	for i in quais.size():
+		Fazenda3D.por(n, "mao/pote_" + quais[i], Vector3((i - (quais.size() - 1) / 2.0) * 0.46, 0, 0)).scale = Vector3.ONE * 1.15
 
 
 static func _origem(l: Dictionary) -> String:
@@ -2089,6 +2145,8 @@ func _process(dt: float) -> void:
 				var s: float = l.get("andou", 0.0) - i * total / vai.get_child_count()
 				vai.get_child(i).visible = s >= 0.0      # cada ovo só aparece depois de entrar pela boca
 				vai.get_child(i).position = _no_trilho(l.trilho, fposmod(s, total)) + Vector3(0, 0.137, 0)
+				if tipo_de(_origem(l)) in ["envasadora", "envase"]:
+					_por_produto(l, vai.get_child(i), floori(s / total))
 	_mostrar()
 
 
@@ -2212,6 +2270,8 @@ func _mostrar_bocas(tipo: String) -> void:
 			var toca := linhas.any(func(l: Dictionary) -> bool: return _toca(l, t, p.q, p.sai))
 			var serve := t == tipo and not jogo.parado and (_combina(_traco.linha, p) if _traco else not _ocupada(t, p))
 			var da_linha: bool = not _traco.is_empty() and t == tipo and _traco.linha.de == p.q and _traco.linha.sai == p.sai and not _traco.linha.get("ini", 0)
+			if p.sai:
+				_por_mostra(b, p.q, 1.43 if t == "esteira" else 1.17)
 			b.visible = toca or _tem_par(t, p)      # sem ninguém do outro lado, ainda não serve para nada
 			b.get_node("tampa").visible = not toca
 			if p.q == "panela":

@@ -1,6 +1,7 @@
-﻿# Roda todos os testes do protótipo e escreve um relatório. Uso: TESTAR.bat [-So nome] [-Juntos 8]
+﻿# Roda os testes do protótipo e escreve um relatório. Uso: TESTAR.bat [-Mudou] [-So nome] [-Juntos 8]
+# -Mudou: só os testes do que mudou desde o que está no GitHub. Sem nada, roda todos.
 # Relatório: producao/testes/resultado.md. Registros e fotos: producao/testes/saida (fora do Git).
-param([string]$So = "", [int]$Juntos = 0, [int]$Janelas = 0)
+param([switch]$Mudou, [string]$So = "", [int]$Juntos = 0, [int]$Janelas = 0)
 $raiz = Split-Path $PSScriptRoot
 Set-Location $raiz
 $v = "Godot_v4.7.2-stable_win64"
@@ -32,6 +33,30 @@ $testes = @(
 	@("janela-fazenda-completa", "janela", "parte=completa", 300, "COMPLETA pronta")
 ) | ForEach-Object { [pscustomobject]@{ nome = $_[0]; tipo = $_[1]; args = $_[2]; limite = $_[3]; pede = $_[4]; p = $null; inicio = $null; seg = 0; erro = "" } } | Where-Object { $_.nome -like "*$So*" }
 
+# O que cada arquivo pode quebrar. O que não está na lista, como jogo.gd e linhas.gd, é usado por todos: roda tudo.
+$pulados = @()
+if ($Mudou) {
+	$mapa = @(
+		@("^(producao|godot|\.github)/|\.(md|bat|txt|py)$|^prototipo/(opcoes_|acabamento)|^modelos/fazenda/(opcoes|acabamento)/", ""),
+		@("^prototipo/(loja|icones)", "loja"),
+		@("^prototipo/(completa|maquinas|regras_completa)\.gd", "fazenda-completa|loja-completa"),
+		@("^prototipo/exporta\.gd", "exporta"),
+		@("^prototipo/milho\.gd", "milho|exporta"),
+		@("^prototipo/regras\.gd", "^regras-(fabrica|cento|exporta)"),
+		@("^prototipo/robo\.", "^robo"),
+		@("^prototipo/fotos_linhas\.", "^janela"),
+		@("^modelos/", "janela-fazenda-completa|janela-junta"))
+	$quais = @()
+	foreach ($a in @(git -c core.quotepath=off diff --name-only "@{upstream}") + @(git -c core.quotepath=off ls-files --others --exclude-standard)) {
+		$m = $mapa | Where-Object { $a -match $_[0] } | Select-Object -First 1
+		if (-not $m) { $quais = @("."); Write-Host "$a é usado por todos: roda tudo"; break }
+		if ($m[1]) { $quais += $m[1] }
+	}
+	$pulados = @($testes | Where-Object { $n = $_.nome; -not @($quais | Where-Object { $n -match $_ }).Count } | ForEach-Object { $_.nome })
+	$testes = @($testes | Where-Object { $_.nome -notin $pulados })
+	Write-Host "Vão rodar: $(if ($testes) { $testes.nome -join ', ' } else { 'só a conferência do código' })"
+}
+
 function Read-Registro($n) { if (Test-Path "$saida\$n.log") { (New-Object IO.StreamReader ([IO.File]::Open("$saida\$n.log", "Open", "Read", "ReadWrite"))).ReadToEnd() } else { "" } }
 
 function Start-Teste($t) {
@@ -52,7 +77,7 @@ function Start-Teste($t) {
 $p = Start-Process $g -ArgumentList "--log-file `"$saida\compila.log`" --headless --path . --import" -PassThru -WindowStyle Hidden
 $null = $p.Handle
 if (-not $p.WaitForExit(600000)) { $p.Kill() }
-if ((Read-Registro "compila") -match "SCRIPT ERROR|Parse Error") { Write-Host "NÃO COMPILA. Veja $saida\compila.log"; $testes | ForEach-Object { $_.erro = "o código não compila" } }
+if ((Read-Registro "compila") -match "SCRIPT ERROR|Parse Error") { Write-Host "NÃO COMPILA. Veja $saida\compila.log"; $naocompila = 1; $testes | ForEach-Object { $_.erro = "o código não compila" } }
 else {
 	$fila = New-Object System.Collections.ArrayList
 	$testes | Sort-Object limite -Descending | ForEach-Object { [void]$fila.Add($_) }
@@ -82,7 +107,7 @@ else {
 
 $falhas = @($testes | Where-Object { $_.erro })
 $sujo = if (git status --porcelain -- prototipo scripts) { ", com mudanças ainda não guardadas" } else { "" }
-$r = @("# Resultado dos testes", "", "- **Versão:** $(git rev-parse --short HEAD) da branch $(git branch --show-current)$sujo", "- **Quando:** $(Get-Date -Format 'dd/MM/yyyy HH:mm')", "- **Máquina:** $nucleos núcleos, $Juntos testes ao mesmo tempo", "- **Resultado:** $($testes.Count - $falhas.Count) de $($testes.Count) passaram", "", "| Teste | Resultado | Segundos | Observação |", "|---|---|---|---|")
+$r = @("# Resultado dos testes", "", "- **Versão:** $(git rev-parse --short HEAD) da branch $(git branch --show-current)$sujo", "- **Quando:** $(Get-Date -Format 'dd/MM/yyyy HH:mm')", "- **Máquina:** $nucleos núcleos, $Juntos testes ao mesmo tempo", "- **Resultado:** $(if ($naocompila) { "o código não compila" } else { "o código compila, e $($testes.Count - $falhas.Count) de $($testes.Count) testes passaram" })", $(if ($pulados) { "- **Não rodaram, porque nada deles mudou:** $($pulados -join ', ')" } else { "- **Rodaram todos os pedidos**" }), "", "| Teste | Resultado | Segundos | Observação |", "|---|---|---|---|")
 $r += $testes | ForEach-Object { "| $($_.nome) | $(if ($_.erro) { '**falhou**' } else { 'passou' }) | $($_.seg) | $($_.erro -replace '\|', '/') |" }
 $r += @("", "## Números", "", '```')
 foreach ($t in $testes) {
@@ -97,4 +122,4 @@ foreach ($t in $falhas) {
 }
 [IO.File]::WriteAllLines("$raiz\producao\testes\resultado.md", [string[]]$r, (New-Object Text.UTF8Encoding $false))
 Write-Host "$($testes.Count - $falhas.Count) de $($testes.Count) passaram. Relatório: producao\testes\resultado.md"
-exit $falhas.Count
+exit ($falhas.Count + [int]$naocompila)

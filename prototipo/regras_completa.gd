@@ -94,6 +94,54 @@ func _curvas(j: Node) -> void:
 	_confere("itens em cima da correia", fora.is_empty(), fora)
 
 
+## O pote na esteira é o do produto certo, e dois produtos na mesma envasadora aparecem na proporção em que passam.
+func _produtos(j: Node) -> void:
+	var pl: Node = j.planta
+	var li: Node = j.linhas
+	var vistos := {}
+	for q: String in pl.fichas:
+		if pl.fichas[q].tipo != "envase":
+			continue
+		var mix: Dictionary = pl.mistura(q)
+		var soma := 0.0
+		for k: String in mix:
+			soma += mix[k]
+			vistos[k] = true
+		var b := 0.0
+		for d: String in pl.recebe_de(q + "_b"):
+			b += li.fluxo.entre(d, q + "_b")
+		var tudo: float = b
+		for d: String in pl.recebe_de(q):
+			tudo += li.fluxo.entre(d, q)
+		var parte := 0.0
+		for k: String in ["hiper", "oleo", "amendoim", "omega"]:
+			parte += mix.get(k, 0.0)
+		_confere("proporção na " + q, absf(soma - 1.0) < 0.01 and absf(parte - b / maxf(tudo, 0.01)) < 0.08, mix)
+		# cem voltas de um lugar da esteira dão os mesmos potes
+		var l := {"de": q, "sai": true, "para": ""}
+		var n := Node3D.new()
+		root.add_child(n)
+		var saiu := {}
+		for i in 100:
+			li._por_produto(l, n, i)
+			var k: String = n.get_meta("produto")
+			saiu[k] = saiu.get(k, 0) + 1
+		n.free()
+		_confere("potes na esteira da " + q, mix.keys().all(func(k: String) -> bool: return absf(saiu.get(k, 0) - mix[k] * 100.0) < 2.5), saiu)
+	_confere("produtos vistos", vistos.size() >= 7, vistos.keys())
+	# nada em cima do pátio da vila
+	var ruins := []
+	for q: String in li.pecas:
+		var p: Vector3 = li.pecas[q].position
+		if j.PATIO.grow(1.2).has_point(Vector2(p.x, p.z)):
+			ruins.append(q)
+	for id: String in li.LUGARES:
+		for p: Vector3 in li.LUGARES[id]:
+			if j.PATIO.grow(1.2).has_point(Vector2(p.x, p.z)):
+				ruins.append([id, p])
+	_confere("pátio da vila livre", ruins.is_empty(), ruins)
+
+
 func _initialize() -> void:
 	var seg := 90.0
 	for a in OS.get_cmdline_user_args():
@@ -132,6 +180,7 @@ func _initialize() -> void:
 		_confere(x.nome, absf(saiu - p.potes) < maxf(3.0, p.potes * 0.06) and g.size() == x.pecas.size(), "saiu %.0f, previsto %.0f, %s por minuto, segura %s" % [saiu, p.potes, Dados.dinheiro(p.valor), p.segura])
 		for q: String in g:
 			print("      ", q, " nível ", pl.fichas[q].nivel, ": ", roundi(pl.agora(q)), " de ", roundi(pl.limite(q)), " ", pl._diz_motivo(q))
+	_produtos(j)
 	_lampadas(j, meio)
 	await _ligacao_solta(j)
 	_curvas(j)

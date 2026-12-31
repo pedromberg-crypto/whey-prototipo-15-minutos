@@ -106,13 +106,13 @@ static func _faixa(jogo: Prototipo, x: Dictionary, q: Dictionary, onde: Vector3)
 	t.font = Campo.fonte(800)
 
 
-## A casa da equipe e, ao lado, o quadro de vagas, de frente para quem começa.
+## A vila, em fila na frente da casa: o quadro de vagas, a venda e a casa da equipe, de frente para o pátio.
 static func _vila(jogo: Prototipo) -> void:
 	var pl := jogo.planta
-	pl.casa = Fazenda3D.por(jogo, "fabrica/casa_equipe", Vector3(-19, 0, -33))
+	pl.casa = Fazenda3D.por(jogo, "fabrica/casa_equipe", Vector3(18.6, 0, -42.2))
 	pl.casa.rotation.y = PI
 	Formas.parede(pl.casa, Vector3(5.4, 3.6, 4.4), Vector3(0, 1.8, 0))
-	pl.quadro = Fazenda3D.por(jogo, "fabrica/quadro_vagas", Vector3(-13.5, 0, -31))
+	pl.quadro = Fazenda3D.por(jogo, "fabrica/quadro_vagas", Vector3(6.4, 0, -42.6))
 	pl.quadro.rotation.y = PI
 	Formas.parede(pl.quadro, Vector3(2.4, 2.2, 0.5), Vector3(0, 1.1, 0))
 

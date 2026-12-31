@@ -26,9 +26,9 @@ const OMEGA := 200.0          # cada peixe vira um pote de ômega-3 e um de col�
 const COLAGENO := 120.0
 ## Cada grão: quanto a lavoura rende, o que a extratora faz com ele e quanto vale.
 const GRAOS := {
-	"milho": {"rende": 1.0, "pote": "hipercalórico", "un": "hipercalóricos", "vale": HIPER},
-	"soja": {"rende": 1.0, "pote": "óleo de soja", "un": "óleos de soja", "vale": 180.0},
-	"amendoim": {"rende": 1.5, "pote": "pasta de amendoim", "un": "pastas de amendoim", "vale": 150.0}}
+	"milho": {"rende": 1.0, "desenho": "hiper", "pote": "hipercalórico", "un": "hipercalóricos", "vale": HIPER},
+	"soja": {"rende": 1.0, "desenho": "oleo", "pote": "óleo de soja", "un": "óleos de soja", "vale": 180.0},
+	"amendoim": {"rende": 1.5, "desenho": "amendoim", "pote": "pasta de amendoim", "un": "pastas de amendoim", "vale": 150.0}}
 ## Quem dá para contratar em cada linha: id -> nome, o que faz, salário por minuto e em que tipos mexe.
 const EQUIPE := {
 	"tratador": {"nome": "Tratador", "diz": "+15% de leite e de ovos", "mais": 1.15, "paga": 200.0, "onde": ["curral", "granja"], "cara": 4},
@@ -268,6 +268,32 @@ func produto(q: String) -> String:
 			var de := recebe_de(q).map(func(d: String) -> String: return Linhas.tipo_de(d))
 			return "proteína de soja" if "moinho" in de and "receptor" not in de else "whey"
 	return "whey"
+
+
+## O que sai desta ponta: produto -> parte, somando 1. É o desenho do pote na esteira, na placa da saída e no palete. Vazio: não faz produto.
+func mistura(q: String, passos := 0) -> Dictionary:
+	var f: Dictionary = fichas[q.trim_suffix("_b")]
+	match f.tipo:
+		"extratora": return {GRAOS[f.grao].desenho: 1.0}
+		"prensa": return {"colageno" if q.ends_with("_b") else "omega": 1.0}
+		"refinadora": return {"nobre": 1.0}
+		"misturador": return f.mix if f.get("mix") else {"soja" if produto(q) != "whey" else "whey": 1.0}
+		"envase", "encaixotadora", "doca":
+			var r := {}
+			var lados := [["", 1.0]]
+			if f.tipo == "envase" and recebe_de(q + "_b"):
+				var b: float = f.get("lado_b", 0.5) if recebe_de(q) else 1.0
+				lados = [["", 1.0 - b], ["_b", b]]
+			for x: Array in lados:
+				var de := recebe_de(q + x[0])
+				var pesos := de.map(func(d: String) -> float: return jogo.linhas.fluxo.entre(d, q + x[0]) + 0.01)
+				var soma: float = pesos.reduce(func(s: float, n: float) -> float: return s + n, 0.0)
+				for i in de.size() if passos < 4 else 0:
+					var m := mistura(de[i], passos + 1)
+					for k: String in m:
+						r[k] = r.get(k, 0.0) + m[k] * x[1] * pesos[i] / soma
+			return r if r else {"whey": 1.0}
+	return {}
 
 
 # ------------------------------------------------------------------ equipe
@@ -670,6 +696,10 @@ func _trabalhar(q: String, dt: float) -> void:
 			f.sai.n += fez
 			f.sai.v += (whey - com + (com + bons * (SELECAO - 1.0)) * Etapa2.OVO_2) * Prototipo.WHEY + soja * VEGETAL
 			f.com_ovo = lerpf(f.get("com_ovo", 0.0), com / fez if fez > 0.0 else 0.0, dt / 4.0)
+			if fez > 0.0:
+				var mix: Dictionary = f.get_or_add("mix", {})
+				for x: Array in [["ovo", com], ["whey", whey - com], ["soja", soja]]:
+					mix[x[0]] = lerpf(mix.get(x[0], x[1] / fez), x[1] / fez, minf(1.0, dt / 4.0))
 			_limitou(q, "limite" if fez >= pode * 0.98 else "saida" if vaga < tem else "farinha de soja" if produto(q) != "whey" else "leite", dt)
 			_escoar(q, "whey", _de.get(q, []))
 		"refinadora", "encaixotadora", "organizador":
@@ -699,6 +729,8 @@ func _trabalhar(q: String, dt: float) -> void:
 					e[x[0] + "$"] = e.get(x[0] + "$", 0.0) - v
 					f.sai.v += v
 			f.sai.n += fez
+			if fez > 0.0:
+				f.lado_b = lerpf(f.get("lado_b", de_b / fez), de_b / fez, minf(1.0, dt / 4.0))
 			_limitou(q, "limite" if fez >= pode * 0.98 else "saida" if vaga < a + b else "whey", dt)
 			_escoar(q, "potes", _de.get(q, []))
 		"doca": fez = _carregar(q, dt)

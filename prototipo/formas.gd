@@ -81,8 +81,11 @@ static func laco(pai: Node3D) -> Node3D:
 	return Fazenda3D.por(pai, "inicio/corda")
 
 
-static func pote(pai: Node3D, pos: Vector3) -> Node3D:
-	return Fazenda3D.por(pai, "mao/pote", pos)
+## O pote de um produto: whey, ovo, nobre, soja, hiper, oleo, amendoim, omega ou colageno. O zero fica no meio dele.
+static func pote(pai: Node3D, pos: Vector3, produto := "whey") -> Node3D:
+	var n := grupo(pai, pos)
+	Fazenda3D.por(n, "mao/pote_" + produto, Vector3(0, -0.21, 0)).scale = Vector3.ONE * 0.85
+	return n
 
 
 ## A venda da beira da estrada.

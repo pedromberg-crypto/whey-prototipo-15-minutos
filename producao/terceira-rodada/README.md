@@ -22,14 +22,16 @@ Situação: **regras fechadas pelo Pedro em 31/12/2026.** T4 e T5 já estão no 
 
 | Item | Escolha |
 |---|---|
-| T8 | A, com outro símbolo no whey: a gota azul parece água. Opções em `opcoes/T8_simbolo_do_whey.png` |
-| T1 | Nenhum: grandes demais, poluem quando a fábrica cresce. Segunda tentativa, discreta, em `opcoes/T1_segunda_tentativa.png` |
+| T8 | A, com outro símbolo no whey: a gota azul parece água. Escolhida a B, a colher medidora: `opcoes/T8_simbolo_do_whey.png` |
+| T1 | Nenhum: grandes demais, poluem quando a fábrica cresce. Na segunda tentativa, a C, pote em cima da saída: `opcoes/T1_segunda_tentativa.png` |
 | T2 | A |
 | T3 | A, com mais espaço entre os elementos: `opcoes/T3_A_com_respiro.png` |
 | T6 | B |
 | T7 | A |
 | T9 | A |
 | T10 | B nas vagas e B na tela inicial |
+
+**Já no jogo:** T1, T6, T7, T8 e T9. **Esperam a escolha da loja, no Q3 da quarta rodada:** T2, T3 e T10.
 
 A tela da Venda continua na B, uma prateleira por vez com 5 cartões, escolhida e aprovada depois.
 
