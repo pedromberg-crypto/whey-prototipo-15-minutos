@@ -160,7 +160,7 @@ func _atualizar_fabrica() -> void:
 	var ts := jogo.linhas.taxas()
 	var pior := jogo.linhas.gargalo()
 	var meta := jogo.linhas.meta()
-	_meta_fabrica.text = "Potes por minuto. Meta: %d" % int(meta)
+	_meta_fabrica.text = "Vale %s por minuto\nMeta: %s" % [Dados.dinheiro(roundf(jogo.milho.valor() / 100.0) * 100.0), Dados.dinheiro(Milho.META)] if jogo.milho.aberto() else "Potes por minuto. Meta: %d" % int(meta)
 	for q: String in _partes:
 		var p: Dictionary = _partes[q]
 		p.vale.text = str(roundi(ts[q]))
@@ -277,6 +277,9 @@ func _process(dt: float) -> void:
 	if solto:
 		_meta.text = "Falta%s %d %s. Ligue %s\n%s" % ["m" if solto.size() > 1 else "", solto.size(), "ligações" if solto.size() > 1 else "ligação", "o cano" if solto[0] in Linhas.LIGA.cano else "a esteira", Linhas.trajeto(solto[0][0], solto[0][1])]
 		_meta_barra.value = 1.0 - solto.size() / float(solto.size() + jogo.linhas.ligadas())
+	elif jogo.milho.escolhe():
+		_meta.text = "Escolha na venda: moinho de ração, $ 8.000,\nou extratora, $ 15.000"
+		_meta_barra.value = jogo.dinheiro / 15000.0
 	elif jogo.loja_aberta and prox.is_empty():
 		_meta.text = {"parada": "Caminhonete: %d de %d potes" % [jogo.e2.carga.size(), jogo.e2.cabe_caminhao()], "indo": "A caminhonete está indo", "fora": "A caminhonete está na cidade", "voltando": "A caminhonete está voltando"}[jogo.e2.caminhao]
 		_meta_barra.value = jogo.e2.carga.size() / float(jogo.e2.cabe_caminhao())
@@ -315,6 +318,8 @@ func _comandos() -> Array:
 	var cs := []
 	if jogo.linhas.tipo_na_mao() and jogo.alvo not in ["venda", "porta"]:
 		return jogo.linhas.comandos()
+	if Linhas.tipo_de(jogo.alvo) in ["lavoura", "silo", "moinho", "extratora"]:
+		return [["E", "Levar para outro lugar"]] if f == "corda" else jogo.milho.comandos(jogo.alvo)
 	match jogo.alvo:
 		"porta":
 			return [["E", "Sair de casa" if jogo.paisagem.dentro else "Entrar em casa"]]
@@ -325,6 +330,8 @@ func _comandos() -> Array:
 				return [["1", "Pegar o balde"], ["4", "Mudar a vaca de lugar"]]
 			if jogo.cheio():
 				return [["", "Cheio! É só andar até a %s: o leite vai com você" % ("cozinha" if jogo.tem.has("panela") else "venda")]]
+			if jogo.tem.has("curral"):
+				return [["E", "Pegar %s do latão" % Prototipo.litros(floorf(jogo.tanque))], [ALTERNA, "Ordenhar"], ["4", "Levar as vacas para o curral"]]
 			if jogo.tem.has("ordenhadeira"):
 				return [["E", "Pegar %s do latão" % Prototipo.litros(floorf(jogo.tanque))], [ALTERNA, "Ordenhar"], ["4", "Mudar de lugar: capim +%d%%, até +%d%%" % [roundi(jogo.e2.capim_em(jogo.vaca_em()) * 100.0), roundi(Etapa2.CAPIM_BONUS * 100.0)]]]
 			return [[ALTERNA, "Ordenhar: quanto mais rápido, mais leite"], ["4", "Mudar a vaca de lugar"]]
@@ -517,7 +524,7 @@ func _botao(pai: Node, t: String, cor: Color, faz: Callable, tam := 20) -> Butto
 
 
 func inicio() -> void:
-	var v := _abrir("inicio", "Os primeiros minutos", 640, false)
+	var v := _abrir("inicio", "Os primeiros minutos", 900, false)
 	Estilo.texto(v, "Você tem uma vaca, um balde e uma venda ao lado de casa. Compre a ordenhadeira e, depois, faça a fazenda trabalhar sozinha.", 19, Estilo.TINTA, false, true)
 	for l: String in ["W A S D ou setas andam, Shift corre, o mouse olha", "Na vaca e na panela: alterne os botões do mouse o mais rápido que puder", "Os números trocam a ferramenta da mão. A corda muda as coisas de lugar", "O rodapé mostra os comandos de cada lugar", "Esc para o jogo, o relógio, e ajusta a velocidade do mouse"]:
 		Estilo.texto(v, "•  " + l, 18, Estilo.TINTA_2)
@@ -581,7 +588,7 @@ func abrir_loja(aba := "") -> void:
 	var mostra := Prototipo.COMPRAS if jogo.tem.has("ordenhadeira") else Prototipo.COMPRAS.slice(0, Prototipo.PRIMEIRAS)
 	for c: Dictionary in mostra:
 		var tem: bool = jogo.tem.has(c.id)
-		if tem or not _na_aba(c, aba) or "fabrica" in c.pede and not jogo.tem.has("fabrica"):
+		if tem or not _na_aba(c, aba) or c.has("etapa") and not jogo.tem.has("cento") or "fabrica" in c.pede and not jogo.tem.has("fabrica"):
 			continue
 		vazia = false
 		var livre := jogo.liberado(c)
@@ -656,14 +663,17 @@ func escolha() -> void:
 func final() -> void:
 	if jogo.robo:
 		return
-	anunciar("60 POTES POR MINUTO!", "Leite, ovos, misturador e caminhonete no mesmo ritmo")
+	if jogo.milho.pronto:
+		anunciar("%s POR MINUTO!" % Dados.dinheiro(Milho.META), "A lavoura pagou a escolha que você fez")
+	else:
+		anunciar("60 POTES POR MINUTO!", "Leite, ovos, misturador e caminhonete no mesmo ritmo")
 	await get_tree().create_timer(2.4).timeout
 	resultado()
 
 
 func resultado() -> void:
 	var v := _abrir("resultado", "Fim do teste", 860, false)
-	Estilo.texto(v, "Você chegou em %s. O alvo do desenho é %s." % [Prototipo.relogio(jogo.tempo), Prototipo.relogio(Prototipo.ALVO_60 * 60.0)], 22, Estilo.VERDE, true)
+	Estilo.texto(v, "Você chegou em %s. O alvo do desenho é %s." % [Prototipo.relogio(jogo.tempo), Prototipo.relogio(53.0 * 60.0 if jogo.milho.pronto else Prototipo.ALVO_60 * 60.0)], 22, Estilo.VERDE, true)
 	var g := GridContainer.new()
 	g.columns = 6      # duas compras por linha: a lista cresceu e os botões saíam da tela
 	g.add_theme_constant_override("h_separation", 34)
@@ -672,6 +682,8 @@ func resultado() -> void:
 		Estilo.texto(g, t, 16, Estilo.CINZA, true)
 	g.add_theme_constant_override("v_separation", 1)
 	for c: Dictionary in Prototipo.COMPRAS:
+		if jogo.milho.pronto != c.has("etapa"):      # cada fim mostra a sua etapa
+			continue
 		if c.has("depois") and not jogo.tem.has(c.id):      # são da meta seguinte
 			continue
 		var d: Array = jogo.diario.filter(func(x: Dictionary) -> bool: return x.id == c.id)
@@ -685,6 +697,6 @@ func resultado() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
-	_botao(h, "Continuar até 120 por minuto", Estilo.VERDE, fechar)
+	_botao(h, "Continuar jogando" if jogo.milho.pronto else "Continuar até 120 por minuto", Estilo.VERDE, fechar)
 	_botao(h, "Jogar de novo", Color("8a5a00"), func() -> void: get_tree().reload_current_scene())
 	_botao(h, "Sair", Color("b4452f"), func() -> void: get_tree().quit())

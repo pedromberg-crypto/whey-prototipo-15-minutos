@@ -8,7 +8,8 @@ var pensa := 1.5
 var loja := 6.0
 var corre := 1.0      # 0 para só andar
 var muda := 0.0       # 1 para levar a vaca para perto da venda no começo
-var ate := 60.0       # ate=120: continua depois da primeira meta
+var ate := 60.0       # ate=120: continua depois da primeira meta. ate=21000: vai até o fim do milho
+var rota := ""        # rota=racao ou rota=produto: o que fazer com o milho
 var foto := ""
 var de := ""          # de=ordenhadeira ou de=envasadora: começa dali
 var _espera := 0.0
@@ -29,10 +30,11 @@ var _chegou := false
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if "=" in a:
-			set(a.get_slice("=", 0), a.get_slice("=", 1) if a.begins_with("foto") or a.begins_with("de=") else a.get_slice("=", 1).to_float())
+			set(a.get_slice("=", 0), a.get_slice("=", 1) if a.begins_with("foto") or a.begins_with("de=") or a.begins_with("rota=") else a.get_slice("=", 1).to_float())
 	j = Prototipo.new()
 	j.robo = true
 	add_child(j)
+	j.milho.rota = rota
 	if de:
 		j.partir_de(de)
 		_vendido = j.vendido
@@ -49,7 +51,7 @@ func _physics_process(dt: float) -> void:
 	var travou := j.tempo - _vendeu > 300.0
 	if travou:
 		print("TRAVOU em ", j.jogador.position.snappedf(0.1), " com ", j.ferramenta, " alvo ", j.alvo)
-	if j.fim and (ate < 100.0 or j.linhas.dobrou) or travou or j.tempo > 3600.0:
+	if j.fim and (ate < 100.0 or (j.milho.pronto if ate > 1000.0 else j.linhas.dobrou)) or travou or j.tempo > 3600.0:
 		print("ritmo %.2f pensa %.1f loja %.0f" % [ritmo, pensa, loja])
 		print(j.relatorio())
 		get_tree().quit()
@@ -200,6 +202,10 @@ func _contornar() -> void:
 
 ## Anda até o lugar, olhando para ele. Verdadeiro quando já dá para usar.
 func _ir(onde: String) -> bool:
+	if onde in ["misturador", "lavoura"]:
+		var c: Node3D = j.linhas.pecas[onde]
+		var meio := Linhas.tam(onde) / 2.0
+		return _chegar(c.to_global(Vector3(1.2, 0, -meio - 1.2)), c.to_global(Vector3(0.6, 1.1, -meio + 0.6)), onde)
 	if j.linhas.vacas.has(onde):
 		return _ir_ao_curral(j.linhas.pecas[onde], onde)
 	var p: Vector3 = {"vaca": j.vaca_em(Vector3(1.4, 0, 0.6)), "venda": Prototipo.VENDA + Vector3(0, 0, 2.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0, 1.9), "galinheiro": _frente(0), "caminhonete": _frente(-1)}[onde]
