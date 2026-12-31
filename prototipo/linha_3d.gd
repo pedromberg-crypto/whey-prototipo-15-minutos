@@ -7,13 +7,22 @@ const ALTO := {"cano": 0.35, "esteira": 0.6}      # o meio do cano e o alto da c
 const RAIO := {"cano": 0.27, "esteira": 0.5}      # das curvas
 const RETO := 0.35                                # metros que sobram retos na primeira e na última peça
 
+const PE := {"esteira_pe": 0.25, "cano_pe": 0.2, "esteira_motor": 0.1, "cano_juncao": 0.14, "esteira_mesa": 0.3, "ponta_cano": 0.12, "ponta_esteira": 0.12}      # no modelo, o que fica abaixo disto não sai do chão quando a linha sobe
+
 static var _pecas := {}
+static var _esticadas := {}
+static var _malha_roda: Mesh
+static var _lugar_roda: Vector3
+static var _dobras := {}               # as curvas já feitas, com o zero na quina: elas se repetem muito
 static var _vidro: ShaderMaterial
 static var _previas := {}
 
 var caminho: Array[Vector3] = []      # por onde anda o que a linha leva
 var tipo := ""
+var pes: Array[Vector2] = []          # onde os pilares altos encostam no chão
 var _cheio := false
+var _vaos := []                       # [de, até, metade do largo] do que passa embaixo: ali não vai pilar
+var _pes_ate := INF                   # daqui em diante quem segura é a cozinha
 var _montes := {}                     # material -> [posições, normais, cores, uv]
 var _anda: ShaderMaterial
 var _roda: Node3D
@@ -22,13 +31,15 @@ var _metro := 0.0
 
 
 ## pontos: do começo para o fim, na altura do meio do cano ou da correia. bocas: se cada ponta encosta em uma máquina.
-## rampa: a largura da esteira onde ela sobe. cheio: se o leite aparece nas janelas do cano.
-static func criar(t: String, pontos: Array[Vector3], bocas := [false, false], rampa := 1.0, cheio := false) -> Linha3D:
+## rampa: a largura da esteira no último trecho, se ele sobe. cheio: se o leite aparece nas janelas do cano.
+static func criar(t: String, pontos: Array[Vector3], bocas := [false, false], rampa := 1.0, cheio := false, vaos := [], pes_ate := INF) -> Linha3D:
 	var n := Linha3D.new()
 	n.tipo = t
 	n._anda = ShaderMaterial.new()
 	n._anda.shader = preload("res://prototipo/liquido.gdshader") if t == "cano" else preload("res://prototipo/correia.gdshader")
 	n._cheio = cheio
+	n._vaos = vaos
+	n._pes_ate = pes_ate
 	n._montar(_limpo(pontos), bocas, rampa)
 	return n
 
@@ -104,9 +115,11 @@ func _montar(p: Array[Vector3], bocas: Array, rampa: float) -> void:
 	caminho = [p[0]]
 	for i in n - 1:
 		var d := (p[i + 1] - p[i]).normalized()
-		_reta(p[i] + d * corta[i], p[i + 1] - d * corta[i + 1], i == 0, i == n - 2, _largura(d, rampa))
+		var largo := _largura(d, rampa if i == n - 2 else 1.0)
+		_reta(p[i] + d * corta[i], p[i + 1] - d * corta[i + 1], i == 0, i == n - 2, largo)
 		if i < n - 2:
-			_curva(p[i + 1], d, (p[i + 2] - p[i + 1]).normalized(), corta[i + 1], angulo[i + 1], rampa)
+			var vai := (p[i + 2] - p[i + 1]).normalized()
+			_curva(p[i + 1], d, vai, corta[i + 1], angulo[i + 1], largo, _largura(vai, rampa if i == n - 3 else 1.0))
 	if tipo == "cano":
 		if bocas[0]:
 			_juntar("cano_flange", _quadro(p[0], (p[0] - p[1]).normalized(), 1.0, 1.0, 0.5))
@@ -145,8 +158,10 @@ func _reta(a: Vector3, b: Vector3, primeira: bool, ultima: bool, largo: float) -
 		var t := _quadro(meio, d, largo, l)
 		if tipo == "cano":
 			_juntar("cano_reto" if l > 0.7 else "cano_liso", t, l)
-			if meio.y < 0.5 and absf(d.y) < 0.05 and l > 0.4:
-				_juntar("cano_pe", _quadro(meio - d * l * 0.34, d, 1.0, 1.0))
+			if absf(d.y) < 0.05 and l > 0.4:
+				var pe := meio - d * l * 0.34
+				if meio.y < 0.5 or meio.y > 1.0 and k % 2 == 0 and _pilar(pe):
+					_juntar("cano_pe", _quadro(pe, d, 1.0, 1.0), 1.0, meio.y - ALTO.cano)
 		else:
 			var c := primeira and k == 0
 			var f := ultima and k == q - 1
@@ -155,26 +170,27 @@ func _reta(a: Vector3, b: Vector3, primeira: bool, ultima: bool, largo: float) -
 			if l > 0.4:      # as pernas ficam em pé, e crescem na rampa
 				var plano := Vector3(d.x, 0, d.z).normalized()
 				var pe := _lados(plano)
-				var y: float = (meio.y - 0.12) / 0.48
-				_juntar("esteira_pe", Transform3D(Basis(pe.x * largo, pe.y * y, pe.z), Vector3(meio.x, 0, meio.z)))
+				var alto: float = meio.y - ALTO.esteira
+				if alto < 0.3 or _metro > _pes_ate or k % 2 == 0 and _pilar(meio):
+					_juntar("esteira_pe", Transform3D(Basis(pe.x * largo, pe.y, pe.z), Vector3(meio.x, alto, meio.z)), 1.0, alto)
 			if c:
 				t = _quadro(meio, d, 1.0, l)
-				_juntar("esteira_motor", t)
-				var de := (load(Fazenda3D.PASTA % "linhas/esteira_motor") as PackedScene).instantiate()
-				_roda = de.get_node("roda")
-				de.remove_child(_roda)
-				_roda.owner = null
-				(_roda as MeshInstance3D).mesh = Fazenda3D.malha("linhas/esteira_motor", "roda")
+				_juntar("esteira_motor", t, 1.0, meio.y - ALTO.esteira)
+				if not _malha_roda:      # abrir o modelo é caro, e toda esteira tem a mesma roda
+					var de := Fazenda3D.novo("linhas/esteira_motor")
+					_malha_roda = (de.get_node("roda") as MeshInstance3D).mesh
+					_lugar_roda = (de.get_node("roda") as Node3D).position
+					de.free()
+				_roda = MeshInstance3D.new()
+				(_roda as MeshInstance3D).mesh = _malha_roda
 				var eixo := Node3D.new()
-				eixo.transform = Transform3D(t.basis.orthonormalized(), t * _roda.position)
-				_roda.position = Vector3.ZERO
+				eixo.transform = Transform3D(t.basis.orthonormalized(), t * _lugar_roda)
 				eixo.add_child(_roda)
 				add_child(eixo)
-				de.free()
 		_metro += l
 
 
-func _curva(p: Vector3, d0: Vector3, d1: Vector3, t: float, ang: float, rampa: float) -> void:
+func _curva(p: Vector3, d0: Vector3, d1: Vector3, t: float, ang: float, largo0: float, largo1: float) -> void:
 	var a := p - d0 * t
 	if ang < 0.02:
 		return
@@ -190,32 +206,83 @@ func _curva(p: Vector3, d0: Vector3, d1: Vector3, t: float, ang: float, rampa: f
 		if tipo == "cano":
 			return Transform3D((gira if comeca else Basis(eixo, ang * (s - 1.0))) * base, pos)
 		var b := _lados((gira * d0).normalized())
-		b.x *= lerpf(_largura(d0, rampa), _largura(d1, rampa), s)
+		b.x *= lerpf(largo0, largo1, s)
 		return Transform3D(b, pos)
-	var quadros := {}
+	var k := "%s %s %s %.3f %.2f %.2f" % [tipo, d0.snappedf(0.001), d1.snappedf(0.001), t, largo0, largo1]
 	var de: Dictionary = _peca(tipo + "_dobra")
+	if not _dobras.has(k):
+		if _dobras.size() > 300:
+			_dobras.clear()
+		var quadros := {}
+		var pronta := {}
+		for m: String in de:
+			var v: PackedVector3Array = de[m][0].duplicate()
+			var n: PackedVector3Array = de[m][1].duplicate()
+			for i in v.size():
+				var s := 0.5 - v[i].z
+				if not quadros.has(s):
+					quadros[s] = onde.call(s)
+				var q: Transform3D = quadros[s]
+				v[i] = q * Vector3(v[i].x, v[i].y - ALTO[tipo], 0) - p
+				n[i] = q.basis * n[i]
+			pronta[m] = [v, n]
+		_dobras[k] = pronta
 	for m: String in de:
-		var v: PackedVector3Array = de[m][0].duplicate()
-		var n: PackedVector3Array = de[m][1].duplicate()
-		for i in v.size():
-			var s := 0.5 - v[i].z
-			if not quadros.has(s):
-				quadros[s] = onde.call(s)
-			var q: Transform3D = quadros[s]
-			v[i] = q * Vector3(v[i].x, v[i].y - ALTO[tipo], 0)
-			n[i] = q.basis * n[i]
-		_monte(m, v, n, de[m][2], Transform2D(Vector2(1, 0), Vector2(0, longo), Vector2(0, _metro)) * (de[m][3] as PackedVector2Array))
-	for k in range(1, 9):
-		caminho.append(onde.call(k / 8.0).origin)
+		_monte(m, Transform3D(Basis(), p) * (_dobras[k][m][0] as PackedVector3Array), _dobras[k][m][1], de[m][2], Transform2D(Vector2(1, 0), Vector2(0, longo), Vector2(0, _metro)) * (de[m][3] as PackedVector2Array))
+	for i in range(1, 9):
+		caminho.append(onde.call(i / 8.0).origin)
 	_metro += longo
 
 
-## Põe uma peça na linha. longo: quantos metros o metro dela virou.
-func _juntar(nome: String, t: Transform3D, longo := 1.0) -> void:
+## Cabe um pilar aqui? Só se não for em cima do que passa embaixo.
+func _pilar(p: Vector3) -> bool:
+	if _metro > _pes_ate:
+		return false
+	var q := Vector2(p.x, p.z)
+	for v: Array in _vaos:
+		if Geometry2D.get_closest_point_to_segment(q, v[0], v[1]).distance_to(q) < v[2] + (0.55 if tipo == "esteira" else 0.2):
+			return false
+	pes.append(q)
+	return true
+
+
+## A peça no alto, com os pés no chão.
+static func _esticar(v: PackedVector3Array, nome: String, alto: float) -> PackedVector3Array:
+	if alto < 0.02 or not PE.has(nome):
+		return v
+	alto = snappedf(alto, 0.02)
+	var k := "%s %d %.2f" % [nome, v.size(), alto]
+	if not _esticadas.has(k):
+		var r := v.duplicate()
+		for i in r.size():
+			if r[i].y < PE[nome]:
+				r[i].y -= alto
+		_esticadas[k] = r
+	return _esticadas[k]
+
+
+static func no_alto(nome: String, alto: float) -> MeshInstance3D:
+	var malha := ArrayMesh.new()
+	var de := _peca(nome)
+	for m: String in de:
+		var l := []
+		l.resize(Mesh.ARRAY_MAX)
+		l[Mesh.ARRAY_VERTEX] = _esticar(de[m][0], nome, alto)
+		l[Mesh.ARRAY_NORMAL] = de[m][1]
+		l[Mesh.ARRAY_COLOR] = de[m][2]
+		malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, l)
+		malha.surface_set_material(malha.get_surface_count() - 1, Fazenda3D._mat[m])
+	var n := MeshInstance3D.new()
+	n.mesh = malha
+	return n
+
+
+## Põe uma peça na linha. longo: quantos metros o metro dela virou. alto: quanto ela subiu, para os pés descerem até o chão.
+func _juntar(nome: String, t: Transform3D, longo := 1.0, alto := 0.0) -> void:
 	var giro := Transform3D(t.basis.orthonormalized(), Vector3.ZERO)
 	var de: Dictionary = _peca(nome)
 	for m: String in de:
-		_monte(m, t * (de[m][0] as PackedVector3Array), giro * (de[m][1] as PackedVector3Array), de[m][2],
+		_monte(m, t * _esticar(de[m][0], nome, alto), giro * (de[m][1] as PackedVector3Array), de[m][2],
 			Transform2D(Vector2(1, 0), Vector2(0, longo), Vector2(0, _metro)) * (de[m][3] as PackedVector2Array))
 
 
