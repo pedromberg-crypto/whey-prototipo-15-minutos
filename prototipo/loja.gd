@@ -143,7 +143,7 @@ func _da_partida(m: String) -> Dictionary:
 ## Uma compra de hoje, do jeito que a etiqueta mostra.
 func _compra(id: String) -> Dictionary:
 	var c := Prototipo.compra(id)
-	return {"id": id, "preco": jogo.preco(c), "pode": jogo.liberado(c) and _aparece(id), "texto": "", "diz": c.nome + ". " + c.diz, "proposta": c.has("proposta")}
+	return {"id": id, "preco": jogo.preco(c), "pode": jogo.liberado(c) and _aparece(id), "texto": "", "diz": c.nome + ". " + c.diz}
 
 
 func _falta(id: String) -> String:
@@ -617,8 +617,6 @@ func _ferramentas() -> void:
 				var c := _proxima_de(f)
 				var b := _preco(_cena, Vector2(m, y + 24), "mais", "leva %d" % x.v[k][1], c, evoluir.bind(f))
 				b.position.x = m - b.size.x / 2
-				if c.proposta and not jogo.livre:
-					_tx(_cena, "(número proposto)", 13, Vector2(m - 100, y + 56), Color(Campo.FRACO, 0.9), 600, 200, HORIZONTAL_ALIGNMENT_CENTER)
 			else:
 				_tx(_cena, "já teve" if k < n else "%d %s" % [x.v[k][1], x.un], 15, Vector2(m - 100, y + 26), Color(Campo.FRACO, 0.8), 600, 200, HORIZONTAL_ALIGNMENT_CENTER)
 	# o que melhora em você fica em um quadro, fora das prateleiras

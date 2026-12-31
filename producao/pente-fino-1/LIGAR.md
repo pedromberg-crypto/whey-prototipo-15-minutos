@@ -5,7 +5,7 @@
 | Item | Onde está | Partida normal | Fazenda completa |
 |---|---|---|---|
 | V1, loja | `prototipo/loja.gd` | Compras, preços e ordem de sempre | Os 16 tipos, sem limite e sem preço |
-| V2, ferramentas | `FAMILIAS` em `jogo.gd` | 4 níveis. Os 4 preços novos são proposta | 4 níveis, sem preço |
+| V2, ferramentas | `FAMILIAS` em `jogo.gd` | 4 níveis. Preços novos aprovados pelo Pedro em 31/12/2026 | 4 níveis, sem preço |
 | V3, melhorias | `vitrine.gd` | Sim | Sim |
 | V4, mão livre | `painel_mao.gd`, `mira.gd` | Teclas 1 a 8 | Teclas 1 a 8 |
 | V5, mudar | `previa_mudar.gd` e `linhas.gd` | Paga ou recebe só a diferença | Sem custo |

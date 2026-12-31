@@ -72,4 +72,4 @@ Item novo entra com o teste dele. Se for uma etapa nova, crie também um ponto d
 2. Na partida normal: compra sem limite, lotes e preços (R4 a R6). A loja já é a nova. Falta a regra.
 3. Envasadora com limite e duas entradas na partida normal. Ver `producao/segunda-rodada/README.md`.
 
-**Espera decisão do Pedro:** os preços propostos das ferramentas (potes 24 por $ 2.500 e 48 por $ 8.000, ovos 24 por $ 2.000 e 48 por $ 6.000). A cerca deve segurar o jogador? Como dividir diamantes e conquistas? O equilíbrio da etapa de exportação. Quando juntar na `main`.
+**Espera decisão do Pedro:** qual dos 3 modelos novos da tela da Venda (`producao/pente-fino-1/opcoes/V1b-venda.png`). A cerca deve segurar o jogador? Como dividir diamantes e conquistas? O equilíbrio da etapa de exportação. Quando juntar na `main`.

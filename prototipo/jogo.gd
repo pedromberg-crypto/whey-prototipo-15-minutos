@@ -53,7 +53,7 @@ const AUTO_LPS := 2.0         # ordenhadeira, por vaca
 const TANQUE_L := 60.0
 
 ## Na ordem em que a tela sugere. alvo: o minuto que o desenho pede.
-## opcional: dá para comprar, mas a tela não sugere e os robôs não compram. proposta: o preço ainda espera o Pedro aprovar.
+## opcional: dá para comprar, mas a tela não sugere e os robôs não compram.
 ## onde: "itens" é a aba do que se leva na mão. "fogao" e "galinheiro" se compram na própria máquina. Sem isso, é a aba Novidades.
 const COMPRAS := [
 	{"id": "mao", "onde": "itens", "nome": "Mão firme", "preco": 15.0, "pede": [], "diz": "Cada clique tira o dobro de leite", "alvo": 1.5},
@@ -69,10 +69,10 @@ const COMPRAS := [
 	{"id": "carrinho2", "onde": "itens", "nome": "Pipa de 60 L", "preco": 800.0, "pede": ["misturador2"], "diz": "Uma panela cheia em cada viagem", "alvo": 17.0},
 	{"id": "cesta2", "onde": "itens", "nome": "Cartela de 12 ovos", "preco": 500.0, "pede": ["misturador2"], "diz": "Ovos para duas panelas", "alvo": 17.5},
 	{"id": "caixa2", "onde": "itens", "nome": "Caixa de 12 potes", "preco": 500.0, "pede": ["misturador2"], "diz": "O dobro de whey em cada venda", "alvo": 18.0},
-	{"id": "caixa3", "onde": "itens", "nome": "Caixa de 24 potes", "preco": 2500.0, "pede": ["caixa2"], "diz": "Leva 24 potes de uma vez", "alvo": 0.0, "opcional": true, "proposta": true},
-	{"id": "caixa4", "onde": "itens", "nome": "Carrinho de 48 potes", "preco": 8000.0, "pede": ["caixa3"], "diz": "Leva 48 potes de uma vez", "alvo": 0.0, "opcional": true, "proposta": true},
-	{"id": "cesta3", "onde": "itens", "nome": "Armário de 24 ovos", "preco": 2000.0, "pede": ["cesta2"], "diz": "Leva 24 ovos de uma vez", "alvo": 0.0, "opcional": true, "proposta": true},
-	{"id": "cesta4", "onde": "itens", "nome": "Estante de 48 ovos", "preco": 6000.0, "pede": ["cesta3"], "diz": "Leva 48 ovos de uma vez", "alvo": 0.0, "opcional": true, "proposta": true},
+	{"id": "caixa3", "onde": "itens", "nome": "Caixa de 24 potes", "preco": 2500.0, "pede": ["caixa2"], "diz": "Leva 24 potes de uma vez", "alvo": 0.0, "opcional": true},
+	{"id": "caixa4", "onde": "itens", "nome": "Carrinho de 48 potes", "preco": 8000.0, "pede": ["caixa3"], "diz": "Leva 48 potes de uma vez", "alvo": 0.0, "opcional": true},
+	{"id": "cesta3", "onde": "itens", "nome": "Armário de 24 ovos", "preco": 2000.0, "pede": ["cesta2"], "diz": "Leva 24 ovos de uma vez", "alvo": 0.0, "opcional": true},
+	{"id": "cesta4", "onde": "itens", "nome": "Estante de 48 ovos", "preco": 6000.0, "pede": ["cesta3"], "diz": "Leva 48 ovos de uma vez", "alvo": 0.0, "opcional": true},
 	{"id": "vaca2", "nome": "Segunda vaca", "preco": 2000.0, "pede": ["misturador2"], "diz": "Vem com a ordenhadeira dupla: o dobro de leite", "alvo": 19.5},
 	{"id": "galinheiro2", "onde": "galinheiro", "nome": "Galinheiro nível 2", "preco": 2000.0, "pede": ["vaca2"], "diz": "O dobro de ovos, e o pote com ovo vale o dobro", "alvo": 20.5},
 	{"id": "caminhonete", "nome": "Caminhonete", "preco": 3000.0, "pede": ["vaca2"], "diz": "Leva 24 potes e vende na cidade sem você", "alvo": 22.0},
