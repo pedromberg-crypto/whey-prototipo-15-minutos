@@ -3,7 +3,7 @@ extends Node
 
 var j: Prototipo
 var pasta := ""
-var parte := ""              # parte=cresce: o curral, o segundo misturador e o painel. parte=espera: o que fazer enquanto a caminhonete viaja, e a meta de 120. parte=milho: a lavoura
+var parte := ""              # parte=cresce: o curral, o segundo misturador e o painel. parte=espera: o que fazer enquanto a caminhonete viaja, e a meta de 120. parte=milho: a lavoura. parte=exporta: as encomendas
 
 
 func _ready() -> void:
@@ -13,6 +13,7 @@ func _ready() -> void:
 		if a.begins_with("parte="):
 			parte = a.trim_prefix("parte=")
 	j = Prototipo.new()
+	j.direto = true
 	add_child(j)
 	await _fis(10)
 	if parte == "cresce":
@@ -21,6 +22,10 @@ func _ready() -> void:
 		return
 	if parte == "espera":
 		await _na_espera()
+		get_tree().quit()
+		return
+	if parte == "exporta":
+		await _exporta()
 		get_tree().quit()
 		return
 	if parte == "milho":
@@ -161,6 +166,96 @@ func _cresce() -> void:
 	print("FIM ", j.fim, " em ", snappedf(j.tempo - t, 0.1), " s saindo ", li.feitos.size())
 	await get_tree().create_timer(3.0).timeout
 	await _foto("c9_fim")
+
+
+## Contêiner posto com o martelo, esteira, encomenda e entrega, saindo dos $ 21.000 por minuto.
+func _exporta() -> void:
+	await get_tree().create_timer(0.5).timeout
+	await _foto("x0_inicio")
+	j.partir_de("exporta")
+	j.telas.fechar()
+	await _fis(20)
+	var li := j.linhas
+	var x := j.exporta
+	j.pegar("cesta")
+	await get_tree().create_timer(0.6).timeout
+	await _foto("y1_nomes")
+	await get_tree().create_timer(3.0).timeout
+	await _foto("y2_icones")
+	print("PARTIU faltam ", li.faltam(), " ração ", Milho.CRIACAO.map(func(q: String) -> bool: return li.ligada("moinho", q)), " taxas ", li.taxas(), " próxima ", j.proxima().nome, " dinheiro ", j.dinheiro)
+	await _de_cima("x1_cima")
+	j.telas.abrir_loja("extratora")
+	await get_tree().create_timer(0.6).timeout
+	await _foto("x2_loja_milho")
+	j.telas.abrir_loja("conteiner")
+	await get_tree().create_timer(0.6).timeout
+	await _foto("x3_loja")
+	j.direto = false
+	print("COMPRA ", j.comprar("conteiner"), " guardado ", j.guardados)
+	j.telas.fechar()
+	await _fis(4)
+	print("MARTELO na mão ", j.ferramenta)
+	var pos := false
+	for p: Vector3 in Linhas.LUGARES.conteiner:
+		j.jogador.position = p + Vector3(0, 0.1, 7.0)
+		j.jogador.rotation.y = 0.0
+		j.camera.rotation.x = -0.35
+		await _fis(3)
+		j.puxar()
+		await _fis(3)
+		if j.cabe_aqui and j.por_vaca():
+			pos = true
+			break
+		j.devolver_vaca()
+	await _fis(4)
+	print("LUGAR ", pos, " em ", li.pecas.conteiner.position if pos else "nenhum", " ferramenta ", j.ferramenta, " paradas ", li.paradas())
+	var c: Node3D = li.pecas.conteiner
+	await get_tree().create_timer(3.2).timeout
+	await _ver(c.to_global(Vector3(5, 0, 9)), c.global_position + Vector3(0, 1.6, 0), "x4_parada")
+	print("ANTES DE LIGAR aceita ", x.aceitar(0), " meta '", j.telas._diz_meta(), "'")
+	print("LIGAR ", li.ligar("esteira", "envasadora", "conteiner"))
+	j.pegar("balde")
+	j.telas.encomendas()
+	await get_tree().create_timer(0.3).timeout
+	await _foto("x5_encomendas")
+	j.telas.fechar()
+	j.milho.primeiro = 1
+	Engine.time_scale = 4.0
+	for i in 3:
+		var o := x.ofertas[1 if i == 0 else 0]
+		var t := j.tempo
+		var antes := j.dinheiro
+		print("ACEITOU ", x.aceitar(1 if i == 0 else 0), " ", Exporta.pede(o), " ", o.pressa, " prazo ", o.prazo, " paga ", o.paga)
+		if i:      # o ritmo já foi medido na primeira: aqui é só o fim de cada uma
+			o.tem_ovo = maxi(0, o.ovo - 12)
+			o.tem_hiper = maxi(0, o.hiper - 4)
+		if i == 2:
+			o.resta = 1.0
+		var foto := false
+		while x.ativas and j.tempo - t < 260.0:
+			await _fis(1)
+			if i == 0 and not foto and o.tem_hiper > o.hiper / 2:
+				foto = true
+				Engine.time_scale = 1.0
+				await _ver(c.to_global(Vector3(3.5, 0, 8.5)), c.global_position + Vector3(0, 1.4, 2.0), "x6_enchendo")
+				j.telas.encomendas()
+				await get_tree().create_timer(0.3).timeout
+				await _foto("x7_andamento")
+				j.telas.fechar()
+				Engine.time_scale = 4.0
+		print("ENTREGA em ", int(j.tempo - t), " s, no prazo ", x.no_prazo, " atrasadas ", x.atrasadas, " entrou ", int(j.dinheiro - antes))
+	Engine.time_scale = 1.0
+	j.dinheiro = 400000.0
+	print("MELHORIAS ", j.comprar("prensa2"), " ", j.comprar("doca2"), " vagas ", x.vagas(), " aceita duas ", x.aceitar(0), " ", x.aceitar(0), " ", x.aceitar(0))
+	x.desistir(x.ativas[0])
+	print("DESISTIU sobram ", x.ativas.size())
+	x.no_prazo = Exporta.META - 1
+	x.ativas[0].tem_ovo = x.ativas[0].ovo
+	x.ativas[0].tem_hiper = x.ativas[0].hiper
+	await _fis(3)
+	print("PRONTO ", x.pronto)
+	await get_tree().create_timer(3.0).timeout
+	await _foto("x8_fim")
 
 
 ## Lavoura, silo, ração e hipercalórico, saindo dos 120 por minuto.

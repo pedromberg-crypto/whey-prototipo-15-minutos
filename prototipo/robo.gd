@@ -10,6 +10,7 @@ var corre := 1.0      # 0 para só andar
 var muda := 0.0       # 1 para levar a vaca para perto da venda no começo
 var ate := 60.0       # ate=120: continua depois da primeira meta. ate=21000: vai até o fim do milho
 var rota := ""        # rota=racao ou rota=produto: o que fazer com o milho
+var feitas := 0.0     # feitas=2: para depois de tantas encomendas
 var foto := ""
 var de := ""          # de=ordenhadeira ou de=envasadora: começa dali
 var _espera := 0.0
@@ -51,7 +52,7 @@ func _physics_process(dt: float) -> void:
 	var travou := j.tempo - _vendeu > 300.0
 	if travou:
 		print("TRAVOU em ", j.jogador.position.snappedf(0.1), " com ", j.ferramenta, " alvo ", j.alvo)
-	if j.fim and (ate < 100.0 or (j.milho.pronto if ate > 1000.0 else j.linhas.dobrou)) or travou or j.tempo > 3600.0:
+	if j.fim and (ate < 100.0 or (((j.exporta.pronto or feitas > 0.0 and j.exporta.no_prazo + j.exporta.atrasadas >= feitas) if de == "exporta" else j.milho.pronto) if ate > 1000.0 else j.linhas.dobrou)) or travou or j.tempo > (5400.0 if de == "exporta" else 3600.0):
 		print("ritmo %.2f pensa %.1f loja %.0f" % [ritmo, pensa, loja])
 		print(j.relatorio())
 		get_tree().quit()
@@ -92,7 +93,7 @@ func _physics_process(dt: float) -> void:
 		com = "caixa"
 	elif cheio and not j.tem.has("panela"):
 		onde = "venda"
-	elif j.loja_aberta and falta and j.dinheiro >= falta.preco:
+	elif j.loja_aberta and falta and j.dinheiro >= j.preco(falta):
 		if Prototipo.lugar_de(falta) and not _ir(falta.onde):
 			return
 		j.comprar(falta.id)
@@ -157,8 +158,22 @@ func _ligar() -> bool:
 	if not _chegou:
 		_chegou = true
 		print("FABRICA ", Prototipo.relogio(j.tempo), " com ", j.dinheiro)
+	if li.pecas.has("conteiner") and not li.faltam() and j.exporta.vagas() > 0 and j.exporta.ofertas:
+		if not _ir("conteiner"):
+			return true
+		var i := 0
+		for k in j.exporta.ofertas.size():      # rota=pressa pega a que paga mais; sem rota, a que tem mais folga
+			var x: Dictionary = j.exporta.ofertas[k]
+			var y: Dictionary = j.exporta.ofertas[i]
+			if x.pressa == ("Apertada" if rota.begins_with("pressa") else "Tranquila") and y.pressa != x.pressa:
+				i = k
+		if not rota.ends_with("parado"):      # rota=pressa_parado: aceita e não mexe no silo
+			j.milho.primeiro = 1 if j.exporta.ofertas[i].hiper else 0
+		print("CRESCE ", Prototipo.relogio(j.tempo), " aceita ", Exporta.pede(j.exporta.ofertas[i]), " ", j.exporta.ofertas[i].pressa, " ", j.exporta.aceitar(i))
+		_espera = loja
+		return true
 	var falta := j.proxima()
-	if falta and not li.faltam() and j.dinheiro >= falta.preco:
+	if falta and not li.faltam() and j.dinheiro >= j.preco(falta):
 		if Prototipo.lugar_de(falta) and not _ir(falta.onde):
 			return true
 		print("CRESCE ", Prototipo.relogio(j.tempo), " ", falta.nome, " ", j.comprar(falta.id), " gargalo era ", li.gargalo(), " saindo ", li.feitos.size())
@@ -202,7 +217,7 @@ func _contornar() -> void:
 
 ## Anda até o lugar, olhando para ele. Verdadeiro quando já dá para usar.
 func _ir(onde: String) -> bool:
-	if onde in ["misturador", "lavoura"]:
+	if onde in ["misturador", "lavoura", "extratora", "conteiner"]:
 		var c: Node3D = j.linhas.pecas[onde]
 		var meio := Linhas.tam(onde) / 2.0
 		return _chegar(c.to_global(Vector3(1.2, 0, -meio - 1.2)), c.to_global(Vector3(0.6, 1.1, -meio + 0.6)), onde)

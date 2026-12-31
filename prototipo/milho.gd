@@ -7,10 +7,11 @@ extends Node
 const POR_LAVOURA := 12.0     # sacas por minuto
 const IRRIGA := 1.5           # quanto a irrigação multiplica, nas duas lavouras
 const CABE_SILO := 60.0
+const PRENSA_2 := 40.0        # a extratora dupla
 const MOI := 24.0             # sacas por minuto que o moinho e a extratora aguentam, cada um
 const COCHO := 3.0            # sacas de ração que cada criação guarda
-const POR_VACA := 0.6         # sacas por minuto
-const POR_GALINHEIRO := 3.0
+const POR_VACA := 1.0         # sacas por minuto
+const POR_GALINHEIRO := 5.0
 const RACAO := 1.5            # quanto a criação rende com ração
 const VALE := 300.0           # o pote de hipercalórico
 const LOTE := 4               # potes de cada vez, para a tela não encher de números
@@ -78,7 +79,7 @@ func comandos(q: String) -> Array:
 			var n := _comem().size()
 			return [["", "Falta ligar o silo aqui" if not li.ligada("silo", "moinho") else "Ligue no curral ou no galinheiro" if n == 0 else "Ração para %d %s" % [n, "criação" if n == 1 else "criações"] if moendo else "Cochos cheios" if graos >= 1.0 else "Esperando milho"]]
 		"extratora":
-			return [["", "Falta ligar o silo aqui" if not li.ligada("silo", "extratora") else "Falta o cano até a envasadora" if not li.ligada("extratora", "envasadora") else "%d por minuto, a %s" % [feitos.size(), Dados.dinheiro(VALE)] if prensando else "Esperando milho"]]
+			return [["", "Falta ligar o silo aqui" if not li.ligada("silo_b", "extratora") else "Falta o cano até a envasadora" if not li.ligada("extratora", "envasadora") else "%d por minuto, a %s" % [feitos.size(), Dados.dinheiro(VALE)] if prensando else "Esperando milho"]]
 	return []
 
 
@@ -117,7 +118,7 @@ func passo(dt: float) -> void:
 		vaga += COCHO - cocho.get(q, 0.0)
 	var limite := MOI / 60.0 * dt
 	var r := minf(limite, vaga)
-	var p := limite if li.ligada("silo", "extratora") and li.ligada("extratora", "envasadora") and _po < LOTE else 0.0
+	var p := (PRENSA_2 if jogo.tem.has("prensa2") else MOI) / 60.0 * dt if li.ligada("silo_b", "extratora") and li.ligada("extratora", "envasadora") and _po < LOTE else 0.0
 	if r + p > graos:      # não dá para os dois: vale a escolha do jogador
 		match primeiro:
 			0:
@@ -140,7 +141,7 @@ func passo(dt: float) -> void:
 		_po -= LOTE
 		var ps: Array[Dictionary] = []
 		for i in LOTE:
-			ps.append({"ovo": false, "auto": true, "valor": VALE})
+			ps.append({"ovo": false, "hiper": true, "auto": true, "valor": VALE})
 			feitos.append(jogo.tempo)
 		jogo.e2.envasar(ps)
 		jogo.potes_feitos += LOTE
@@ -153,6 +154,7 @@ func passo(dt: float) -> void:
 		if _firme >= FIRME_S:
 			pronto = true
 			jogo.anotar("dinheiro", "%s por minuto" % Dados.dinheiro(META))
+			jogo.tem["porto"] = true
 			jogo.terminar()
 
 
@@ -174,14 +176,14 @@ func sugestao() -> Dictionary:
 		elif rota == "produto" or jogo.tem.has("extratora"):
 			ids = ["extratora", "lavoura2", "irrigacao", "moinho", "turbo"]
 	for id: String in ids:
-		if not jogo.tem.has(id):
+		if not jogo.comprado(id):
 			return Prototipo.COMPRAS.filter(func(c: Dictionary) -> bool: return c.id == id)[0]
 	return {}
 
 
 ## Está na hora de escolher entre a ração e o hipercalórico?
 func escolhe() -> bool:
-	return aberto() and jogo.tem.has("silo") and not jogo.tem.has("moinho") and not jogo.tem.has("extratora")
+	return aberto() and jogo.tem.has("silo") and not jogo.comprado("moinho") and not jogo.comprado("extratora")
 
 
 func _process(dt: float) -> void:

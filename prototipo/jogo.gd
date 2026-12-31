@@ -39,7 +39,10 @@ const FERRAMENTAS := [
 	{"id": "corda", "nome": "Corda", "pede": ""},
 	{"id": "cesta", "nome": "Cesta de ovos", "pede": "galinheiro"},
 	{"id": "cano", "nome": "Cano", "pede": "receptor"},
-	{"id": "esteira", "nome": "Esteira", "pede": "deposito"}]
+	{"id": "esteira", "nome": "Esteira", "pede": "deposito"},
+	{"id": "martelo", "nome": "Martelo", "pede": "ordenhadeira"}]
+## O que se compra e depois se põe no lugar, com o martelo. O resto já nasce onde é usado.
+const CONSTRUIR := ["galinheiro", "envasadora", "receptor", "deposito", "curral", "misturador", "curral2", "granja", "misturador3", "lavoura", "lavoura2", "silo", "moinho", "extratora", "conteiner"]
 const AUTO_LPS := 2.0         # ordenhadeira, por vaca
 const TANQUE_L := 60.0
 
@@ -82,14 +85,19 @@ const COMPRAS := [
 	{"id": "extratora", "etapa": 4, "nome": "Extratora", "preco": 15000.0, "pede": ["silo"], "diz": "Cada saca vira um hipercalórico de $ 300", "alvo": 50.0},
 	{"id": "lavoura2", "etapa": 4, "nome": "Segunda lavoura", "preco": 15000.0, "pede": ["silo"], "diz": "O dobro de milho", "alvo": 52.0},
 	{"id": "irrigacao", "etapa": 4, "onde": "lavoura", "nome": "Irrigação", "preco": 12000.0, "pede": ["silo"], "diz": "Metade a mais de milho em todas as lavouras", "alvo": 53.0},
-	{"id": "turbo", "etapa": 4, "onde": "misturador", "nome": "Motor forte nos misturadores", "preco": 12000.0, "pede": ["cento"], "diz": "Cada misturador novo faz 75 potes por minuto", "alvo": 52.0}]
+	{"id": "turbo", "etapa": 4, "onde": "misturador", "nome": "Motor forte nos misturadores", "preco": 12000.0, "pede": ["cento"], "diz": "Cada misturador novo faz 75 potes por minuto", "alvo": 52.0},
+	{"id": "conteiner", "etapa": 5, "nome": "Contêiner", "preco": 80000.0, "pede": ["porto"], "diz": "Leva encomendas grandes, com prazo, que pagam até o dobro", "alvo": 59.0},
+	{"id": "prensa2", "etapa": 5, "onde": "extratora", "nome": "Extratora dupla", "preco": 90000.0, "pede": ["porto", "extratora"], "diz": "Até 40 hipercalóricos por minuto, se tiver milho", "alvo": 64.0},
+	{"id": "doca2", "etapa": 5, "onde": "conteiner", "nome": "Segundo contêiner", "preco": 150000.0, "pede": ["conteiner"], "diz": "Duas encomendas ao mesmo tempo", "alvo": 67.0}]
+const SEGUNDO_CAMINHO := 3.0      # moinho ou extratora: o que ficar para depois custa tantas vezes mais
 const ALVO_60 := 38.5         # o minuto em que o desenho pede 60 potes por minuto
 ## De onde dá para começar, para não repetir o que já está validado. Os números são os de uma partida de verdade que chegou ali.
 const PARTIDAS := {
 	"ordenhadeira": {"nome": "Da ordenhadeira", "tempo": 312.0, "vendido": 1650.0, "potes": 30},
 	"envasadora": {"nome": "Da venda automática", "tempo": 1340.0, "vendido": 20000.0, "potes": 250},
 	"fabrica": {"nome": "Da fábrica sozinha", "ate": "deposito", "tempo": 1785.0, "vendido": 30000.0, "potes": 380, "dinheiro": 2400.0},
-	"cento": {"nome": "Dos 120 por minuto", "ate": "caminhonete3", "tempo": 2474.0, "vendido": 118000.0, "potes": 1200, "dinheiro": 9000.0}}      # quem joga desde antes chega aqui com uma carga recém-vendida
+	"cento": {"nome": "Dos 120 por minuto", "ate": "caminhonete3", "tempo": 2474.0, "vendido": 118000.0, "potes": 1200, "dinheiro": 9000.0},
+	"exporta": {"nome": "Dos $ 21.000 por minuto", "ate": "turbo", "tempo": 3455.0, "vendido": 427000.0, "potes": 4100, "dinheiro": 120000.0}}      # quem joga desde antes chega aqui com uma carga recém-vendida
 const VACA_PRONTA := Vector3(8, 0, -33)      # perto da venda, onde ela costuma estar nessa altura
 const PRIMEIRAS := 7          # quantas compras são da primeira etapa
 const FUTURO := ["Tanque de peixes", "Galpão", "Quadro de vagas", "Refinadora", "Encaixotadora"]
@@ -118,6 +126,9 @@ var capim := {}               # quanto o leite de cada lugar (balde, carrinho, p
 var e2 := Etapa2.new()
 var linhas := Linhas.new()
 var milho := Milho.new()
+var exporta := Exporta.new()
+var _ligar_depois := []       # ligações do ponto de partida que não couberam na hora
+var _ligar_em := 0
 var pega_ja := ""             # a ferramenta que vai para a mão assim que a tela fechar
 var ferramenta := "balde"
 var na_panela := 0.0
@@ -156,13 +167,19 @@ var movendo := false          # a vaca ou o galinheiro está sendo levado, procu
 var levando := "vaca"
 var segurando := 0.0          # 0 a SEGURAR_S: quanto a tecla de melhorar já foi segurada
 var cabe_aqui := false
+var guardados: Array[String] = []      # comprado, esperando o jogador escolher o lugar
+var direto := false           # os testes põem a compra no lugar de sempre, sem o martelo
+var pondo := ""               # a compra que está na mão, ainda sem lugar
+var esquadro := Esquadro.new()
+var _fantasma: Node3D
+var _martelo: Node3D
+var _batida := 0.0
 var _desde_clique := 9.0
 var _colher := 0.0
 var _curral: Node3D           # a vaca e tudo que muda de lugar com ela
 var _curral_corpo: StaticBody3D
-var _curral_marca: MeshInstance3D
 var _volta := Transform3D()
-var _giro_vaca := 0.0
+var _giro := 0.0             # para onde a peça na mão olha, em relação ao mundo
 var _curral_meio := Vector3.ZERO
 var _curral_largo := 2.6
 var sem_vaca := false         # as da ordenhadeira foram morar no curral
@@ -237,6 +254,8 @@ func _ready() -> void:
 	linhas.jogo = self
 	milho.jogo = self
 	add_child(milho)
+	exporta.jogo = self
+	add_child(exporta)
 	add_child(linhas)
 	_mostrar_carga()
 
@@ -263,8 +282,6 @@ func _montar_vaca() -> void:
 		_jatos.append(j)
 	_balde_chao = Formas.grupo(_curral, Vector3(UBERE.x, 0.02, UBERE.z))
 	_balde_chao.visible = false
-	_curral_marca = Malhas.cilindro(_curral, 2.1, 0.02, Vector3(0, 0.05, 0), Color.WHITE)
-	_curral_marca.visible = false
 
 
 func _montar_jogador() -> void:
@@ -294,6 +311,9 @@ func _montar_jogador() -> void:
 	_caixa.position = Vector3(0, -0.55, -1.1)
 	_laco = Formas.laco(camera)
 	_laco.position = Vector3(0.42, -0.42, -0.85)
+	_martelo = Fazenda3D.por(camera, "inicio/martelo", Vector3(0.36, -0.36, -0.78), false)
+	_martelo.rotation_degrees = Vector3(-14, 16, -12)
+	add_child(esquadro)
 	for i in CABE_CAIXA * 2:      # os 6 de cima aparecem com as melhorias
 		var fila := float(i / 3 % 2)
 		var alto := float(i / 6)
@@ -352,6 +372,8 @@ func tem_ferramenta(f: Dictionary) -> bool:
 ## Troca o que está na mão. Cada ferramenta guarda a sua própria carga.
 func pegar(id: String) -> bool:
 	var f: Dictionary = FERRAMENTAS.filter(func(x: Dictionary) -> bool: return x.id == id)[0]
+	if not parado:
+		telas.mostrar_nomes()
 	if parado or id == ferramenta:
 		return false
 	if not tem_ferramenta(f):
@@ -497,19 +519,24 @@ func usar() -> void:
 		"fogao": _no_fogao()
 		"porta": paisagem.passar_porta(jogador, Rede.nome)
 		"vaca":
-			if ferramenta == "corda":
+			if ferramenta in ["corda", "martelo"]:
 				soltar("vaca")
 			else:
 				_na_maquina()
 		"galinheiro":
-			if ferramenta == "corda":
+			if ferramenta in ["corda", "martelo"]:
 				soltar("galinheiro")
 			else:
 				e2.usar(alvo)
-		"caminhonete", "palete": e2.usar(alvo)
+		"palete":
+			if ferramenta in ["corda", "martelo"]:
+				soltar("envasadora")
+			else:
+				e2.usar(alvo)
+		"caminhonete": e2.usar(alvo)
 		"": pass
 		_:
-			if ferramenta == "corda":
+			if ferramenta in ["corda", "martelo"]:
 				soltar(alvo)
 			else:
 				linhas.usar(alvo)
@@ -565,7 +592,7 @@ func _na_venda() -> void:
 		dinheiro += PRESENTE
 		anotar("loja", "A venda apresentou a loja")
 		telas.apresentar_loja()
-	elif loja_aberta and proxima() and dinheiro >= proxima().preco:
+	elif loja_aberta and proxima() and dinheiro >= preco(proxima()):
 		telas.avisar("Já dá para melhorar: %s, %s" % [proxima().nome, lugar_de(proxima())] if lugar_de(proxima()) else "Já dá para comprar: %s. Aperte E" % proxima().nome)
 
 
@@ -676,31 +703,102 @@ func soltar_vaca() -> void:
 	soltar("vaca")
 
 
-## Tira a vaca ou o galinheiro do lugar. Vai na frente do jogador até ele escolher onde pôr. Nunca é vendido.
+static func compra(id: String) -> Dictionary:
+	for c: Dictionary in COMPRAS:
+		if c.id == id:
+			return c
+	return {}
+
+
+## Já foi paga: está na fazenda ou esperando lugar.
+func comprado(id: String) -> bool:
+	return tem.has(id) or id in guardados
+
+
+## A compra que o martelo constrói agora. A tecla R passa para a próxima.
+func escolhido() -> String:
+	return pondo if pondo else guardados[0] if guardados else ""
+
+
+func da_para_mudar(qual: String) -> bool:
+	return qual in ["vaca", "galinheiro", "palete"] or linhas.pecas.has(qual)
+
+
+## Tira do canto da tela o que foi comprado e põe na frente do jogador, para escolher o lugar.
+func puxar() -> void:
+	if movendo or guardados.is_empty():
+		return
+	pondo = guardados[0]
+	telas.limpar()
+	_fantasma = Formas.grupo(self)
+	Vitrine.montar(_fantasma, pondo)
+	if pondo == "envasadora":
+		for c: Node3D in Fazenda3D.por(_fantasma, "fabrica/palete", Etapa2.PALETE_EM).find_children("caixa_*", "", true, false):
+			c.visible = false
+	movendo = true
+	levando = pondo
+	_giro = snappedf(jogador.rotation.y, PI / 2.0) + PI      # começa de frente para quem compra, e só muda com o R
+	_levar_vaca()
+
+
+func _largar_fantasma() -> void:
+	_fantasma.queue_free()
+	_fantasma = null
+	pondo = ""
+	movendo = false
+	esquadro.sem_base()
+
+
+func _construir() -> bool:
+	var id := pondo
+	var onde := _fantasma.transform
+	_largar_fantasma()
+	guardados.erase(id)
+	_montar(id)
+	if id == "galinheiro":
+		e2.casa_das_galinhas().transform = onde
+		e2.galinhas_em_casa(false)
+	elif id == "envasadora":
+		e2.por_envase(onde)
+	else:
+		linhas.pecas[id].transform = onde
+	_sair_de_dentro(onde, id)
+	return true
+
+
+## Tira a vaca ou uma construção do lugar. Vai na frente do jogador até ele escolher onde pôr. Nunca é vendido.
 func soltar(qual: String) -> void:
 	if movendo:
 		return
 	movendo = true
 	levando = qual
 	_volta = _levado().transform
-	_giro_vaca = angle_difference(jogador.rotation.y, _levado().rotation.y)
-	_corpo_levado().collision_layer = 0
-	_marca().visible = true
+	_giro = snappedf(_levado().rotation.y, PI / 2.0)      # fica como está, só alinhado com o esquadro
+	for c in _corpos_levados():
+		c.collision_layer = 0
 	if qual == "vaca":
 		_anima.play("Armature|Walk")
 	_levar_vaca()
 
 
 func _levado() -> Node3D:
-	return _curral if levando == "vaca" else e2.casa_das_galinhas() if levando == "galinheiro" else linhas.pecas[levando]
+	if pondo:
+		return _fantasma
+	match levando:
+		"vaca": return _curral
+		"galinheiro": return e2.casa_das_galinhas()
+		"envasadora": return e2.envase()
+	return linhas.pecas[levando]
 
 
-func _corpo_levado() -> StaticBody3D:
-	return _curral_corpo if levando == "vaca" else e2.corpo_do_galinheiro() if levando == "galinheiro" else linhas.corpos[levando]
-
-
-func _marca() -> MeshInstance3D:
-	return _curral_marca if levando == "vaca" else e2.marca_do_galinheiro() if levando == "galinheiro" else linhas.marcas[levando]
+func _corpos_levados() -> Array[StaticBody3D]:
+	if pondo:
+		return []
+	match levando:
+		"vaca": return [_curral_corpo]
+		"galinheiro": return [e2.corpo_do_galinheiro()]
+		"envasadora": return e2.corpos_do_envase()
+	return [linhas.corpos[levando]]
 
 
 func por_vaca() -> bool:
@@ -713,6 +811,9 @@ func por_vaca() -> bool:
 	if not _lugar_livre():
 		telas.avisar("Aqui não cabe. Procure um lugar livre")
 		return false
+	_batida = 1.0
+	if pondo:
+		return _construir()
 	_parar_vaca()
 	if levando != "vaca":
 		telas.avisar("Pronto: agora fica aqui")
@@ -744,26 +845,24 @@ func _recolher_vacas(q: String) -> void:
 
 
 func devolver_vaca() -> void:
-	if movendo:
+	if pondo:
+		_largar_fantasma()
+	elif movendo:
 		_levado().transform = _volta
 		_parar_vaca()
 
 
 func _parar_vaca() -> void:
 	movendo = false
-	_corpo_levado().collision_layer = 1
-	_marca().visible = false
-	if levando == "galinheiro":
-		e2.galinhas_em_casa()
-		var g := _levado().to_local(jogador.position)
-		if absf(g.x) < 2.3 and absf(g.z) < 1.8:
-			jogador.position = _levado().to_global(Vector3(0.35, 0.1, -2.9))
-		return
+	esquadro.sem_base()
+	for c in _corpos_levados():
+		c.collision_layer = 1
+	if levando == "envasadora":
+		e2.por_envase(_levado().transform)
 	if levando != "vaca":
-		var q := _levado().to_local(jogador.position)
-		var meio := Linhas.tam(levando) / 2.0 + 0.2
-		if absf(q.x) < meio and absf(q.z) < meio:
-			jogador.position = _levado().to_global(Vector3(meio + 0.6, 0.1, 0))
+		if levando == "galinheiro":
+			e2.galinhas_em_casa()
+		_sair_de_dentro(_levado().transform, levando)
 		return
 	_anima.play("Armature|Idle")
 	# se o jogador ficou dentro dela, sai para o lado
@@ -772,10 +871,34 @@ func _parar_vaca() -> void:
 		jogador.position = vaca_em(Vector3(1.4, 0.1, 0.6))
 
 
+## Quem ficou dentro da construção sai para a frente dela.
+func _sair_de_dentro(t: Transform3D, qual: String) -> void:
+	var o := _ocupa(qual)
+	var p: Vector3 = t.affine_inverse() * jogador.position - o[0]
+	var meio: Vector2 = o[1] / 2.0 + Vector2(0.2, 0.2)
+	if absf(p.x) < meio.x and absf(p.z) < meio.y:
+		jogador.position = t * (o[0] + Vector3(0.35, 0.1, -meio.y - 0.6))
+
+
+## O chão de cada coisa: [meio, a partir do nó, e tamanho].
+func _ocupa(qual: String) -> Array:
+	match qual:
+		"vaca": return [_curral_meio, Vector2(_curral_largo, 3.4)]
+		"galinheiro": return [Vector3.ZERO, Vector2(4.2, 4.0)]
+		"envasadora": return [Vector3(0, 0, -1.1), Vector2(2.2, 4.4)]
+	return [Vector3.ZERO, Vector2.ONE * Linhas.tam(qual)]
+
+
+## Onde a mira toca o chão, preso ao esquadro. O giro é do mundo: virar a câmera não vira a peça.
 func _levar_vaca() -> void:
-	var p := jogador.position - jogador.global_basis.z * (GALINHEIRO_LONGE if levando == "galinheiro" else 7.0 if Linhas.tipo_de(levando) in ["curral", "lavoura"] else 5.6 if levando == "granja" else VACA_LONGE)
+	var perto: float = {"vaca": VACA_LONGE, "galinheiro": GALINHEIRO_LONGE, "envasadora": 4.6, "curral": 7.0, "curral2": 7.0, "conteiner": 7.0, "lavoura": 6.6, "lavoura2": 6.6, "granja": 5.6}.get(levando, 3.6)
+	var frente := -jogador.global_basis.z
+	var longe := perto if robo else clampf((linhas.mira() - jogador.position).dot(frente), perto, perto + 6.0)
+	var p := Esquadro.encaixar(jogador.position + frente * longe)
 	_levado().position = Vector3(p.x, 0, p.z)
-	_levado().rotation.y = jogador.rotation.y + _giro_vaca
+	_levado().rotation = Vector3(0, _giro, 0)
+	if levando == "envasadora" and not pondo:
+		e2.por_envase(_levado().transform)
 
 
 ## Dentro da cerca, sem encostar em nada e sem tapar a frente da venda e do fogão.
@@ -783,15 +906,17 @@ func _lugar_livre() -> bool:
 	var p := _levado().position
 	if absf(p.x) > TERRENO or absf(p.z) > TERRENO:
 		return false
-	var vaca := levando == "vaca"
-	var meio := _curral.to_global(_curral_meio) if vaca else p
-	var largo := _curral_largo if vaca else 4.2 if levando == "galinheiro" else Linhas.tam(levando)
+	var o := _ocupa(levando)
+	var t := _levado().global_transform.translated_local(o[0])
+	var meio := t.origin
+	var largo: float = _curral_largo if levando == "vaca" else 3.4 if levando == "envasadora" else o[1].x
 	if linhas.tapa(meio, largo, levando):
 		return false
 	for q: Vector3 in [VENDA + Vector3(0, 0, 2.4), FOGAO + Vector3(-0.3, 0, 1.9)] + e2.frentes(levando != "galinheiro"):
 		if Vector2(meio.x - q.x, meio.z - q.z).length() < 2.3 + largo / 2.0:
 			return false
-	return vago(_levado().global_transform.translated_local(_curral_meio if vaca else Vector3.ZERO), Vector3(largo, 1.4, 3.4 if vaca else 4.0 if levando == "galinheiro" else Linhas.tam(levando) + 1.0))
+	var folga := 1.0 if linhas.pecas.has(levando) or pondo and pondo not in ["galinheiro", "envasadora"] else 0.0
+	return vago(t, Vector3(o[1].x, 1.4, o[1].y + folga))
 
 
 ## Uma caixa deste tamanho cabe aqui, sem encostar em construção nem na vaca parada?
@@ -802,9 +927,14 @@ func vago(onde: Transform3D, tam: Vector3) -> bool:
 	c.shape = f
 	c.transform = Transform3D(onde.basis.orthonormalized(), onde.origin + Vector3(0, 0.9, 0))
 	c.collision_mask = 1 | 16
-	if movendo:
-		c.exclude = [_corpo_levado().get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(c, 1).is_empty()
+
+
+## O preço de agora. O segundo caminho do milho custa mais: a primeira escolha pesa.
+func preco(c: Dictionary) -> float:
+	if c.id == "moinho" and comprado("extratora") or c.id == "extratora" and comprado("moinho"):
+		return c.preco * SEGUNDO_CAMINHO
+	return c.preco
 
 
 func liberado(c: Dictionary) -> bool:
@@ -816,14 +946,14 @@ func proxima() -> Dictionary:
 	if tem.has("fabrica"):      # a partir daqui quem manda é o gargalo
 		return linhas.sugestao()
 	for c: Dictionary in COMPRAS:
-		if not tem.has(c.id) and liberado(c):
+		if not comprado(c.id) and liberado(c):
 			return c
 	return {}
 
 
 ## Onde se compra: vazio é na venda.
 static func lugar_de(c: Dictionary) -> String:
-	return {"fogao": "na cozinha", "galinheiro": "no galinheiro", "caminhonete": "na caminhonete", "curral": "no curral", "curral2": "no segundo curral", "misturador": "em um misturador novo", "lavoura": "na lavoura"}.get(c.get("onde", ""), "")
+	return {"fogao": "na cozinha", "galinheiro": "no galinheiro", "caminhonete": "na caminhonete", "curral": "no curral", "curral2": "no segundo curral", "misturador": "em um misturador novo", "lavoura": "na lavoura", "extratora": "na extratora", "conteiner": "no contêiner"}.get(c.get("onde", ""), "")
 
 
 ## A próxima melhoria da máquina que está na frente do jogador.
@@ -844,7 +974,7 @@ func _segurar(dt: float) -> void:
 	var aperta := not robo and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_physical_key_pressed(KEY_T)
 	if segurando < 0.0 and aperta:      # já comprou: solte a tecla antes da próxima
 		return
-	if not aperta or c.is_empty() or dinheiro < c.preco:
+	if not aperta or c.is_empty() or dinheiro < preco(c):
 		segurando = 0.0
 		return
 	segurando += dt
@@ -857,11 +987,23 @@ func comprar(id: String) -> bool:
 	if id == "mais_vaca":
 		return linhas.comprar_vaca(alvo if linhas.vacas.has(alvo) else "curral")
 	var c: Dictionary = COMPRAS.filter(func(x: Dictionary) -> bool: return x.id == id)[0]
-	if not loja_aberta or tem.has(id) or not liberado(c) or dinheiro < c.preco:
+	if not loja_aberta or comprado(id) or not liberado(c) or dinheiro < preco(c):
 		return false
-	dinheiro -= c.preco
-	tem[id] = true
+	dinheiro -= preco(c)
 	anotar(id, c.nome)
+	if id in CONSTRUIR and not (robo or preparando or direto):
+		guardados.append(id)
+		pega_ja = "martelo"
+		telas.anunciar(c.nome, "O martelo já está na mão: escolha o lugar")
+	else:
+		_montar(id)
+	relatorio()
+	return true
+
+
+## A compra passa a valer: aparece na fazenda.
+func _montar(id: String) -> void:
+	tem[id] = true
 	match id:
 		"mao": telas.anunciar("MÃO FIRME", "Cada clique agora tira o dobro")
 		"balde": telas.anunciar("BALDE DE 10 L", "O dobro em cada viagem")
@@ -885,13 +1027,15 @@ func comprar(id: String) -> bool:
 		"misturador2":
 			_panela.scale = Vector3.ONE * 1.22
 			e2.comprar(id)
-		"receptor", "deposito", "curral", "misturador", "curral2", "granja", "misturador3", "lavoura", "lavoura2", "silo", "moinho", "extratora": linhas.comprar(id)
+		"receptor", "deposito", "curral", "misturador", "curral2", "granja", "misturador3", "lavoura", "lavoura2", "silo", "moinho", "extratora", "conteiner": linhas.comprar(id)
+		"prensa2": telas.anunciar("EXTRATORA DUPLA", "Agora o milho acaba antes: escolha bem no silo")
+		"doca2":
+			Fazenda3D.por(linhas.pecas.conteiner, "fabrica/conteiner", Vector3(0, 2.62, 0)).get_node("carga").visible = false
+			telas.anunciar("SEGUNDO CONTÊINER", "Agora cabem duas encomendas ao mesmo tempo")
 		"irrigacao": telas.anunciar("IRRIGAÇÃO", "Cada lavoura agora dá 18 sacas por minuto")
 		"turbo": telas.anunciar("MOTOR FORTE", "Cada misturador novo faz 75 potes por minuto")
 		_: e2.comprar(id)
 	_mostrar_carga()
-	relatorio()
-	return true
 
 
 func _ligar_maquina() -> void:
@@ -916,11 +1060,13 @@ func partir_de(id: String) -> void:
 	loja_aberta = true
 	tempo = PARTIDAS[id].tempo
 	_curral.position = VACA_PRONTA
-	var fabrica := id in ["fabrica", "cento"]
-	if id == "cento":
+	var fabrica := id in ["fabrica", "cento", "exporta"]
+	if id in ["cento", "exporta"]:
 		tem["fabrica"] = true
+	if id == "exporta":
+		tem["cento"] = true
 	for c: Dictionary in COMPRAS:
-		dinheiro = c.preco
+		dinheiro = preco(c)
 		comprar(c.id)
 		if c.id == PARTIDAS[id].get("ate", id):
 			break
@@ -935,20 +1081,24 @@ func partir_de(id: String) -> void:
 		linhas.feitos.clear()
 		e2.ovos_usados = 0
 		tem["fabrica"] = true
-	if id == "cento":
+	if id in ["cento", "exporta"]:
 		dinheiro = 999999.0
 		for i in 8:
 			linhas.comprar_vaca("curral")
-		for par: Array in linhas.faltam():
+		for par: Array in linhas.faltam() + (Milho.CRIACAO.slice(1).map(func(q: String) -> Array: return ["moinho", q]) if id == "exporta" else []):
 			var erro := linhas.ligar("cano" if par in Linhas.LIGA.cano else "esteira", par[0], par[1])
-			if erro:
-				push_warning("partida cento: %s %s" % [par, erro])
+			if erro:      # o que acabou de sair do lugar ainda ocupa o chão neste instante: tenta de novo logo depois
+				_ligar_depois.append(par)
 		linhas.metros = 0
 		linhas.leite = 200.0
 		linhas.ovos = 40
 		linhas.dobrou = true
 		tem["cento"] = true
 		fim = true
+		if id == "exporta":
+			milho.graos = 8.0
+			milho.pronto = true
+			tem["porto"] = true
 	ingrediente = "ovo"
 	diamantes = 0
 	dinheiro = PARTIDAS[id].get("dinheiro", 0.0)
@@ -993,6 +1143,11 @@ func _physics_process(dt: float) -> void:
 		_segurar(dt)
 		if tem.has("ordenhadeira") and not sem_vaca:
 			tanque = minf(cabe_tanque(), tanque + AUTO_LPS * (Etapa2.VACAS_2 if tem.has("vaca2") else 1.0) * dt)
+		if _ligar_depois:
+			_ligar_em += 1
+			if _ligar_em == 4:
+				_ligar_o_resto()
+		exporta.passo(dt)      # separa os potes da encomenda antes da caminhonete
 		e2.passo(dt)
 		linhas.passo(dt)
 		if movendo:
@@ -1000,6 +1155,19 @@ func _physics_process(dt: float) -> void:
 		_desde_clique += dt
 		if _desde_clique > 0.4:
 			ritmo = move_toward(ritmo, 0.0, dt * 1.5)
+
+
+func _ligar_o_resto() -> void:
+	var tinha := dinheiro
+	var andou := linhas.metros
+	dinheiro = 999999.0
+	for par: Array in _ligar_depois:
+		var erro := linhas.ligar("cano" if par in Linhas.LIGA.cano else "esteira", par[0], par[1])
+		if erro:
+			push_warning("partida %s: %s %s" % [partiu, par, erro])
+	dinheiro = tinha
+	linhas.metros = andou
+	_ligar_depois.clear()
 
 
 ## O relógio não para, mas o relatório separa quem saiu de perto do computador.
@@ -1032,8 +1200,9 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
 		_giros += 1
 		if not parado and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			jogador.rotate_y(-e.relative.x * 0.0022 * sensibilidade)
-			camera.rotation.x = clampf(camera.rotation.x - e.relative.y * 0.0022 * sensibilidade, -1.5, 1.5)
+			var mexeu: Vector2 = e.relative * get_window().content_scale_factor      # o tamanho da tela não muda a velocidade do mouse
+			jogador.rotate_y(-mexeu.x * 0.0022 * sensibilidade)
+			camera.rotation.x = clampf(camera.rotation.x - mexeu.y * 0.0022 * sensibilidade, -1.5, 1.5)
 	elif e is InputEventMouseButton and e.pressed and not parado and not robo and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # o mouse tinha se soltado: um clique prende de novo
 		get_viewport().set_input_as_handled()
@@ -1100,10 +1269,18 @@ func _process(dt: float) -> void:
 	if not parado:
 		if movendo:
 			_levar_vaca()
-			_marca().material_override = Malhas.material(Color(0.25, 0.8, 0.3, 0.55) if cabe_aqui else Color(0.9, 0.2, 0.15, 0.55), 0.0, true)
+			var o := _ocupa(levando)
+			var meio := _levado().global_transform * (o[0] as Vector3)
+			esquadro.base(meio, o[1], _giro, cabe_aqui)
+			esquadro.em(meio)
+		elif ferramenta == "martelo" and guardados:
+			esquadro.em(jogador.position + (linhas.mira() - jogador.position).limit_length(9.0))
+		elif linhas.tipo_na_mao():
+			linhas.pedir_esquadro()
 		_andar(dt)      # a cada imagem, e não 60 vezes por segundo: em tela de 120 Hz o passo tremia
 	_vigiar(dt)
 	ceu.atualizar(Partida.hora())
+	esquadro.noite = Ceu.escuro(Partida.hora())
 	_jato_t -= dt
 	if _jato_t <= 0.0:
 		for j in _jatos:
@@ -1120,6 +1297,9 @@ func _process(dt: float) -> void:
 	_mao.visible = ferramenta == "balde" and not _balde_chao.visible
 	_caixa.visible = ferramenta == "caixa"
 	_laco.visible = ferramenta == "corda"
+	_martelo.visible = ferramenta == "martelo"
+	_batida = move_toward(_batida, 0.0, dt * 3.2)
+	_martelo.rotation_degrees.x = -14.0 - 62.0 * sin(_batida * PI)      # a martelada, quando a peça fica pronta
 	_carrinho.visible = ferramenta == "carrinho"
 	var andando := Vector2(jogador.velocity.x, jogador.velocity.z).length()
 	_balanco += andando * dt * 1.6
@@ -1182,7 +1362,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.physical_keycode >= KEY_1 and e.physical_keycode < KEY_1 + FERRAMENTAS.size():
 			pegar(FERRAMENTAS[e.physical_keycode - KEY_1].id)
 		elif e.physical_keycode == KEY_R and movendo:
-			_giro_vaca += PI / 4.0
+			_giro = wrapf(_giro + PI / 2.0, -PI, PI)
+		elif e.physical_keycode == KEY_R and ferramenta == "martelo":
+			if guardados.size() > 1:
+				guardados.append(guardados.pop_front())
 		elif e.physical_keycode == KEY_R:
 			linhas.vira = not linhas.vira
 		elif e.physical_keycode == KEY_E and movendo:
@@ -1215,6 +1398,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			por_vaca()
 		elif movendo and e.button_index == MOUSE_BUTTON_RIGHT:
 			devolver_vaca()
+		elif ferramenta == "martelo":
+			if e.button_index == MOUSE_BUTTON_LEFT:
+				puxar()
 		elif linhas.tipo_na_mao() and e.button_index == MOUSE_BUTTON_LEFT:
 			linhas.apertou()
 		elif linhas.tipo_na_mao() and e.button_index == MOUSE_BUTTON_RIGHT:
@@ -1253,7 +1439,7 @@ func relatorio() -> String:
 	for d in diario:
 		var a: Array = COMPRAS.filter(func(c: Dictionary) -> bool: return c.id == d.id)
 		t += "%s  %s%s\n" % [relogio(d.t), d.nome, "   (alvo %s)" % relogio(a[0].alvo * 60.0) if a else ""]
-	t += "\nTempo: %s\nParado: %s\nJogando: %s\nVendido: %s\nCliques: %d\nViagens: %d\nAndou: %d m\nPotes: %d\nCom ovo: %d\nEntregas: %d\nVaca em: %s (capim +%d%%)\nGalinheiro mudou: %d\nLigações: %d, %d m\nPotes por minuto: %s\nVale por minuto: %s\nHipercalóricos: %d. No silo: %s\n" % [relogio(tempo), relogio(ocioso), relogio(tempo - ocioso), Dados.dinheiro(vendido), apertadas, viagens, metros, potes_feitos, e2.ovos_usados, e2.entregas, "no curral" if sem_vaca else "%d, %d" % [roundi(vaca_em().x), roundi(vaca_em().z)], 0 if sem_vaca else roundi(e2.capim_em(vaca_em()) * 100.0), e2.mudou, linhas.ligadas(), linhas.metros, ", ".join(linhas.taxas().keys().map(func(q: String) -> String: return "%s %d" % [q, roundi(linhas.taxas()[q])])), Dados.dinheiro(milho.valor()), milho.total, Milho.PRIMEIRO[milho.primeiro]]
+	t += "\nTempo: %s\nParado: %s\nJogando: %s\nVendido: %s\nCliques: %d\nViagens: %d\nAndou: %d m\nPotes: %d\nCom ovo: %d\nEntregas: %d\nVaca em: %s (capim +%d%%)\nGalinheiro mudou: %d\nLigações: %d, %d m\nPotes por minuto: %s\nVale por minuto: %s\nHipercalóricos: %d. No silo: %s\nEncomendas: %d no prazo, %d com atraso\n" % [relogio(tempo), relogio(ocioso), relogio(tempo - ocioso), Dados.dinheiro(vendido), apertadas, viagens, metros, potes_feitos, e2.ovos_usados, e2.entregas, "no curral" if sem_vaca else "%d, %d" % [roundi(vaca_em().x), roundi(vaca_em().z)], 0 if sem_vaca else roundi(e2.capim_em(vaca_em()) * 100.0), e2.mudou, linhas.ligadas(), linhas.metros, ", ".join(linhas.taxas().keys().map(func(q: String) -> String: return "%s %d" % [q, roundi(linhas.taxas()[q])])), Dados.dinheiro(milho.valor()), milho.total, Milho.PRIMEIRO[milho.primeiro], exporta.no_prazo, exporta.atrasadas]
 	if not robo:
 		DirAccess.make_dir_recursive_absolute("user://testes")
 		if not has_meta("arquivo"):

@@ -1,262 +1,329 @@
 class_name TelasProto
 extends CanvasLayer
-## As telas do protótipo: placar, dicas, loja, escolha do ingrediente e resultado.
+## As telas do protótipo: o que fica na tela durante o jogo, a loja, a escolha do ingrediente e o resultado.
+## O estilo é o "Campo livre" (campo.gd). As janelas que ainda usam Estilo são as que faltam passar para ele.
+
+const LUGAR := {"Leite": ["Falta leite", "de leite"], "Ovos": ["Faltam ovos", "de ovos"], "Misturador": ["Falta misturador", "no misturador"], "Caminhonete": ["Falta caminhonete", "na caminhonete"]}
+
+## As categorias da loja: [nome, foto, compras]. Cada compra está em uma só, na ordem em que aparece no jogo.
+const CATEGORIAS := [
+	["Ferramentas", "balde", ["mao", "balde", "carrinho", "banco", "carrinho2", "cesta2", "caixa2"]],
+	["Leite", "receptor", ["ordenhadeira", "vaca2", "receptor", "curral", "curral2"]],
+	["Ovos", "cesta", ["galinheiro", "galinheiro2", "deposito", "galinheiro3", "galinheiro4", "granja"]],
+	["Whey", "panela", ["panela", "panelao", "mexedor", "misturador2", "envasadora", "misturador", "misturador3", "turbo"]],
+	["Milho", "lavoura", ["lavoura", "silo", "moinho", "extratora", "lavoura2", "irrigacao", "prensa2"]],
+	["Entrega", "caminhonete", ["caminhonete", "motor", "cliente", "caminhonete2", "caminhonete3", "conteiner", "doca2"]]]
+
+const TAMANHO := 0.78          # de tudo na tela: letras, ícones, loja e janelas
+const NOMES_S := 2.5           # quanto os nomes das ferramentas ficam à vista depois de trocar
 
 var jogo: Prototipo
+var _nomes_t := 0.0
+var _nomes: Array[Control] = []
 var _raiz := Control.new()
+var _vivo := Control.new()     # some quando uma janela abre
+var _placar: VBoxContainer
 var _dinheiro: Label
-var _relogio: Label
 var _meta: Label
-var _meta_barra := ProgressBar.new()
-var _rodape: VBoxContainer
-var _acao: PanelContainer     # o que dá para fazer com o que está na frente
-var _acao_linha: HBoxContainer
+var _saindo: Label
+var _acao: VBoxContainer      # o que dá para fazer com o que está na frente
 var _acao_era := ""
-var _vagas: Array[Dictionary] = []
-var _ritmo := ProgressBar.new()
+var _alterna: Array[TextureRect] = []
+var _lista: VBoxContainer
+var _lista_era := ""
+var _mao_nome: Label
+var _mao_carga: Label
+var _mao_foto: TextureRect
+var _guardados: VBoxContainer
+var _guardados_era := ""
 var _ritmo_nome: Label
 var _aviso: Label
 var _aviso_t := 0.0
-var _mira: Label
-var _mapa: MiniMapa
+var _mira := MiraCampo.new()
+var _bussola := Bussola.new()
 var _faixa: VBoxContainer
-var _fabrica: Control
-var _meta_fabrica: Label
-var _saindo: Label
-var _partes := {}
+var _paradas := {}             # o que falta, em cima de cada máquina parada
+var _placas := {}              # a produção escrita em cima de cada máquina
 var _faixa_tween: Tween
+var _conta_t := 0.0
+var _taxas := {}
+var _faltas := []
+var _pior := ""
 var _janela: Control
 var _qual := ""
-var _mexer := ProgressBar.new()
+var _na_loja := ""             # a compra que está à mostra
+var _comprar_ja := Callable()
+var _linhas_loja := {}
+var _categoria := 0
 
 
 func _ready() -> void:
-	_raiz.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	get_window().content_scale_factor = TAMANHO
+	for c: Control in [_raiz, _vivo]:
+		c.set_anchors_preset(Control.PRESET_FULL_RECT)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_raiz)
-	# canto de cima, à esquerda: dinheiro e a próxima compra
-	var c := _cartao(Vector2(20, 18))
-	_dinheiro = Estilo.texto(c, "$ 0", 34, Estilo.VERDE, true)
-	_meta = Estilo.texto(c, "", 16, Estilo.TINTA)
-	_barra(_meta_barra, Estilo.OURO, 230)
-	c.add_child(_meta_barra)
-	# à direita: o relógio
-	var r := _cartao(Vector2.ZERO)
-	r.get_parent().set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	r.get_parent().grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	r.get_parent().offset_right = -20
-	r.get_parent().offset_left = -20
-	r.get_parent().offset_top = 18
-	_relogio = Estilo.texto(r, "00:00", 28, Estilo.TINTA, true)
-	_montar_fabrica()
-	_montar_rodape()
-	_montar_mapa()
-	_mira = Estilo.texto(_raiz, "•", 22, Color.WHITE)
-	_centro(_mira, 0)
-	_barra(_mexer, Estilo.OURO, 260)
-	_raiz.add_child(_mexer)
-	_centro(_mexer, 118)
-	_barra(_ritmo, Color("e8742a"), 260)
-	_raiz.add_child(_ritmo)
-	_centro(_ritmo, 92)
-	_ritmo_nome = Estilo.etiqueta(_raiz, "", 16, Color(0.16, 0.1, 0.06, 0.86))
-	_centro(_ritmo_nome, 66)
-	_aviso = Estilo.etiqueta(_raiz, "", 19, Color("8a5a00"))
-	_centro(_aviso, -170)
-	_aviso.visible = false
-	_faixa = VBoxContainer.new()
-	_faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_raiz.add_child(_faixa)
-	_centro(_faixa, -245)
+	_raiz.add_child(_vivo)
+	Campo.penumbra(_vivo, Rect2(0, 0, 1, 0.17), Vector2.ZERO, Vector2(0, 1), 0.42)
+	Campo.penumbra(_vivo, Rect2(0, 0.55, 0.45, 0.45), Vector2(0, 1), Vector2(1, 1), 0.62, true)
+	Campo.penumbra(_vivo, Rect2(0.6, 0.35, 0.4, 0.65), Vector2(1, 1), Vector2(0, 1), 0.62, true)
+	for q: String in LUGAR:
+		var v := Campo.coluna(_vivo, -3)
+		for i in 2:
+			Campo.texto(v, "", [26, 17][i], Campo.CLARO, [800, 600][i]).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.visible = false
+		_placas[q] = v
+	_vivo.add_child(_mira)
+	_ritmo_nome = Campo.texto(_vivo, "", 20, Campo.OURO_LETRA, 700)
+	_ritmo_nome.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_ritmo_nome.offset_left = 68
+	_ritmo_nome.offset_top = -14
+	_bussola.quem = jogo.jogador
+	_bussola.marcas = _marcas
+	_bussola.alvo = jogo.destino
+	_vivo.add_child(_bussola)
+	_acao = Campo.coluna(_vivo, 7)
+	_centro(_acao, 66)
+	_acao.grow_vertical = Control.GROW_DIRECTION_END
+	# o placar fica na raiz: na loja ele continua no mesmo lugar
+	_placar = _no_canto(Control.PRESET_BOTTOM_LEFT, _raiz)
+	_dinheiro = Campo.texto(_placar, "$ 0", 52, Campo.CLARO, 800)
+	_meta = Campo.texto(_placar, "", 19)
+	_saindo = Campo.texto(_placar, "", 19, Campo.FRACO)
+	_montar_mao()
+	_guardados = _no_canto(Control.PRESET_TOP_RIGHT, _vivo, 4)
+	_aviso = Campo.texto(_vivo, "", 23, Campo.OURO_LETRA, 700)
+	_aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_centro(_aviso, -165)
+	_faixa = Campo.coluna(_raiz, -4)
+	_centro(_faixa, -218)
 	_faixa.visible = false
 	if not jogo.robo:
 		inicio()
 
 
-## O mini mapa do jogo, com a vaca, a venda e a cozinha. O círculo amarelo é o mesmo destino da seta amarela.
-func _montar_mapa() -> void:
-	_mapa = MiniMapa.new()
-	_mapa.quem = jogo.jogador
-	_mapa.marcas = func() -> Array:
-		var l := [{"pos": Prototipo.VENDA, "icone": "venda", "cor": Estilo.VERDE, "preso": true}]
-		for p: Vector3 in ([] if jogo.sem_vaca else [jogo.vaca_em(Vector3.ZERO)]) + jogo.linhas.vacas.keys().map(func(q: String) -> Vector3: return jogo.linhas.pecas[q].position):
-			l.append({"pos": p, "icone": "vaca", "cor": Color("7a4b28"), "preso": true})
-		if jogo.tem.has("panela"):
-			l.append({"pos": Prototipo.FOGAO, "icone": "panela", "cor": Color("c4622a"), "preso": true})
-		l.append_array(jogo.e2.no_mapa())
-		return l
-	_mapa.alvo = jogo.destino
-	_raiz.add_child(_mapa)
-	_mapa.offset_top -= 135.0      # acima das dicas do rodapé, que são largas
-	_mapa.offset_bottom -= 135.0
-
-
-## Rodapé fixo: a ação do momento, as ferramentas com os números e os comandos gerais.
-func _montar_rodape() -> void:
-	_rodape = VBoxContainer.new()
-	_rodape.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_rodape.add_theme_constant_override("separation", 7)
-	_raiz.add_child(_rodape)
-	_rodape.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 10)
-	_rodape.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_rodape.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_acao = _faixa_escura(_rodape)
-	_acao_linha = _acao.get_child(0)
-	var h := HBoxContainer.new()
-	h.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_theme_constant_override("separation", 8)
-	_rodape.add_child(h)
-	for i in Prototipo.FERRAMENTAS.size():
-		var p := PanelContainer.new()
-		p.custom_minimum_size = Vector2(150, 0)
-		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(p)
-		var v := VBoxContainer.new()
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_theme_constant_override("separation", 2)
-		p.add_child(v)
-		var nome := Estilo.texto(v, "%d  %s" % [i + 1, Prototipo.FERRAMENTAS[i].nome], 16, Estilo.TINTA, true)
-		nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var carga := Estilo.texto(v, "", 14, Estilo.TINTA_2)
-		carga.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var barra := ProgressBar.new()
-		_barra(barra, Color("fffdf2"), 120)
-		barra.custom_minimum_size.y = 8
-		v.add_child(barra)
-		_vagas.append({"painel": p, "carga": carga, "barra": barra})
-	var geral := _faixa_escura(_rodape)
-	for t: Array in [["W A S D", "Andar"], ["Shift", "Correr"], ["Espaço", "Pular"], ["Números", "Trocar ferramenta"], ["Esc", "Pausa"]]:
-		_comando(geral.get_child(0), t[0], t[1], 13)
-
-
-## O painel da fábrica: quanto cada parte aguenta por minuto. A mais fraca fica em vermelho.
-func _montar_fabrica() -> void:
-	var c := _cartao(Vector2(20, 142))
-	_fabrica = c.get_parent()
-	_saindo = Estilo.texto(c, "", 16, Estilo.TINTA, true)
-	for q: String in ["Leite", "Ovos", "Misturador", "Caminhonete"]:
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-		c.add_child(h)
-		var n := Estilo.texto(h, q, 15, Estilo.TINTA)
-		n.custom_minimum_size.x = 96
-		var b := ProgressBar.new()
-		_barra(b, Estilo.VERDE, 96)
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(b)
-		var v := Estilo.texto(h, "", 15, Estilo.TINTA, true)
-		v.custom_minimum_size.x = 28
-		_partes[q] = {"nome": n, "barra": b, "vale": v}
-	_meta_fabrica = Estilo.texto(c, "", 13, Estilo.TINTA_2)
-
-
-func _atualizar_fabrica() -> void:
-	_fabrica.visible = jogo.tem.has("fabrica") and not jogo.parado
-	if not _fabrica.visible:
-		return
-	_fabrica.position.y = _meta_barra.get_parent().get_parent().get_rect().end.y + 8.0      # logo abaixo do dinheiro
-	_saindo.text = "Saindo agora: %d por minuto" % jogo.linhas.feitos.size()
-	var ts := jogo.linhas.taxas()
-	var pior := jogo.linhas.gargalo()
-	var meta := jogo.linhas.meta()
-	_meta_fabrica.text = "Vale %s por minuto\nMeta: %s" % [Dados.dinheiro(roundf(jogo.milho.valor() / 100.0) * 100.0), Dados.dinheiro(Milho.META)] if jogo.milho.aberto() else "Potes por minuto. Meta: %d" % int(meta)
-	for q: String in _partes:
-		var p: Dictionary = _partes[q]
-		p.vale.text = str(roundi(ts[q]))
-		p.barra.value = ts[q] / meta
-		var cor := Color("b4452f") if q == pior else Estilo.VERDE if ts[q] >= meta - 0.5 else Color("c98a1b")
-		if p.get("cor") != cor:
-			p.cor = cor
-			p.barra.add_theme_stylebox_override("fill", Estilo.caixa(cor, 7, 0))
-			p.nome.add_theme_color_override("font_color", cor if q == pior else Estilo.TINTA)
-
-
-func _faixa_escura(pai: Node) -> PanelContainer:
-	var p := PanelContainer.new()
-	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", Estilo.caixa(Color(0.16, 0.1, 0.06, 0.86), 10, 6))
-	pai.add_child(p)
-	var h := HBoxContainer.new()
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_theme_constant_override("separation", 8)
-	p.add_child(h)
-	return p
-
-
-## Uma tecla desenhada e o que ela faz. Sem tecla, é só um recado.
-func _comando(pai: Node, tecla: String, faz: String, tam: int) -> void:
-	if tecla != "":
-		Estilo.etiqueta(pai, tecla, tam, Estilo.PAPEL, Estilo.TINTA)
-	var l := Estilo.texto(pai, faz + "  ", tam, Color.WHITE if tecla != "" else Estilo.OURO, true)
-	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-
-
-func _atualizar_rodape() -> void:
-	_rodape.visible = not jogo.parado
-	for i in _vagas.size():
-		var f: Dictionary = Prototipo.FERRAMENTAS[i]
-		var v := _vagas[i]
-		var livre := jogo.tem_ferramenta(f)
-		var na_mao: bool = jogo.ferramenta == f.id
-		if v.get("era") != [livre, na_mao]:
-			v.era = [livre, na_mao]
-			v.painel.add_theme_stylebox_override("panel", Estilo.caixa(Estilo.CARTAO if na_mao else Estilo.PAPEL, 10, 7, Estilo.OURO if na_mao else Estilo.MADEIRA, 4))
-			v.painel.modulate.a = 1.0 if na_mao else 0.9 if livre else 0.68
-		v.painel.visible = livre or not f.id in Linhas.LIGA      # os dois só aparecem na etapa deles
-		v.barra.visible = livre and f.id not in ["corda", "cano", "esteira"]
-		if not livre:
-			v.carga.text = "Compre na venda"
-		elif f.id == "corda":
-			v.carga.text = "Muda de lugar"
-		elif f.id in Linhas.LIGA:
-			v.carga.text = "%s por metro" % Dados.dinheiro(Linhas.PRECO_METRO)
-		elif f.id == "cesta":
-			v.carga.text = "%d de %d ovos" % [jogo.e2.ovos_cesta, jogo.e2.cabe_cesta()]
-			v.barra.value = float(jogo.e2.ovos_cesta) / jogo.e2.cabe_cesta()
-		elif f.id == "caixa":
-			v.carga.text = "%d de %d potes" % [jogo.potes, jogo.cabe_caixa()]
-			v.barra.value = float(jogo.potes) / jogo.cabe_caixa()
-		else:
-			v.carga.text = "%s de %s" % [Prototipo.litros(snappedf(jogo.cargas[f.id], 0.1)), Prototipo.litros(jogo.cabe_em(f.id))]
-			v.barra.value = jogo.cargas[f.id] / jogo.cabe_em(f.id)
-	var cs := _comandos()
-	var m := jogo.melhoria_aqui()
-	if m:
-		var falta: float = m.preco - jogo.dinheiro
-		cs.append(["Segure T", "%s: %s" % [m.nome, Dados.dinheiro(m.preco)]] if falta <= 0.0 else ["", "%s: faltam %s" % [m.nome, Dados.dinheiro(ceilf(falta))]])
-	if str(cs) != _acao_era:
-		_acao_era = str(cs)
-		for c in _acao_linha.get_children():
-			_acao_linha.remove_child(c)
-			c.queue_free()
-		for c: Array in cs:
-			_comando(_acao_linha, c[0], c[1], 19)
-	_acao.visible = not cs.is_empty()
-
-
-func _cartao(pos: Vector2) -> VBoxContainer:
-	var p := PanelContainer.new()
-	var s := Estilo.caixa(Estilo.PAPEL, 14, 12, Estilo.MADEIRA, 4)
-	p.add_theme_stylebox_override("panel", s)
-	p.position = pos
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_raiz.add_child(p)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 5)
-	p.add_child(v)
+func _no_canto(qual: Control.LayoutPreset, pai: Control, espaco := -2) -> VBoxContainer:
+	var v := Campo.coluna(pai, espaco)
+	v.set_anchors_and_offsets_preset(qual, Control.PRESET_MODE_MINSIZE, 32)
+	v.grow_horizontal = Control.GROW_DIRECTION_BEGIN if qual in [Control.PRESET_TOP_RIGHT, Control.PRESET_BOTTOM_RIGHT] else Control.GROW_DIRECTION_END
+	v.grow_vertical = Control.GROW_DIRECTION_BEGIN if qual in [Control.PRESET_BOTTOM_LEFT, Control.PRESET_BOTTOM_RIGHT] else Control.GROW_DIRECTION_END
 	return v
 
 
-func _barra(b: ProgressBar, cor: Color, larg: float) -> void:
-	b.custom_minimum_size = Vector2(larg, 14)
-	b.show_percentage = false
-	b.max_value = 1.0
-	b.step = 0.001
-	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_theme_stylebox_override("background", Estilo.caixa(Color("5b4632"), 7, 0))
-	b.add_theme_stylebox_override("fill", Estilo.caixa(cor, 7, 0))
+## Embaixo, à direita: a lista fixa das ferramentas e, maior, a que está na mão.
+func _montar_mao() -> void:
+	var v := _no_canto(Control.PRESET_BOTTOM_RIGHT, _vivo, 16)
+	_lista = Campo.coluna(v, 1)
+	var h := Campo.linha(v, 14)
+	h.alignment = BoxContainer.ALIGNMENT_END
+	var t := Campo.coluna(h, -3)
+	t.size_flags_vertical = Control.SIZE_SHRINK_END
+	_mao_nome = Campo.texto(t, "", 28, Campo.CLARO, 700)
+	_mao_carga = Campo.texto(t, "", 19)
+	for l: Label in [_mao_nome, _mao_carga]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_mao_foto = Campo.imagem(h, null, Vector2(72, 72))
+
+
+## A vaca, a venda e a cozinha na bússola, e o que mais a fazenda tiver.
+func _marcas() -> Array:
+	var l := [{"pos": Prototipo.VENDA, "icone": "venda"}]
+	if not jogo.sem_vaca:
+		l.append({"pos": jogo.vaca_em(Vector3.ZERO), "icone": "vaca"})
+	for q: String in jogo.linhas.vacas:
+		l.append({"pos": jogo.linhas.pecas[q].position, "icone": "vaca"})
+	if jogo.tem.has("panela"):
+		l.append({"pos": Prototipo.FOGAO, "icone": "panela"})
+	return l + jogo.e2.no_mapa()
+
+
+## Em cima de cada máquina parada, o que falta ligar nela.
+func _atualizar_paradas() -> void:
+	var li := jogo.linhas
+	var falta := {}
+	if not jogo.movendo and not _faixa.visible:
+		for p: Array in _faltas:
+			falta[p[0]] = p[1]
+	for q: String in falta:
+		if not _paradas.has(q):
+			_paradas[q] = Campo.texto(_vivo, "", 21, Campo.OURO_LETRA, 700)
+	for q: String in _paradas:
+		var l: Label = _paradas[q]
+		l.visible = falta.has(q) and li.pecas.has(q)
+		if not l.visible:
+			continue
+		var p: Vector3 = li.pecas[q].global_position + Vector3(0, 3.7, 0)
+		var longe := p.distance_to(jogo.camera.global_position)
+		l.visible = longe < 45.0 and not jogo.camera.is_position_behind(p)
+		if l.visible:
+			l.text = falta[q]
+			l.reset_size()
+			l.position = jogo.camera.unproject_position(p) - Vector2(l.size.x / 2.0, l.size.y)
+			l.position.y = maxf(l.position.y, 92.0)
+
+
+## A produção em cima de cada máquina. Só com a fábrica ligada, e só de perto o bastante para saber qual é.
+func _atualizar_placas() -> void:
+	var fabrica := jogo.tem.has("fabrica")
+	_saindo.visible = fabrica
+	if not fabrica:
+		return
+	var li := jogo.linhas
+	var pior := _pior
+	var meta := int(li.meta())
+	if jogo.exporta.aberto():
+		_saindo.text = "Encomendas no prazo: %d de %d" % [jogo.exporta.no_prazo, Exporta.META]
+	elif jogo.milho.aberto():
+		_saindo.text = "A fábrica vale %s por minuto. A meta é %s" % [Dados.dinheiro(roundf(jogo.milho.valor() / 100.0) * 100.0), Dados.dinheiro(Milho.META)]
+	else:
+		_saindo.text = "Saindo %d potes por minuto. A meta é %d" % [li.feitos.size(), meta]
+	var ts := _taxas
+	if ts.is_empty():
+		return
+	var onde := {"Leite": li.pecas.get("receptor"), "Ovos": li.pecas.get("deposito"), "Misturador": li.pecas.get("misturador", jogo.fogao()), "Caminhonete": jogo.e2.carro_parado()}
+	var postas: Array[Rect2] = []
+	for q: String in _placas:
+		var v: VBoxContainer = _placas[q]
+		var n: Node3D = onde[q]
+		var p := n.global_position + Vector3(0, 3.5, 0) if n else Vector3.ZERO
+		var longe := p.distance_to(jogo.camera.global_position)
+		v.visible = n != null and longe < 34.0 and not jogo.camera.is_position_behind(p) and jogo.ferramenta not in ["martelo", "corda", "cano", "esteira"] and not _faixa.visible
+		if not v.visible:
+			continue
+		var cor := Campo.OURO_LETRA if q == pior else Campo.CLARO
+		for i in 2:
+			var l: Label = v.get_child(i)
+			l.text = ["%d de %d" % [roundi(ts[q]), meta], LUGAR[q][0 if q == pior else 1]][i]
+			l.add_theme_color_override("font_color", cor)
+		v.reset_size()
+		var r := Rect2(jogo.camera.unproject_position(p) - Vector2(v.size.x / 2.0, v.size.y), v.size)
+		r.position.y = maxf(r.position.y, 92.0)      # embaixo da bússola
+		for o in postas:
+			if o.grow(4).intersects(r):
+				r.position.y = o.position.y - r.size.y - 4.0
+		postas.append(r)
+		v.position = r.position
+		v.modulate.a = clampf((34.0 - longe) / 6.0, 0.0, 1.0) * clampf((longe - 3.0) / 2.0, 0.0, 1.0)
+
+
+## O que esta ferramenta leva agora: [texto, parte cheia]. Parte negativa: não é de carregar.
+func _carga_de(id: String) -> Array:
+	match id:
+		"corda": return ["Muda de lugar", -1.0]
+		"martelo": return ["Constrói e muda de lugar", -1.0]
+		"cano", "esteira": return ["%s por metro" % Dados.dinheiro(Linhas.PRECO_METRO), -1.0]
+		"cesta": return ["%d de %d ovos" % [jogo.e2.ovos_cesta, jogo.e2.cabe_cesta()], float(jogo.e2.ovos_cesta) / jogo.e2.cabe_cesta()]
+		"caixa": return ["%d de %d potes" % [jogo.potes, jogo.cabe_caixa()], float(jogo.potes) / jogo.cabe_caixa()]
+	return ["%s de %s" % [Prototipo.litros(snappedf(jogo.cargas[id], 0.1)), Prototipo.litros(jogo.cabe_em(id))], jogo.cargas[id] / jogo.cabe_em(id)]
+
+
+## Trocou de ferramenta: os nomes aparecem ao lado dos ícones e somem sozinhos.
+func mostrar_nomes() -> void:
+	_nomes_t = NOMES_S
+
+
+func _atualizar_mao() -> void:
+	for n in _nomes:
+		n.modulate.a = clampf(_nomes_t / 0.5, 0.0, 1.0)
+	var na_mao := jogo.ferramenta
+	var c := _carga_de(na_mao)
+	_mao_carga.text = c[0]
+	var l := []
+	for i in Prototipo.FERRAMENTAS.size():
+		var f: Dictionary = Prototipo.FERRAMENTAS[i]
+		if jogo.tem_ferramenta(f):
+			var k := _carga_de(f.id)
+			l.append([i + 1, f.id, f.nome, f.id == na_mao, k[1] > 0.0, k[0].get_slice(" de ", 0) if k[1] > 0.0 and f.id != na_mao else ""])
+	if str(l) == _lista_era:
+		return
+	_lista_era = str(l)
+	_esvaziar(_lista)
+	_nomes = [_mao_nome]
+	for x: Array in l:
+		var cor := Campo.OURO_LETRA if x[3] else Campo.CLARO
+		var h := Campo.linha(_lista, 10)
+		h.alignment = BoxContainer.ALIGNMENT_END
+		var nome := Campo.linha(h, 10)
+		nome.modulate.a = clampf(_nomes_t / 0.5, 0.0, 1.0)
+		_nomes.append(nome)
+		if x[5]:
+			Campo.texto(nome, x[5], 16, Campo.FRACO).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		Campo.texto(nome, x[2], 18, cor, 700 if x[3] else 600).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		Campo.imagem(h, _foto_de(x[1], x[4]), Vector2(38, 36))
+		var n := Campo.texto(h, str(x[0]), 18, cor, 700)
+		n.custom_minimum_size.x = 13
+		if x[3]:
+			_mao_nome.text = x[2]
+			_mao_foto.texture = _foto_de(x[1], x[4])
+
+
+static func _foto_de(id: String, com_carga: bool) -> Texture2D:
+	return Campo.icone(id + "_vazio" if id == "balde" and not com_carga else id + "_vazia" if id in ["caixa", "cesta"] and not com_carga else id)
+
+
+## No canto de cima: o que já foi comprado e ainda não tem lugar na fazenda.
+func _atualizar_guardados() -> void:
+	var martelo := jogo.ferramenta == "martelo"
+	var chave := "%s %s %s" % [jogo.guardados, martelo, jogo.escolhido()]
+	if chave == _guardados_era:
+		return
+	_guardados_era = chave
+	_esvaziar(_guardados)
+	if jogo.guardados.is_empty():
+		return
+	Campo.texto(_guardados, "Para construir", 18, Campo.FRACO).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for id in jogo.guardados:
+		var este := martelo and id == jogo.escolhido()
+		var h := Campo.linha(_guardados, 12)
+		h.alignment = BoxContainer.ALIGNMENT_END
+		Campo.texto(h, Prototipo.compra(id).nome, 22, Campo.OURO_LETRA if este else Campo.CLARO, 700)
+		Campo.imagem(h, Campo.icone(id), Vector2(58, 54))
+	if not martelo:
+		var h := Campo.linha(_guardados, 9)
+		h.alignment = BoxContainer.ALIGNMENT_END
+		Campo.tecla(h, "8", 17, Campo.OURO_LETRA)
+		Campo.texto(h, "Pegar o martelo", 18, Campo.OURO_LETRA)
+
+
+static func _esvaziar(n: Node) -> void:
+	for f in n.get_children():
+		n.remove_child(f)
+		f.queue_free()
+
+
+## Uma tecla ou um botão do mouse, e o que ele faz.
+func _comando(tecla: String, faz: String, tam: int) -> void:
+	var h := Campo.linha(_acao, 10)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	var rato: String = {"Mouse: esquerdo, direito": "rato_esq", "Clique": "rato_esq", "Segure o esquerdo": "rato_esq", "Solte": "rato", "Botão direito": "rato_dir", "Scroll": "rato_roda"}.get(tecla, "")
+	if rato:
+		var i := Campo.imagem(h, load("res://prototipo/icones/mapa/%s.svg" % rato), Vector2(24, 33))
+		if tecla.begins_with("Mouse"):
+			_alterna.append(i)
+		elif tecla in ["Segure o esquerdo", "Solte"]:
+			faz = "%s: %s" % ["Segure" if tecla != "Solte" else "Solte", faz.left(1).to_lower() + faz.substr(1)]
+	elif tecla:
+		Campo.tecla(h, tecla, tam - 3)
+	Campo.texto(h, faz, tam, Campo.CLARO if tecla else Campo.OURO_LETRA, 700)
+
+
+func _atualizar_acao() -> void:
+	var cs := _comandos()
+	var m := jogo.melhoria_aqui()
+	if m:
+		var falta: float = jogo.preco(m) - jogo.dinheiro
+		cs.append(["Segure T", "%s: %s" % [m.nome, Dados.dinheiro(jogo.preco(m))]] if falta <= 0.0 else ["", "%s: faltam %s" % [m.nome, Dados.dinheiro(ceilf(falta))]])
+		if m.id == "mais_vaca" and _taxas and _taxas["Leite"] > _taxas["Misturador"] + 1.0:
+			cs.append(["", "Já sobra leite: %d, e os misturadores aguentam %d" % [roundi(_taxas["Leite"]), roundi(_taxas["Misturador"])]])
+	if str(cs) != _acao_era:
+		_acao_era = str(cs)
+		_alterna.clear()
+		_esvaziar(_acao)
+		for i in cs.size():
+			_comando(cs[i][0], cs[i][1], 25 if i == 0 else 21)
+	var lado := "rato_esq" if Time.get_ticks_msec() % 440 < 220 else "rato_dir"
+	for i in _alterna:      # os dois botões piscam um de cada vez: é assim que se ordenha
+		i.texture = load("res://prototipo/icones/mapa/%s.svg" % lado)
 
 
 func _centro(c: Control, y: float) -> void:
@@ -270,45 +337,69 @@ func _centro(c: Control, y: float) -> void:
 
 
 func _process(dt: float) -> void:
+	_vivo.visible = not jogo.parado
+	_placar.visible = not jogo.parado or _qual == "loja"
 	_dinheiro.text = Dados.dinheiro(floorf(jogo.dinheiro))
-	_relogio.text = Prototipo.relogio(jogo.tempo)
-	var prox := jogo.proxima()
-	var solto := jogo.linhas.faltam() if jogo.tem.has("deposito") else []
-	if solto:
-		_meta.text = "Falta%s %d %s. Ligue %s\n%s" % ["m" if solto.size() > 1 else "", solto.size(), "ligações" if solto.size() > 1 else "ligação", "o cano" if solto[0] in Linhas.LIGA.cano else "a esteira", Linhas.trajeto(solto[0][0], solto[0][1])]
-		_meta_barra.value = 1.0 - solto.size() / float(solto.size() + jogo.linhas.ligadas())
-	elif jogo.milho.escolhe():
-		_meta.text = "Escolha na venda: moinho de ração, $ 8.000,\nou extratora, $ 15.000"
-		_meta_barra.value = jogo.dinheiro / 15000.0
-	elif jogo.loja_aberta and prox.is_empty():
-		_meta.text = {"parada": "Caminhonete: %d de %d potes" % [jogo.e2.carga.size(), jogo.e2.cabe_caminhao()], "indo": "A caminhonete está indo", "fora": "A caminhonete está na cidade", "voltando": "A caminhonete está voltando"}[jogo.e2.caminhao]
-		_meta_barra.value = jogo.e2.carga.size() / float(jogo.e2.cabe_caminhao())
-	elif not jogo.loja_aberta:
-		_meta.text = "Venda 20 L de leite: %d de 20" % int(jogo.vendido)
-		_meta_barra.value = jogo.vendido / Prototipo.META_LOJA
-	else:
-		_meta.text = "Próxima: %s, %s%s" % [prox.nome, Dados.dinheiro(prox.preco), "\nÉ %s, segurando T" % Prototipo.lugar_de(prox) if Prototipo.lugar_de(prox) else ""]
-		_meta_barra.value = jogo.dinheiro / prox.preco
-	_atualizar_fabrica()
-	_atualizar_rodape()
+	_conta_t -= dt
+	if _conta_t <= 0.0:      # as contas da fábrica passam por todas as linhas: cinco vezes por segundo basta
+		_conta_t = 0.2
+		_meta.text = _diz_meta()
+		if jogo.tem.has("fabrica"):
+			_taxas = jogo.linhas.taxas()
+			_pior = jogo.linhas.gargalo()
+			_faltas = jogo.linhas.paradas()
+	_meta.visible = _qual != "loja"
+	_saindo.visible = _saindo.visible and _meta.visible
+	if _qual == "loja":
+		_faixa.visible = false
+	if jogo.parado:
+		return
+	_atualizar_placas()
+	_atualizar_paradas()
+	_nomes_t -= dt
+	_atualizar_mao()
+	_atualizar_guardados()
+	_atualizar_acao()
 	var clicando := jogo.alvo == "fogao" and jogo.na_panela > 0.0 or (jogo.alvo == "vaca" or jogo.linhas.vacas.has(jogo.alvo)) and jogo.cabe() > 0.0 and not jogo.cheio()
-	_ritmo.visible = clicando and not jogo.parado
-	_ritmo.value = jogo.ritmo
-	_ritmo_nome.visible = _ritmo.visible
-	_ritmo_nome.text = "RITMO MÁXIMO!" if jogo.ritmo > 0.85 else "Ritmo +%d%%" % roundi(jogo.ritmo * Prototipo.RITMO_BONUS * 100.0)
-	_mira.visible = not jogo.parado
-	_mapa.visible = not jogo.parado
-	_mexer.visible = (jogo.segurando > 0.0 or jogo.alvo == "fogao" and jogo.na_panela > 0.0) and not jogo.parado
-	_mexer.value = jogo.segurando / Prototipo.SEGURAR_S if jogo.segurando > 0.0 else jogo.mexido
+	_mira.ritmo = jogo.ritmo if clicando else -1.0
+	_mira.carga = _carga_de(jogo.ferramenta)[1]
+	_mira.perto = jogo.alvo in ["vaca", "galinheiro", "fogao", "palete", "receptor", "deposito", "silo", "conteiner"] or jogo.linhas.vacas.has(jogo.alvo)
+	_mira.feito = jogo.segurando / Prototipo.SEGURAR_S if jogo.segurando > 0.0 else jogo.mexido if jogo.alvo == "fogao" and jogo.na_panela > 0.0 else -1.0
+	_ritmo_nome.visible = clicando and jogo.ritmo > 0.02
+	_ritmo_nome.text = "Ritmo máximo!" if jogo.ritmo > 0.85 else "Ritmo +%d%%" % roundi(jogo.ritmo * Prototipo.RITMO_BONUS * 100.0)
 	_aviso_t -= dt
-	_aviso.visible = _aviso_t > 0.0 and not jogo.parado
+	_aviso.visible = _aviso_t > 0.0
+	_aviso.modulate.a = clampf(_aviso_t / 0.4, 0.0, 1.0)
+
+
+## O que buscar agora, embaixo do dinheiro.
+func _diz_meta() -> String:
+	var solto := jogo.linhas.faltam() if jogo.tem.has("deposito") else []
+	if jogo.guardados and _qual != "loja":
+		return "Falta escolher o lugar: %s" % Prototipo.compra(jogo.escolhido()).nome
+	if solto:
+		return "Falta%s %d %s. Ligue %s\n%s" % ["m" if solto.size() > 1 else "", solto.size(), "ligações" if solto.size() > 1 else "ligação", "o cano" if solto[0] in Linhas.LIGA.cano else "a esteira", Linhas.trajeto(solto[0][0], solto[0][1])]
+	if jogo.exporta.diz():
+		return jogo.exporta.diz()
+	if jogo.milho.escolhe():
+		return "Escolha na venda: moinho de ração ou extratora.\nO que ficar para depois custa %d vezes mais" % int(Prototipo.SEGUNDO_CAMINHO)
+	if not jogo.loja_aberta:
+		return "Venda 20 litros de leite: %d de 20" % int(jogo.vendido)
+	var prox := jogo.proxima()
+	if prox.is_empty():
+		return {"": "", "parada": "Caminhonete: %d de %d potes" % [jogo.e2.carga.size(), jogo.e2.cabe_caminhao()], "indo": "A caminhonete está indo", "fora": "A caminhonete está na cidade", "voltando": "A caminhonete está voltando"}[jogo.e2.caminhao]
+	var falta: float = jogo.preco(prox) - jogo.dinheiro
+	var lugar := Prototipo.lugar_de(prox)
+	if falta > 0.0:
+		return "%s: faltam %s" % [prox.nome, Dados.dinheiro(ceilf(falta))]
+	return "%s: já dá para comprar %s" % [prox.nome, lugar + ", segurando T" if lugar else "na venda"]
 
 
 ## O que dá para fazer agora: [tecla, ação]. Muda com o que está na frente e com o que está na mão.
 func _comandos() -> Array:
 	const ALTERNA := "Mouse: esquerdo, direito"
 	if jogo.movendo and jogo.levando != "vaca":
-		return [["E", "Pôr aqui"] if jogo.cabe_aqui else ["", "Aqui não cabe"], ["R", "Girar"], ["Botão direito", "Devolver ao lugar"]]
+		return [["Clique", "Pôr aqui"] if jogo.cabe_aqui else ["", "Aqui não cabe"], ["R", "Girar"], ["Botão direito", "Guardar de novo" if jogo.pondo else "Devolver ao lugar"]]
 	if jogo.curral_na_frente():
 		return [["E", "Pôr as %d vacas no curral, para ficar" % jogo.quantas_vacas()], ["Botão direito", "Devolver ao lugar"]]
 	if jogo.movendo:
@@ -318,8 +409,18 @@ func _comandos() -> Array:
 	var cs := []
 	if jogo.linhas.tipo_na_mao() and jogo.alvo not in ["venda", "porta"]:
 		return jogo.linhas.comandos()
-	if Linhas.tipo_de(jogo.alvo) in ["lavoura", "silo", "moinho", "extratora"]:
-		return [["E", "Levar para outro lugar"]] if f == "corda" else jogo.milho.comandos(jogo.alvo)
+	if f == "martelo" and jogo.alvo not in ["venda", "porta"]:
+		if jogo.guardados:
+			cs.append(["Clique", "Construir: %s" % Prototipo.compra(jogo.escolhido()).nome])
+			if jogo.guardados.size() > 1:
+				cs.append(["R", "Escolher outra"])
+		if jogo.da_para_mudar(jogo.alvo):
+			cs.append(["E", "Mudar de lugar"])
+		return cs if cs else [["", "Olhe para uma construção para mudar de lugar"]]
+	if Linhas.tipo_de(jogo.alvo) in ["lavoura", "silo", "moinho", "extratora", "conteiner"]:
+		if f == "corda":
+			return [["E", "Levar para outro lugar"]]
+		return jogo.exporta.comandos() if jogo.alvo == "conteiner" else jogo.milho.comandos(jogo.alvo)
 	match jogo.alvo:
 		"porta":
 			return [["E", "Sair de casa" if jogo.paisagem.dentro else "Entrar em casa"]]
@@ -407,7 +508,7 @@ func _comandos() -> Array:
 	if jogo.cheio():
 		return [["", "Cheio: leve até a %s. O leite já vai com você" % ("cozinha" if jogo.tem.has("panela") else "venda")]]
 	if jogo.vendido < 5.0:
-		return [["", "Vá até a vaca e olhe para ela"]]
+		return ([["W A S D", "Andar"], ["Shift", "Correr"]] if jogo.metros < 7.0 else []) + [["", "Vá até a vaca e olhe para ela"]]
 	return []
 
 
@@ -425,7 +526,13 @@ func avisar(t: String) -> void:
 	if jogo.preparando:
 		return
 	_aviso.text = t
+	_faixa.visible = false
 	_aviso_t = 2.6
+
+
+## Tira o anúncio da frente, para quem vai construir ver o chão.
+func limpar() -> void:
+	_faixa.visible = false
 
 
 ## Número que sobe e some, no lugar onde aconteceu.
@@ -438,7 +545,8 @@ func flutuar(t: String, pos: Vector3, cor: Color, esc := 1.0) -> void:
 	l.no_depth_test = true
 	l.shaded = false
 	l.outline_size = 16
-	l.outline_modulate = Color("3b2413")
+	l.outline_modulate = Campo.BREU
+	l.font = Campo.fonte(800)
 	var w := create_tween().set_parallel()
 	w.tween_property(l, "position:y", pos.y + 0.75 * esc, 0.9).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	w.tween_property(l, "modulate:a", 0.0, 0.35).set_delay(0.6)
@@ -447,18 +555,17 @@ func flutuar(t: String, pos: Vector3, cor: Color, esc := 1.0) -> void:
 
 
 func festa_dinheiro() -> void:
-	_dinheiro.pivot_offset = _dinheiro.size / 2.0
-	_dinheiro.scale = Vector2.ONE * 1.3
+	_dinheiro.pivot_offset = Vector2(0, _dinheiro.size.y)
+	_dinheiro.scale = Vector2.ONE * 1.25
 	create_tween().tween_property(_dinheiro, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func anunciar(titulo: String, linha: String) -> void:
 	if jogo.preparando:
 		return
-	for f in _faixa.get_children():
-		f.queue_free()
-	Estilo.etiqueta(_faixa, titulo, 34, Estilo.VERDE)
-	Estilo.etiqueta(_faixa, linha, 19, Color(0.16, 0.1, 0.06, 0.86))
+	_esvaziar(_faixa)
+	Campo.texto(_faixa, titulo.left(1) + titulo.substr(1).to_lower(), 54, Campo.CLARO, 800).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	Campo.texto(_faixa, linha, 23).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_faixa.visible = true
 	_faixa.modulate.a = 1.0
 	if _faixa_tween:
@@ -508,7 +615,7 @@ func fechar() -> void:
 
 
 func esc() -> void:
-	if _qual in ["loja", "pausa"]:
+	if _qual in ["loja", "pausa", "encomendas"]:
 		fechar()
 	elif _qual == "":
 		pausa()
@@ -524,15 +631,17 @@ func _botao(pai: Node, t: String, cor: Color, faz: Callable, tam := 20) -> Butto
 
 
 func inicio() -> void:
-	var v := _abrir("inicio", "Os primeiros minutos", 900, false)
+	var v := _abrir("inicio", "Os primeiros minutos", 640, false)
 	Estilo.texto(v, "Você tem uma vaca, um balde e uma venda ao lado de casa. Compre a ordenhadeira e, depois, faça a fazenda trabalhar sozinha.", 19, Estilo.TINTA, false, true)
-	for l: String in ["W A S D ou setas andam, Shift corre, o mouse olha", "Na vaca e na panela: alterne os botões do mouse o mais rápido que puder", "Os números trocam a ferramenta da mão. A corda muda as coisas de lugar", "O rodapé mostra os comandos de cada lugar", "Esc para o jogo, o relógio, e ajusta a velocidade do mouse"]:
+	for l: String in ["W A S D ou setas andam, Shift corre, o mouse olha", "Na vaca e na panela: alterne os botões do mouse o mais rápido que puder", "Os números ou a roda do mouse trocam a ferramenta, na lista da direita", "Embaixo da mira aparece o que dá para fazer em cada lugar", "Esc para o jogo, o relógio, e ajusta a velocidade do mouse"]:
 		Estilo.texto(v, "•  " + l, 18, Estilo.TINTA_2)
 	Estilo.texto(v, "Aqui o que se testa é o ritmo. Ainda não tem som.", 16, Estilo.CINZA, false, true)
 	_botao(v, "Do começo", Estilo.VERDE, fechar, 24)
 	Estilo.texto(v, "Ou pule o que já está validado:", 18, Estilo.TINTA_2, true)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
+	var h := GridContainer.new()
+	h.columns = 2
+	h.add_theme_constant_override("h_separation", 10)
+	h.add_theme_constant_override("v_separation", 8)
 	v.add_child(h)
 	for id: String in Prototipo.PARTIDAS:
 		var b := _botao(h, Prototipo.PARTIDAS[id].nome, Estilo.AZUL, func() -> void:
@@ -542,7 +651,9 @@ func inicio() -> void:
 
 
 func pausa() -> void:
-	var v := _abrir("pausa", "Parado", 380)
+	var v := _abrir("pausa", "Parado", 420)
+	Estilo.texto(v, "Tempo de jogo: %s" % Prototipo.relogio(jogo.tempo), 20, Estilo.TINTA, true)
+	Estilo.texto(v, "W A S D anda, Shift corre, Espaço pula. Os números ou a roda do mouse trocam a ferramenta.", 16, Estilo.TINTA_2, false, true)
 	_botao(v, "Continuar", Estilo.VERDE, fechar)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
@@ -565,71 +676,258 @@ func apresentar_loja() -> void:
 	_botao(v, "Ver a loja", Estilo.VERDE, abrir_loja, 22)
 
 
-func abrir_loja(aba := "") -> void:
+## A loja: a venda fica desfocada atrás, a lista à esquerda e, à direita, o próprio modelo girando.
+func abrir_loja(quer := "") -> void:
 	if jogo.robo:
 		return
-	var prox := jogo.proxima()
-	if aba == "":      # abre onde está a próxima compra
-		aba = "itens" if prox.get("onde", "") == "itens" else "novidades"
-	var v := _abrir("loja", "Venda", 860)
-	v.add_theme_constant_override("separation", 9)
-	Estilo.texto(v, "Você tem %s" % Dados.dinheiro(floorf(jogo.dinheiro)), 22, Estilo.VERDE, true)
-	var ja := Prototipo.COMPRAS.filter(func(c: Dictionary) -> bool: return jogo.tem.has(c.id))
-	if ja:
-		Estilo.texto(v, "Você já tem: " + ", ".join(ja.map(func(c: Dictionary) -> String: return c.nome)), 16, Estilo.TINTA_2, false, true)
-	var abas := HBoxContainer.new()
-	abas.add_theme_constant_override("separation", 8)
-	v.add_child(abas)
-	for q: Array in [["novidades", "Novidades"], ["itens", "Melhorias de itens"]]:
-		var pode := Prototipo.COMPRAS.filter(func(c: Dictionary) -> bool: return _na_aba(c, q[0]) and not jogo.tem.has(c.id) and jogo.liberado(c) and jogo.dinheiro >= c.preco).size()
-		var b := _botao(abas, q[1] + (" (%d)" % pode if pode else ""), Estilo.MADEIRA if q[0] == aba else Color("b39a78"), func() -> void: abrir_loja(q[0]), 19)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var vazia := true
-	var mostra := Prototipo.COMPRAS if jogo.tem.has("ordenhadeira") else Prototipo.COMPRAS.slice(0, Prototipo.PRIMEIRAS)
-	for c: Dictionary in mostra:
-		var tem: bool = jogo.tem.has(c.id)
-		if tem or not _na_aba(c, aba) or c.has("etapa") and not jogo.tem.has("cento") or "fabrica" in c.pede and not jogo.tem.has("fabrica"):
-			continue
-		vazia = false
-		var livre := jogo.liberado(c)
-		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", Estilo.caixa(Estilo.CARTAO, 10, 8, Estilo.BEIRA, 2))
-		p.modulate.a = 1.0 if livre and not tem else 0.55
-		v.add_child(p)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 14)
-		p.add_child(h)
-		var n := Estilo.texto(h, c.nome, 19, Estilo.TINTA, true)
-		n.custom_minimum_size.x = 230
-		var diz: String = c.diz
-		if not livre:
-			diz = "Antes: " + ", ".join(Prototipo.COMPRAS.filter(func(x: Dictionary) -> bool: return x.id in c.pede and not jogo.tem.has(x.id)).map(func(x: Dictionary) -> String: return x.nome))
-		var d := Estilo.texto(h, diz, 17, Estilo.TINTA_2)
-		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if true:
-			var b := _botao(h, Dados.dinheiro(c.preco), Estilo.VERDE, func() -> void:
-				if jogo.comprar(c.id) and _qual == "loja":
-					abrir_loja(), 18)
-			b.custom_minimum_size.x = 110
-			b.disabled = not livre or jogo.dinheiro < c.preco
-			b.add_theme_stylebox_override("disabled", Estilo.caixa(Color("c9bda6"), 10, 10))
-			b.add_theme_color_override("font_disabled_color", Color("7a6e5c"))
-	if vazia:
-		Estilo.texto(v, "Nada novo aqui por enquanto.", 18, Estilo.TINTA_2)
-	var nas_maquinas := mostra.filter(func(c: Dictionary) -> bool: return Prototipo.lugar_de(c) != "" and not jogo.tem.has(c.id) and jogo.liberado(c))
-	if nas_maquinas:
-		Estilo.texto(v, "Na própria máquina, segurando T: " + ". ".join(nas_maquinas.map(func(c: Dictionary) -> String: return "%s, %s, %s" % [c.nome, Dados.dinheiro(c.preco), Prototipo.lugar_de(c)])), 17, Estilo.AZUL, true, true)
-	Estilo.texto(v, "Mais para a frente", 18, Estilo.TINTA_2, true)
-	var g := HFlowContainer.new()
-	g.add_theme_constant_override("h_separation", 8)
-	g.add_theme_constant_override("v_separation", 8)
-	v.add_child(g)
-	for f: String in Prototipo.FUTURO:
-		Estilo.etiqueta(g, f, 16, Color("cfc3ab"), Color("6f6350"))
+	_tirar()
+	_qual = "loja"
+	jogo.parado = true
+	_faixa.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_janela = Control.new()
+	_janela.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_raiz.add_child(_janela)
+	_raiz.move_child(_janela, _placar.get_index())      # o dinheiro continua por cima, no lugar de sempre
+	var fundo := ColorRect.new()
+	fundo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://prototipo/desfoque.gdshader")
+	m.set_shader_parameter("breu", Campo.BREU)
+	fundo.material = m
+	_janela.add_child(fundo)
+	var t := Campo.texto(_janela, "Venda", 52, Campo.CLARO, 800, false)
+	t.position = Vector2(48, 26)
+	var sair := Button.new()
+	sair.text = "Voltar"
+	sair.flat = true
+	sair.focus_mode = Control.FOCUS_NONE
+	sair.add_theme_font_override("font", Campo.fonte(700))
+	sair.add_theme_font_size_override("font_size", 21)
+	sair.pressed.connect(fechar)
+	var canto := _no_canto(Control.PRESET_TOP_RIGHT, _janela)
+	var hs := Campo.linha(canto, 4)
+	Campo.tecla(hs, "Esc", 17)
+	hs.add_child(sair)
+	var prox: String = jogo.proxima().get("id", "")
+	if prox == "mais_vaca":      # essa se compra no curral
+		prox = ""
+	var abre := quer if quer == "vazia" or Prototipo.compra(quer) else prox
+	for i in CATEGORIAS.size():
+		if abre in CATEGORIAS[i][2]:
+			_categoria = i
+	_montar_categorias()
+	# a lista
+	var rolo := ScrollContainer.new()
+	rolo.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	rolo.offset_left = 36
+	rolo.offset_right = 566
+	rolo.offset_top = 178
+	rolo.offset_bottom = -118
+	rolo.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_janela.add_child(rolo)
+	var lista := VBoxContainer.new()
+	lista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lista.add_theme_constant_override("separation", 2)
+	rolo.add_child(lista)
+	_linhas_loja.clear()
+	_comprar_ja = Callable()
+	for id: String in _na_categoria(_categoria):
+		_linha_da_loja(lista, Prototipo.compra(id))
+	if _linhas_loja.is_empty():
+		var t2 := Campo.texto(lista, "Chega depois da ordenhadeira", 22, Campo.FRACO, 600, false)
+		t2.add_theme_stylebox_override("normal", _folga(12))
+		return
+	var faltam := _linhas_loja.keys().filter(func(q: String) -> bool: return not jogo.comprado(q))
+	_na_loja = abre if _linhas_loja.has(abre) else (faltam + _linhas_loja.keys())[0]
+	# o que está escolhido
+	var palco := Vitrine.new()
+	palco.name = "palco"
+	palco.anchor_left = 0.47
+	palco.anchor_right = 1.0
+	palco.anchor_top = 0.24      # abaixo das categorias
+	palco.anchor_bottom = 0.68
+	_janela.add_child(palco)
+	var ficha := Campo.coluna(_janela, 3)
+	ficha.name = "ficha"
+	ficha.anchor_left = 0.5
+	ficha.anchor_right = 0.97
+	ficha.anchor_top = 0.69
+	ficha.anchor_bottom = 1.0
+	_escolher_na_loja(_na_loja)
+	await get_tree().process_frame
+	if is_instance_valid(rolo) and _linhas_loja.has(_na_loja):
+		rolo.ensure_control_visible(_linhas_loja[_na_loja])
 
 
-static func _na_aba(c: Dictionary, aba: String) -> bool:
-	return c.get("onde", "novidades") == aba
+## O que já dá para mostrar desta categoria. O comprado continua na lista.
+func _na_categoria(i: int) -> Array:
+	var primeiras := Prototipo.COMPRAS.slice(0, Prototipo.PRIMEIRAS).map(func(c: Dictionary) -> String: return c.id)
+	return CATEGORIAS[i][2].filter(func(id: String) -> bool:
+		var c := Prototipo.compra(id)
+		var espera: String = {4: "cento", 5: "porto"}.get(c.get("etapa", 0), "fabrica" if "fabrica" in c.pede else "")
+		return jogo.comprado(id) or (jogo.tem.has("ordenhadeira") or id in primeiras) and (espera == "" or jogo.tem.has(espera)))
+
+
+## Dá para comprar agora, aqui na loja ou na máquina?
+func _da_para_comprar(id: String) -> bool:
+	var c := Prototipo.compra(id)
+	return not jogo.comprado(id) and jogo.liberado(c) and jogo.dinheiro >= jogo.preco(c)
+
+
+## As categorias, em cima. O número diz quantas compras dali o dinheiro já paga.
+func _montar_categorias() -> void:
+	var h := Campo.linha(_janela, 6)
+	h.position = Vector2(36, 104)
+	for i in CATEGORIAS.size():
+		var esta := i == _categoria
+		var tem := not _na_categoria(i).is_empty()
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		for q: String in ["normal", "hover", "pressed"]:
+			var s := StyleBoxFlat.new()
+			s.bg_color = Color(1, 1, 1, 0.08 if q != "normal" else 0.0)
+			s.border_color = Campo.OURO if esta else Color(1, 1, 1, 0.0)
+			s.border_width_bottom = 4
+			b.add_theme_stylebox_override(q, s)
+		b.pressed.connect(func() -> void: _trocar_categoria(i))
+		h.add_child(b)
+		var d := Campo.linha(b, 9)
+		d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		d.offset_left = 12
+		d.offset_bottom = -4
+		d.modulate.a = 1.0 if esta else 0.85 if tem else 0.42
+		Campo.imagem(d, Campo.icone(CATEGORIAS[i][1]), Vector2(38, 36))
+		Campo.texto(d, CATEGORIAS[i][0], 21, Campo.OURO_LETRA if esta else Campo.CLARO, 700, false).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var n := _na_categoria(i).filter(_da_para_comprar).size()
+		if n:
+			var l := Campo.texto(d, str(n), 16, Campo.BREU, 800, false)
+			var s := StyleBoxFlat.new()
+			s.bg_color = Campo.OURO
+			s.set_corner_radius_all(11)
+			s.content_margin_left = 7
+			s.content_margin_right = 7
+			l.add_theme_stylebox_override("normal", s)
+			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.custom_minimum_size = Vector2(d.get_combined_minimum_size().x + 26.0, 54)
+
+
+func _trocar_categoria(i: int) -> void:
+	i = posmod(i, CATEGORIAS.size())
+	if i == _categoria:
+		return
+	_categoria = i      # a vazia não tem compra que diga onde abrir
+	var l := _na_categoria(i)
+	var faltam := l.filter(func(q: String) -> bool: return not jogo.comprado(q))
+	abrir_loja((faltam + l)[0] if l else "vazia")
+
+
+static func _folga(esquerda: float) -> StyleBoxEmpty:
+	var s := StyleBoxEmpty.new()
+	s.content_margin_left = esquerda
+	return s
+
+
+## Uma linha da lista: foto, nome e preço. O amarelo no preço diz que o dinheiro dá.
+func _linha_da_loja(pai: Node, c: Dictionary) -> void:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, 46)
+	b.focus_mode = Control.FOCUS_NONE
+	for q: String in ["normal", "hover", "pressed"]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(1, 1, 1, 0.0 if q == "normal" else 0.08)
+		s.set_corner_radius_all(8)
+		b.add_theme_stylebox_override(q, s)
+	b.pressed.connect(func() -> void: _escolher_na_loja(c.id))
+	b.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.double_click and e.button_index == MOUSE_BUTTON_LEFT and _comprar_ja.is_valid():
+			_comprar_ja.call.call_deferred())
+	pai.add_child(b)
+	var h := Campo.linha(b, 14)
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 12
+	h.offset_right = -14
+	var foto := Campo.imagem(h, Campo.icone(c.id), Vector2(46, 42))
+	var livre := jogo.liberado(c)
+	var meu := jogo.comprado(c.id)
+	foto.modulate.a = 1.0 if livre else 0.45
+	var nome := Campo.texto(h, c.nome, 21, Campo.CLARO if livre else Color(Campo.FRACO, 0.62), 600, false)
+	nome.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nome.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if meu:
+		var guardado: bool = c.id in jogo.guardados
+		if not guardado:
+			Campo.imagem(h, load("res://prototipo/icones/mapa/feito.svg"), Vector2(18, 18)).modulate = Campo.VERDE
+		Campo.texto(h, "Guardado" if guardado else "Comprado", 19, Campo.OURO_LETRA if guardado else Campo.VERDE, 700, false).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	else:
+		Campo.texto(h, Dados.dinheiro(jogo.preco(c)), 21, Campo.OURO_LETRA if livre and jogo.dinheiro >= jogo.preco(c) else Color(Campo.FRACO, 0.9 if livre else 0.62), 700, false).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_linhas_loja[c.id] = b
+
+
+func _escolher_na_loja(id: String) -> void:
+	_na_loja = id
+	for q: String in _linhas_loja:
+		var s: StyleBoxFlat = _linhas_loja[q].get_theme_stylebox("normal")
+		s.bg_color.a = 0.15 if q == id else 0.0
+	var c := Prototipo.compra(id)
+	(_janela.get_node("palco") as Vitrine).mostrar(id)
+	var v: VBoxContainer = _janela.get_node("ficha")
+	_esvaziar(v)
+	Campo.texto(v, c.nome, 42, Campo.CLARO, 800, false)
+	Campo.texto(v, c.diz, 21, Campo.CLARO, 600, false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var vao := Control.new()
+	vao.custom_minimum_size.y = 10
+	v.add_child(vao)
+	_comprar_ja = Callable()
+	var falta: float = jogo.preco(c) - jogo.dinheiro
+	if id in jogo.guardados:
+		Campo.texto(v, "Está guardado. Saia da loja e escolha o lugar com o martelo.", 21, Campo.OURO_LETRA, 600, false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	elif jogo.tem.has(id):
+		var h := Campo.linha(v, 10)
+		Campo.imagem(h, load("res://prototipo/icones/mapa/feito.svg"), Vector2(24, 24)).modulate = Campo.VERDE
+		Campo.texto(h, "Você já tem", 23, Campo.VERDE, 700, false)
+	elif not jogo.liberado(c):
+		var antes := Prototipo.COMPRAS.filter(func(x: Dictionary) -> bool: return x.id in c.pede and not jogo.tem.has(x.id))
+		var por := antes.filter(func(x: Dictionary) -> bool: return x.id in jogo.guardados)
+		Campo.texto(v, "Antes, %s: %s" % ["escolha o lugar" if por.size() == antes.size() else "compre", ", ".join(antes.map(func(x: Dictionary) -> String: return x.nome))], 21, Campo.FRACO, 600, false)
+	elif Prototipo.lugar_de(c):
+		Campo.texto(v, "Esta se compra %s: olhe para a máquina e segure T. Custa %s." % [Prototipo.lugar_de(c), Dados.dinheiro(jogo.preco(c))], 21, Campo.OURO_LETRA, 600, false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	elif falta > 0.0:
+		Campo.texto(v, "Custa %s. Faltam %s." % [Dados.dinheiro(jogo.preco(c)), Dados.dinheiro(ceilf(falta))], 23, Campo.FRACO, 700, false)
+	else:
+		var h := Campo.linha(v, 16)
+		var b := Button.new()
+		b.text = "Comprar por %s" % Dados.dinheiro(jogo.preco(c))
+		Campo.botao(b)
+		_comprar_ja = func() -> void:
+			if jogo.comprar(c.id) and _qual == "loja":
+				festa_dinheiro()
+				abrir_loja(c.id)      # continua na mesma, agora marcada
+		b.pressed.connect(func() -> void: _comprar_ja.call())
+		h.add_child(b)
+		Campo.tecla(h, "E", 19)
+
+
+## Na loja também dá para usar só o teclado: A e D trocam a categoria, W e S escolhem, E compra.
+func _input(e: InputEvent) -> void:
+	if _qual != "loja" or not e is InputEventKey or not e.pressed:
+		return
+	var lado: int = {KEY_A: -1, KEY_LEFT: -1, KEY_D: 1, KEY_RIGHT: 1}.get(e.physical_keycode, 0)
+	if lado:
+		get_viewport().set_input_as_handled()
+		_trocar_categoria(_categoria + lado)
+		return
+	if _linhas_loja.is_empty():
+		return
+	var ids := _linhas_loja.keys()
+	var passo: int = {KEY_W: -1, KEY_UP: -1, KEY_S: 1, KEY_DOWN: 1}.get(e.physical_keycode, 0)
+	if passo:
+		_escolher_na_loja(ids[clampi(ids.find(_na_loja) + passo, 0, ids.size() - 1)])
+		(_linhas_loja[_na_loja].get_parent().get_parent() as ScrollContainer).ensure_control_visible(_linhas_loja[_na_loja])
+		get_viewport().set_input_as_handled()
+	elif e.physical_keycode in [KEY_E, KEY_ENTER] and not e.echo and _comprar_ja.is_valid():
+		get_viewport().set_input_as_handled()
+		_comprar_ja.call()
 
 
 ## Depois da ordenhadeira: os 5 diamantes pagam o primeiro ingrediente. Por enquanto, só o ovo.
@@ -660,10 +958,41 @@ func escolha() -> void:
 		Estilo.texto(h, i[2], 18, Estilo.TINTA_2)
 
 
+## As encomendas do contêiner. O jogo para enquanto se escolhe.
+func encomendas() -> void:
+	if jogo.robo:
+		return
+	var x := jogo.exporta
+	var v := _abrir("encomendas", "Encomendas", 780)
+	for o in x.ativas:
+		var h := HBoxContainer.new()
+		v.add_child(h)
+		var t := Estilo.texto(h, "%s\n%s" % [Exporta.leva(o), "Paga %s, %s" % [Dados.dinheiro(o.paga), Exporta.falta_tempo(o)] if o.resta > 0.0 else "Atrasada: paga " + Dados.dinheiro(o.atraso)], 20, Estilo.VERDE, true)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_botao(h, "Desistir", Color("b4452f"), func() -> void:
+			x.desistir(o)
+			encomendas(), 18)
+	if x.vagas() > 0:
+		for i in x.ofertas.size():
+			var o := x.ofertas[i]
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 14)
+			v.add_child(h)
+			var t := Estilo.texto(h, "%s\n%s: em %s, paga %s. Com atraso, %s" % [Exporta.pede(o), o.pressa, Prototipo.relogio(o.prazo), Dados.dinheiro(o.paga), Dados.dinheiro(o.atraso)], 20, Estilo.TINTA, true)
+			t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var b := _botao(h, "Aceitar", Estilo.VERDE, func() -> void:
+				if x.aceitar(i):
+					fechar(), 20)
+			b.disabled = not x.pronto_para_carregar()
+	Estilo.texto(v, "Falta ligar a esteira da envasadora no contêiner" if not x.pronto_para_carregar() else "No silo agora: %s. Entregue %d no prazo: já foram %d" % [Milho.PRIMEIRO[jogo.milho.primeiro], Exporta.META, x.no_prazo], 17, Estilo.TINTA_2, false, true)
+
+
 func final() -> void:
 	if jogo.robo:
 		return
-	if jogo.milho.pronto:
+	if jogo.exporta.pronto:
+		anunciar("%d ENCOMENDAS NO PRAZO!" % Exporta.META, "A fazenda agora exporta")
+	elif jogo.milho.pronto:
 		anunciar("%s POR MINUTO!" % Dados.dinheiro(Milho.META), "A lavoura pagou a escolha que você fez")
 	else:
 		anunciar("60 POTES POR MINUTO!", "Leite, ovos, misturador e caminhonete no mesmo ritmo")
@@ -672,8 +1001,9 @@ func final() -> void:
 
 
 func resultado() -> void:
+	var etapa := 5 if jogo.exporta.pronto else 4 if jogo.milho.pronto else 0
 	var v := _abrir("resultado", "Fim do teste", 860, false)
-	Estilo.texto(v, "Você chegou em %s. O alvo do desenho é %s." % [Prototipo.relogio(jogo.tempo), Prototipo.relogio(53.0 * 60.0 if jogo.milho.pronto else Prototipo.ALVO_60 * 60.0)], 22, Estilo.VERDE, true)
+	Estilo.texto(v, "Você chegou em %s. O alvo do desenho é %s." % [Prototipo.relogio(jogo.tempo), Prototipo.relogio({0: Prototipo.ALVO_60, 4: 53.0, 5: 72.0}[etapa] * 60.0)], 22, Estilo.VERDE, true)
 	var g := GridContainer.new()
 	g.columns = 6      # duas compras por linha: a lista cresceu e os botões saíam da tela
 	g.add_theme_constant_override("h_separation", 34)
@@ -682,7 +1012,7 @@ func resultado() -> void:
 		Estilo.texto(g, t, 16, Estilo.CINZA, true)
 	g.add_theme_constant_override("v_separation", 1)
 	for c: Dictionary in Prototipo.COMPRAS:
-		if jogo.milho.pronto != c.has("etapa"):      # cada fim mostra a sua etapa
+		if c.get("etapa", 0) != etapa:      # cada fim mostra a sua etapa
 			continue
 		if c.has("depois") and not jogo.tem.has(c.id):      # são da meta seguinte
 			continue
@@ -697,6 +1027,6 @@ func resultado() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
-	_botao(h, "Continuar jogando" if jogo.milho.pronto else "Continuar até 120 por minuto", Estilo.VERDE, fechar)
+	_botao(h, {0: "Continuar até 120 por minuto", 4: "Continuar: exportação", 5: "Continuar jogando"}[etapa], Estilo.VERDE, fechar)
 	_botao(h, "Jogar de novo", Color("8a5a00"), func() -> void: get_tree().reload_current_scene())
 	_botao(h, "Sair", Color("b4452f"), func() -> void: get_tree().quit())

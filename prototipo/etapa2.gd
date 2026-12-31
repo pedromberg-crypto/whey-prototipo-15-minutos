@@ -31,6 +31,7 @@ const FORA_S := 8.0           # segundos na cidade
 const FORA_S_2 := 3.0         # com cliente fixo
 const ROTA := [Vector3(-14, 0, -42), Vector3(-29, 0, -42), Vector3(-34, 0, -37), Vector3(-34, 0, -14), Vector3(-29, 0, -9), Vector3(50, 0, -9), Vector3(82, 0, -9)]
 const RE := 15.0              # os primeiros metros da rota: na volta, ela entra de ré
+const PALETE_EM := Vector3(0, 0, -2.2)      # a partir da envasadora
 const LUGARES_GALINHEIRO := [Vector3(-17, 0, -30), Vector3(-22, 0, -24), Vector3(28, 0, -36)]
 
 var jogo: Prototipo
@@ -55,7 +56,7 @@ var _fora := 0.0
 var _curva := Curve3D.new()
 var _galinheiro: Node3D
 var _galinheiro_corpo: StaticBody3D
-var _galinheiro_marca: MeshInstance3D
+var _envase_corpos: Array[StaticBody3D] = []
 var _galinhas: Array[Galinha] = []
 var mudou := 0                # quantas vezes o galinheiro trocou de lugar
 var _cesta: Node3D
@@ -158,8 +159,6 @@ func _montar_galinheiro() -> void:
 
 func _equipar_galinheiro() -> void:
 	_galinheiro_corpo = Formas.parede(_galinheiro, Vector3(3.6, 2.6, 2.4), Vector3(0, 1.3, 0.1))
-	_galinheiro_marca = Malhas.cilindro(_galinheiro, 2.8, 0.02, Vector3(0, 0.05, 0), Color.WHITE)
-	_galinheiro_marca.visible = false
 
 
 func _soltar_galinhas(n: int) -> void:
@@ -175,8 +174,8 @@ func _casa_da(i: int) -> Vector3:
 
 
 ## O galinheiro mudou de lugar: as galinhas vão junto.
-func galinhas_em_casa() -> void:
-	mudou += 1
+func galinhas_em_casa(conta := true) -> void:
+	mudou += int(conta)
 	for i in _galinhas.size():
 		_galinhas[i].mudar(_casa_da(i))
 
@@ -189,8 +188,19 @@ func corpo_do_galinheiro() -> StaticBody3D:
 	return _galinheiro_corpo
 
 
-func marca_do_galinheiro() -> MeshInstance3D:
-	return _galinheiro_marca
+func corpos_do_envase() -> Array[StaticBody3D]:
+	return _envase_corpos
+
+
+## A envasadora e o palete andam juntos.
+func por_envase(t: Transform3D) -> void:
+	_envase.transform = t
+	_palete.transform = t.translated_local(PALETE_EM)
+
+
+## Onde a caminhonete está, quando dá para ver.
+func carro_parado() -> Node3D:
+	return _carro if _carro and caminhao != "fora" else null
 
 
 ## O chão ocupado, para a pracinha abrir espaço.
@@ -229,9 +239,10 @@ func _montar_envase() -> void:
 			break
 	_envase = Fazenda3D.por(self, "fabrica/envasadora_1", onde)
 	_envase.basis = gira
-	Formas.parede(_envase, Vector3(1.9, 2.6, 1.9), Vector3(0, 1.3, 0))
+	_envase_corpos = [Formas.parede(_envase, Vector3(1.9, 2.6, 1.9), Vector3(0, 1.3, 0))]
 	_palete = Fazenda3D.por(self, "fabrica/palete", onde + Vector3(-2.2, 0, 0))
-	Formas.parede(_palete, Vector3(1.5, 1.1, 1.5), Vector3(0, 0.55, 0))
+	_envase_corpos.append(Formas.parede(_palete, Vector3(1.5, 1.1, 1.5), Vector3(0, 0.55, 0)))
+	por_envase(_envase.transform)
 	jogo.no_balcao = envasar(jogo.no_balcao)
 	_mostrar_palete()
 	jogo.telas.anunciar("ENVASADORA", "Os potes vão sozinhos para a caminhonete. Cuide do leite e dos ovos")
@@ -338,13 +349,13 @@ func alvos() -> Array:
 	return a
 
 
-## As marcas do mini mapa.
+## O que esta etapa põe na bússola.
 func no_mapa() -> Array:
 	var l := []
 	if _galinheiro:
-		l.append({"pos": _galinheiro.global_position, "icone": "ovo", "cor": Color("d9a93a"), "preso": true})
-	if _carro and caminhao != "fora":
-		l.append({"pos": _carro.global_position, "icone": "caminhao", "cor": Color("2f7f7a"), "preso": true})
+		l.append({"pos": _galinheiro.global_position, "icone": "ovo"})
+	if carro_parado():
+		l.append({"pos": _carro.global_position, "icone": "caminhao"})
 	return l
 
 
@@ -507,9 +518,10 @@ func passo(dt: float) -> void:
 		jogo._mostrar_carga()
 	if _envase and caminhao == "parada" and no_palete:
 		_carrega += dt
-		if _carrega >= carrega_s():
+		var vai := jogo.exporta.livre(no_palete) if _carrega >= carrega_s() else -1
+		if vai >= 0:
 			_carrega = 0.0
-			var p: Dictionary = no_palete.pop_front()
+			var p: Dictionary = no_palete.pop_at(vai)
 			carga.append(p.valor)
 			carga_auto += int(p.auto)
 			_mostrar_palete()

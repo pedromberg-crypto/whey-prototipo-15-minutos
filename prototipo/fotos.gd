@@ -11,6 +11,7 @@ func _ready() -> void:
 			pasta = a.trim_prefix("pasta=") + "/"
 	j = Prototipo.new()
 	j.set_meta("arquivo", "user://foto.txt")
+	j.direto = true
 	add_child(j)
 	await _foto("1_inicio")
 	for b: Button in j.telas.find_children("*", "Button", true, false):
