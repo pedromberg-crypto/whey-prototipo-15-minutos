@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Confere os modelos da fábrica, dos lotes 3 a 6. Uso: python producao/3d/conferir_fabrica.py [nome ...]
+"""Confere os modelos da fábrica, dos lotes 3 a 7. Uso: python producao/3d/conferir_fabrica.py [nome ...]
 
 Usa as mesmas regras do conferir.py e mais uma: a peça tem de caber no espaço dela no terreno ("cabe_m").
 A lista fica em itens_fabrica.json. Sai com erro se faltar modelo ou se algum tiver problema.
