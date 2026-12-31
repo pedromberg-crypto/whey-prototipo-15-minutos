@@ -2,7 +2,23 @@
 
 Pedido do Pedro em 31/12/2026, depois de jogar a fazenda completa. **Só começa depois do lote que liga a prateleira, as ferramentas, a mão livre e a prévia (V1 a V5).**
 
-Situação: **regras fechadas pelo Pedro em 31/12/2026.** T4 e T5 já estão no jogo. Falta ele escolher os modelos da etapa 1.
+Situação: **regras fechadas pelo Pedro em 31/12/2026.** T4 e T5 já estão no jogo. Os modelos da etapa 1 estão prontos em `opcoes/`: falta o Pedro escolher.
+
+## Modelos para escolher
+
+| Imagem | Item | Recomendado |
+|---|---|---|
+| `opcoes/T8_potes.png` | T8. Potes | A, uma embalagem para cada |
+| `opcoes/T1_produto_na_maquina.png` | T1. O que sai de cada máquina | A, vitrine iluminada |
+| `opcoes/T2_card_da_maquina.png` | T2. Card da máquina | A, balcão |
+| `opcoes/T3_mapa.png` | T3. Mapa da fábrica | A, linha por linha |
+| `opcoes/T6_deposito_de_ovos.png` | T6. Depósito de ovos | A, arquibancada |
+| `opcoes/T7_juncao.png` | T7. Junção | A, mesa de roletes |
+| `opcoes/T9_vila.png` | T9. Vila perto da casa | A, fila na fachada |
+| `opcoes/T10_vagas.png` | T10. Quadro de vagas | A, prateleira de gente |
+| `opcoes/T10_tela_inicial.png` | T10. Tela inicial | A, três quadros |
+
+São só imagens. A tela da Venda continua na B, uma prateleira por vez com 5 cartões, escolhida e aprovada depois.
 
 **A ideia da rodada:** olhar para qualquer máquina, ou para a fábrica inteira, e entender em um segundo o que ela faz, como está e o que falta.
 
