@@ -48,6 +48,7 @@ O script confere as principais. Se criar uma adaptação nova no jogo, ponha na 
 | Mini mapa | Redondo, gira com o jogador, e o N corre pela borda. Mostra vaca, venda, cozinha, praça e o destino da seta amarela | `scripts/mini_mapa.gd`, `telas.gd`: `_montar_mapa()` |
 | Casa por dentro | E, de frente para a porta. Quarto, sala e cozinha, uma versão por patente. A parede do norte passou para a paisagem | `scripts/interior.gd`, `scripts/paisagem.gd`: `passar_porta()` |
 | Pracinha | No meio da fazenda, uma por patente; aqui, sempre a primeira. O que fica embaixo da vaca some até ela sair | `scripts/praca.gd` |
+| Gramado | O chão é grama florida. Em volta de cada construção ficam terra e grama pisada, no tamanho dela. Para uma peça nova abrir a terra, ponha ela na lista de `construido()` | `scripts/gramado.gd`, `chao.gdshader`, `planta.gdshader`; `etapa2.gd`: `construido()` |
 | Vaca muda de lugar | Com a corda, desde o começo. Nunca vende. Recusa cerca, casa e a frente da venda e do fogão | `jogo.gd`: `soltar_vaca()`, `por_vaca()`, `_lugar_livre()` |
 
 ### Números
