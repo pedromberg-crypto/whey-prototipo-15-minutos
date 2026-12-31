@@ -1,0 +1,410 @@
+class_name Etapa2
+extends Node3D
+## Segunda etapa: a fazenda trabalha sozinha. Pasto, galinheiro, mexedor, segunda vaca e caminhonete.
+## Depois dela, o galinheiro 2 e a envasadora. Termina quando a caminhonete enche e vende sem ninguém pôr a mão.
+
+# pasto: o leite da vaca no capim faz um pote mais caro
+const CAPIM_DE := 12.0        # metros da venda ou da cozinha: até aqui o chão é batido
+const CAPIM_ATE := 36.0       # daqui em diante o capim é o melhor
+const CAPIM_BONUS := 0.4      # quanto o pote vale a mais no melhor capim
+# ovos
+const OVO := 1.6              # o pote com ovo vale tantas vezes o comum
+const OVO_S := 6.0            # segundos para cada ovo
+const OVO_2 := 2.0            # os mesmos dois números, no galinheiro 2
+const OVO_S_2 := 4.0
+const CABE_NINHO := 6
+const CABE_CESTA := 6
+# mexedor e segunda vaca
+const MEXE_CPS := 2.5         # vale por tantos cliques em um segundo
+const VACAS_2 := 2.0          # com duas vacas, tantas vezes o leite
+# envasadora
+const CABE_PALETE := 32       # potes: 8 caixas de 4
+const CARREGA_S := 0.5        # segundos para cada pote ir do palete para a caminhonete
+const LUGARES_ENVASE := [Vector3(-11.5, 0, -45.6), Vector3(-12.5, 0, -38.0), Vector3(-19, 0, -37.5)]
+# caminhonete
+const CABE_CAMINHAO := 24
+const VEL := 14.0
+const FORA_S := 8.0           # segundos na cidade
+const ROTA := [Vector3(-14, 0, -42), Vector3(-29, 0, -42), Vector3(-34, 0, -37), Vector3(-34, 0, -14), Vector3(-29, 0, -9), Vector3(50, 0, -9), Vector3(82, 0, -9)]
+const RE := 15.0              # os primeiros metros da rota: na volta, ela entra de ré
+const LUGARES_GALINHEIRO := [Vector3(-17, 0, -30), Vector3(-22, 0, -24), Vector3(28, 0, -36)]
+
+var jogo: Prototipo
+var ovos_ninho := 0
+var ovos_cesta := 0
+var ovos_panela := 0
+var ovos_usados := 0
+var carga: Array[float] = []  # o valor de cada pote na caminhonete
+var caminhao := ""            # vazio: não tem. parada, indo, fora ou voltando
+var entregas := 0
+var no_palete: Array[Dictionary] = []
+var _automatica := false      # esta viagem encheu sozinha
+var _carrega := 0.0
+var _alavanca := 0.0
+var _envase: Node3D
+var _palete: Node3D
+var _choca := 0.0
+var _s := 0.0
+var _fora := 0.0
+var _curva := Curve3D.new()
+var _galinheiro: Node3D
+var _cesta: Node3D
+var _mexedor: Node3D
+var _carro: Node3D
+var _carro_corpo: StaticBody3D
+var _na_cacamba: Array[Node3D] = []
+var _pasto: MultiMeshInstance3D
+
+
+func _ready() -> void:
+	for p: Vector3 in ROTA:
+		_curva.add_point(p)
+	_cesta = Fazenda3D.por(jogo.camera, "inicio/cesta", Vector3(0.3, -0.62, -0.85))
+	_cesta.visible = false
+
+
+# ------------------------------------------------------------------ pasto
+
+## Quanto o capim deste lugar melhora o pote, de 0 a CAPIM_BONUS. Só vale depois da ordenhadeira.
+func capim_em(p: Vector3) -> float:
+	if not jogo.tem.has("ordenhadeira"):
+		return 0.0
+	return _capim(p)
+
+
+static func _capim(p: Vector3) -> float:
+	var d := INF
+	for q: Vector3 in [Prototipo.VENDA, Prototipo.FOGAO]:
+		d = minf(d, Vector2(p.x - q.x, p.z - q.z).length())
+	return clampf(inverse_lerp(CAPIM_DE, CAPIM_ATE, d), 0.0, 1.0) * CAPIM_BONUS
+
+
+## Capim no chão, mais cheio onde vale mais: o jogador vê a regra antes de ler.
+func _plantar() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	var ts: Array[Transform3D] = []
+	for i in 2600:
+		var p := Vector3(r.randf_range(-48, 48), 0, r.randf_range(-46, 48))
+		if r.randf() * CAPIM_BONUS < _capim(p) * 0.8:
+			ts.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.3, 0.6)), p))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Malhas.modelo("natureza/Grass", {"Green": Color("8a9a48")})
+	mm.instance_count = ts.size()
+	for i in ts.size():
+		mm.set_instance_transform(i, ts[i])
+	_pasto = MultiMeshInstance3D.new()
+	_pasto.multimesh = mm
+	_pasto.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_pasto)
+
+
+# ------------------------------------------------------------------ compras
+
+func comprar(id: String) -> void:
+	match id:
+		"ordenhadeira": _plantar()
+		"galinheiro": _montar_galinheiro()
+		"mexedor":
+			_mexedor = Fazenda3D.por(jogo.fogao(), "inicio/mexedor", Formas.PANELA)
+			jogo.telas.anunciar("MEXEDOR", "Ponha o leite e vá embora. Clicar ainda acelera")
+		"vaca2": _montar_vaca()
+		"caminhonete": _montar_caminhao()
+		"galinheiro2": _trocar_galinheiro()
+		"envasadora": _montar_envase()
+
+
+func _montar_galinheiro() -> void:
+	var onde: Vector3 = LUGARES_GALINHEIRO[-1]
+	for p: Vector3 in LUGARES_GALINHEIRO:
+		if jogo.vago(Transform3D(Basis(), p), Vector3(5.5, 1.4, 5.5)):
+			onde = p
+			break
+	_galinheiro = Fazenda3D.por(self, "inicio/galinheiro", onde)
+	var d := Prototipo.FOGAO + Vector3(0, 0, 4) - onde
+	_galinheiro.rotation.y = atan2(-d.x, -d.z)      # os ninhos olham para a cozinha
+	Formas.parede(_galinheiro, Vector3(3.6, 2.6, 2.4), Vector3(0, 1.3, 0.1))
+	ovos_ninho = 3
+	for i in 4:
+		var g := Galinha.new()
+		g.casa = _galinheiro.to_global(Vector3(-1.0 + i * 0.7, 0, -3.6))
+		add_child(g)
+	jogo.telas.anunciar("GALINHEIRO", "Pegue os ovos com a cesta, tecla 5, e ponha na panela com o leite")
+
+
+## O galinheiro 2 entra no lugar do primeiro. Os ovos que estavam no ninho continuam lá.
+func _trocar_galinheiro() -> void:
+	var velho := _galinheiro
+	_galinheiro = Fazenda3D.por(self, "fabrica/galinheiro_2", velho.position)
+	_galinheiro.rotation = velho.rotation
+	Formas.parede(_galinheiro, Vector3(3.6, 2.6, 2.4), Vector3(0, 1.3, 0.1))
+	velho.queue_free()
+	for i in 3:
+		var g := Galinha.new()
+		g.casa = _galinheiro.to_global(Vector3(-1.2 + i, 0, -4.4))
+		add_child(g)
+	jogo.telas.anunciar("GALINHEIRO 2", "Ovos melhores e mais depressa: o pote com ovo vale o dobro")
+
+
+## A envasadora recebe os potes da panela, e o palete abastece a caminhonete.
+func _montar_envase() -> void:
+	var onde: Vector3 = LUGARES_ENVASE[0]
+	var gira := Basis(Vector3.UP, PI / 2.0)      # a entrada olha para a cozinha
+	for p: Vector3 in LUGARES_ENVASE:
+		if jogo.vago(Transform3D(gira, p + Vector3(-1.1, 0, 0)), Vector3(2.0, 1.4, 4.2)):
+			onde = p
+			break
+	_envase = Fazenda3D.por(self, "fabrica/envasadora_1", onde)
+	_envase.basis = gira
+	Formas.parede(_envase, Vector3(1.9, 2.6, 1.9), Vector3(0, 1.3, 0))
+	_palete = Fazenda3D.por(self, "fabrica/palete", onde + Vector3(-2.2, 0, 0))
+	Formas.parede(_palete, Vector3(1.5, 1.1, 1.5), Vector3(0, 0.55, 0))
+	jogo.no_balcao = envasar(jogo.no_balcao)
+	_mostrar_palete()
+	jogo.telas.anunciar("ENVASADORA", "Os potes vão sozinhos para a caminhonete. Cuide do leite e dos ovos")
+
+
+## Leva os potes para o palete e devolve os que não couberam.
+func envasar(potes: Array[Dictionary]) -> Array[Dictionary]:
+	var n := mini(potes.size(), CABE_PALETE - no_palete.size())
+	no_palete.append_array(potes.slice(0, n))
+	if n > 0:
+		_alavanca = 1.2
+		_mostrar_palete()
+	return potes.slice(n)
+
+
+func _mostrar_palete() -> void:
+	for i in 8:
+		(_palete.get_node("caixa_%d" % (i + 1)) as Node3D).visible = i * 4 < no_palete.size()
+
+
+func ovo_vale() -> float:
+	return OVO_2 if jogo.tem.has("galinheiro2") else OVO
+
+
+func ovo_s() -> float:
+	return OVO_S_2 if jogo.tem.has("galinheiro2") else OVO_S
+
+
+func _montar_vaca() -> void:
+	var c := jogo.curral()
+	var lado := Vector3(-3.0, 0, 0)
+	if not jogo.vago(c.global_transform.translated_local(lado), Vector3(1.6, 1.4, 2.6)):
+		lado = Vector3(4.2, 0, 0)
+	Malhas.vaca(Formas.grupo(c, lado), "holandesa")
+	jogo.crescer_curral(lado)
+	jogo.trocar_maquina()
+	Formas.corda(c, Vector3(lado.x * 0.9, 0.55, 0.42), Vector3(1.98, 0.76, 0.9), 0.35, Color("2f2b28"))
+	jogo.telas.anunciar("SEGUNDA VACA", "Veio com a ordenhadeira dupla: o dobro de leite. As duas mudam de lugar juntas")
+
+
+func _montar_caminhao() -> void:
+	_carro = Fazenda3D.por(self, "inicio/caminhonete")
+	_carro_corpo = Formas.parede(_carro, Vector3(1.9, 2.0, 4.6), Vector3(0, 1.0, 0))
+	for i in 12:
+		var p := Formas.pote(_carro, Vector3(-0.6 + 0.4 * (i % 4), 1.02, 0.65 + 0.5 * floorf(i / 4.0)))
+		p.visible = false
+		_na_cacamba.append(p)
+	caminhao = "parada"
+	_por_na_rota()
+	_carro.rotation.y = PI / 2.0
+	jogo.telas.anunciar("CAMINHONETE", "Ao lado da cozinha. Ponha os potes e mande para a cidade")
+
+
+# ------------------------------------------------------------------ usar
+
+## Onde olhar para usar cada coisa. Só entra o que já existe.
+func alvos() -> Array:
+	var a := []
+	if _galinheiro:
+		a.append(["galinheiro", _galinheiro.to_global(Vector3(0.35, 1.0, -1.3))])
+	if caminhao == "parada":
+		a.append(["caminhonete", _carro.to_global(Vector3(0, 1.1, 1.9))])
+	return a
+
+
+## Os lugares onde o jogador fica em pé: a vaca não pode tapar.
+func frentes() -> Array:
+	var f := []
+	if _galinheiro:
+		f.append(_galinheiro.to_global(Vector3(0.35, 0, -2.9)))
+	if caminhao != "":
+		f.append(ROTA[0] + Vector3(3.4, 0, 0))
+	return f
+
+
+func usar(alvo: String) -> void:
+	if alvo == "galinheiro":
+		_pegar_ovos()
+	elif alvo == "caminhonete":
+		_na_caminhonete()
+
+
+func _pegar_ovos() -> void:
+	if jogo.ferramenta != "cesta":
+		jogo.telas.avisar("Para pegar os ovos, use a cesta: tecla 5")
+		return
+	var n := mini(ovos_ninho, CABE_CESTA - ovos_cesta)
+	if n <= 0:
+		jogo.telas.avisar("A cesta está cheia" if ovos_cesta >= CABE_CESTA else "Ainda não tem ovo. Sai um a cada %d segundos" % ovo_s())
+		return
+	ovos_ninho -= n
+	ovos_cesta += n
+	jogo.telas.flutuar("+%d %s" % [n, "ovo" if n == 1 else "ovos"], _galinheiro.to_global(Vector3(0.35, 1.5, -1.4)), Color("fffdf2"))
+
+
+## Um ovo por pote que está na panela.
+func cabem_ovos() -> int:
+	return mini(ovos_cesta, roundi(jogo.na_panela / Prototipo.LITROS_POTE) - ovos_panela)
+
+
+func por_ovos() -> void:
+	var n := cabem_ovos()
+	if n <= 0:
+		jogo.telas.avisar("Primeiro o leite na panela" if jogo.na_panela <= 0.0 else "Pegue ovos no galinheiro" if ovos_cesta == 0 else "Já tem um ovo para cada pote")
+		return
+	ovos_cesta -= n
+	ovos_panela += n
+	jogo.telas.flutuar("+%d %s na panela" % [n, "ovo" if n == 1 else "ovos"], Prototipo.FOGAO + Vector3(0, 1.7, 0.6), Color("ffd84d"))
+
+
+## O valor e o tipo de cada pote que acaba de sair da panela.
+func fazer_potes(n: int, capim: float) -> Array[Dictionary]:
+	var feitos: Array[Dictionary] = []
+	for i in n:
+		var com := i < ovos_panela
+		feitos.append({"ovo": com, "valor": roundf(Prototipo.WHEY * (1.0 + capim) * (ovo_vale() if com else 1.0))})
+	ovos_usados += mini(ovos_panela, n)
+	ovos_panela = 0
+	return feitos
+
+
+func _na_caminhonete() -> void:
+	if jogo.ferramenta == "caixa" and jogo.potes > 0 and carga.size() < CABE_CAMINHAO:
+		var n := mini(jogo.potes, CABE_CAMINHAO - carga.size())
+		for p in jogo.tirar_da_caixa(n):
+			carga.append(p.valor)
+		jogo.telas.flutuar("+%d potes" % n if n > 1 else "+1 pote", _carro.to_global(Vector3(0, 1.9, 1.4)), Color("fffdf2"))
+		if carga.size() >= CABE_CAMINHAO:
+			_partir()
+	elif carga.is_empty() and _envase:
+		jogo.telas.avisar("A envasadora vai encher a caminhonete. Falta leite na panela")
+	elif carga.is_empty():
+		jogo.telas.avisar("Traga os potes na caixa: tecla 2")
+	else:
+		_partir()
+	_mostrar_carga()
+
+
+func valor_da_carga() -> float:
+	var v := 0.0
+	for p in carga:
+		v += p
+	return v
+
+
+func _partir(sozinha := false) -> void:
+	caminhao = "indo"
+	_automatica = sozinha
+	_s = 0.0
+	_carro_corpo.collision_layer = 0
+	jogo.telas.avisar("A caminhonete foi para a cidade. Ela volta com %s" % Dados.dinheiro(valor_da_carga()))
+
+
+func _chegar() -> void:
+	caminhao = "parada"
+	_carro_corpo.collision_layer = 1
+	# quem estiver na vaga sai para o lado da cozinha
+	var p := _carro.to_local(jogo.jogador.position)
+	if absf(p.x) < 1.4 and absf(p.z) < 2.8:
+		jogo.jogador.position = ROTA[0] + Vector3(3.6, 0.1, 0)
+	var v := valor_da_carga()
+	carga.clear()
+	_mostrar_carga()
+	entregas += 1
+	jogo.receber(v, _carro.global_position + Vector3(0, 2.6, 0))
+	if entregas == 1:
+		jogo.anotar("entrega", "Primeira entrega")
+		jogo.relatorio()
+		jogo.telas.anunciar("PRIMEIRA ENTREGA!", "Tem novidade na venda")
+	if _automatica and not jogo.fim:
+		jogo.anotar("automatica", "Entrega sem pôr a mão")
+		jogo.terminar()
+
+
+# ------------------------------------------------------------------ passo
+
+func passo(dt: float) -> void:
+	if _galinheiro and ovos_ninho < CABE_NINHO:
+		_choca += dt
+		if _choca >= ovo_s():
+			_choca = 0.0
+			ovos_ninho += 1
+	if _mexedor and jogo.na_panela > 0.0:
+		jogo.mexer(MEXE_CPS * dt / jogo.cliques_da_panela())
+	if _envase and caminhao == "parada" and no_palete:
+		_carrega += dt
+		if _carrega >= CARREGA_S:
+			_carrega = 0.0
+			carga.append(no_palete.pop_front().valor)
+			_mostrar_palete()
+			_mostrar_carga()
+			if carga.size() >= CABE_CAMINHAO:
+				_partir(true)
+	match caminhao:
+		"indo":
+			_s += VEL * dt
+			if _s >= _curva.get_baked_length():
+				caminhao = "fora"
+				_fora = FORA_S
+		"fora":
+			_fora -= dt
+			if _fora <= 0.0:
+				caminhao = "voltando"
+				_s = _curva.get_baked_length()
+		"voltando":
+			_s -= VEL * dt
+			if _s <= 0.0:
+				_s = 0.0
+				_por_na_rota()
+				_carro.rotation.y = PI / 2.0
+				_chegar()
+
+
+func _por_na_rota() -> void:
+	_carro.position = _curva.sample_baked(_s)
+
+
+func _process(dt: float) -> void:
+	_cesta.visible = jogo.ferramenta == "cesta"
+	for i in CABE_CESTA:
+		(_cesta.get_node("ovo_%d" % (i + 1)) as Node3D).visible = i < ovos_cesta
+	if _galinheiro:
+		for i in CABE_NINHO:
+			(_galinheiro.get_node("ovo_%d" % (i + 1)) as Node3D).visible = i < ovos_ninho
+	if jogo.parado:
+		return
+	if _mexedor and jogo.na_panela > 0.0:
+		_mexedor.get_node("pa").rotation.y += dt * 5.0
+		_mexedor.get_node("roda").rotation.z -= dt * 3.0
+	if _envase:
+		_alavanca = maxf(0.0, _alavanca - dt)
+		_envase.get_node("alavanca").rotation.x = absf(sin(_alavanca * 8.0)) * 0.5
+	if _carro:
+		_carro.visible = caminhao != "fora"
+		if caminhao in ["indo", "voltando"]:
+			_por_na_rota()
+			var d := _curva.sample_baked(_s + 1.0) - _curva.sample_baked(maxf(0.0, _s - 1.0))
+			if caminhao == "voltando" and _s > RE:
+				d = -d
+			_carro.rotation.y = lerp_angle(_carro.rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 7.0))
+			var gira := VEL * dt / 0.34 * (-1.0 if caminhao == "indo" or _s > RE else 1.0)
+			for r: String in ["roda_fe", "roda_fd", "roda_te", "roda_td"]:
+				(_carro.get_node(r) as Node3D).rotation.x += gira
+
+
+func _mostrar_carga() -> void:
+	for i in _na_cacamba.size():      # cada pote à vista vale por dois
+		_na_cacamba[i].visible = i * 2 < carga.size()

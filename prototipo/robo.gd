@@ -12,6 +12,14 @@ var foto := ""
 var _espera := 0.0
 var _botao := 1
 var _fotos := {}
+var _antes := Vector3.ZERO
+var _preso := 0.0
+var _desvia := 0.0
+var _lado := 1.0
+var _batidas := 0
+var _bateu := -9.0
+var _vendido := 0.0
+var _vendeu := 0.0
 
 
 func _ready() -> void:
@@ -27,7 +35,13 @@ func _physics_process(dt: float) -> void:
 	j.quer_andar = Vector2.ZERO
 	j.quer_correr = corre > 0.0
 	_espera -= dt
-	if j.fim or j.tempo > 3600.0:
+	if j.vendido != _vendido:
+		_vendido = j.vendido
+		_vendeu = j.tempo
+	var travou := j.tempo - _vendeu > 300.0
+	if travou:
+		print("TRAVOU em ", j.jogador.position.snappedf(0.1), " com ", j.ferramenta, " alvo ", j.alvo)
+	if j.fim or travou or j.tempo > 3600.0:
 		print("ritmo %.2f pensa %.1f loja %.0f" % [ritmo, pensa, loja])
 		print(j.relatorio())
 		get_tree().quit()
@@ -40,24 +54,37 @@ func _physics_process(dt: float) -> void:
 	var leva := "carrinho" if j.tem.has("carrinho") else "balde"
 	var tem_leite: float = j.cargas[leva]
 	var cheio := tem_leite >= j.cabe_em(leva)
+	var e := j.e2
 	var onde := "vaca"
 	var com := leva
-	if j.na_panela > 0.0:
+	var sozinha := j.tem.has("mexedor")
+	if j.na_panela > 0.0 and e.cabem_ovos() > 0:
 		onde = "fogao"
-	elif j.tem.has("panela") and tem_leite >= 10.0 and (cheio or j.potes > 0 or j.potes_balcao > 0) and j.potes_balcao < 4:
+		com = "cesta"
+	elif j.na_panela > 0.0 and not sozinha:
 		onde = "fogao"
-	elif j.potes_balcao > 0 and j.potes < Prototipo.CABE_CAIXA:
+	elif j.tem.has("galinheiro") and e.ovos_cesta < 3 and e.ovos_ninho >= 3:
+		onde = "galinheiro"
+		com = "cesta"
+	elif j.tem.has("panela") and tem_leite >= 10.0 and (cheio or j.potes > 0 or j.potes_balcao > 0) and j.potes_balcao < 4 and j.na_panela <= 0.0:
+		onde = "fogao"
+	elif j.potes_balcao > 0 and j.potes < Prototipo.CABE_CAIXA and (not sozinha or j.na_panela <= 0.0 or cheio):
 		onde = "fogao"
 		com = "caixa"
-	elif j.potes > 0:
-		onde = "venda"
+	elif e.carga.size() >= 6 and e.caminhao == "parada" and not j.tem.has("envasadora"):
+		onde = "caminhonete"
 		com = "caixa"
-	elif cheio:
+	elif j.potes > 0 and (j.potes >= 6 or not j.tem.has("ordenhadeira")):
+		onde = "caminhonete" if e.caminhao == "parada" else "venda"
+		com = "caixa"
+	elif cheio and not j.tem.has("panela"):
 		onde = "venda"
 	elif j.loja_aberta and j.proxima() and j.dinheiro >= j.proxima().preco:
 		j.comprar(j.proxima().id)
 		_espera = loja
 		return
+	elif cheio:
+		onde = "fogao"      # espera a panela
 	if j.ferramenta != com:
 		j.pegar(com)
 		_espera = 0.3
@@ -66,14 +93,17 @@ func _physics_process(dt: float) -> void:
 		return
 	match onde:
 		"vaca":
-			if j.apertar(_botao):
+			if j.tanque >= j.cabe() - j.leite:
+				j.usar()
+				_espera = pensa
+			elif j.apertar(_botao):
 				_botao = 3 - _botao
 				_espera = pensa if j.cheio() else ritmo
-		"venda":
+		"venda", "galinheiro", "caminhonete":
 			j.usar()
 			_espera = pensa
 		"fogao":
-			if j.na_panela > 0.0:
+			if j.na_panela > 0.0 and com == leva:
 				if j.apertar(_botao):
 					_botao = 3 - _botao
 					_espera = ritmo
@@ -97,18 +127,50 @@ func _mudar_vaca() -> void:
 			muda = 0.0
 
 
+## Bateu em alguma coisa: anda de lado um pouco, cada vez mais, uma vez para cada lado.
+func _contornar() -> void:
+	var dt := get_physics_process_delta_time()
+	if _desvia > 0.0:
+		_desvia -= dt
+		j.quer_andar = Vector2(_lado, 0.2)
+	elif j.jogador.position.distance_to(_antes) < 0.02:
+		_preso += dt
+		if _preso > 0.2:
+			_preso = 0.0
+			_lado = -_lado
+			_batidas = _batidas + 1 if j.tempo - _bateu < 4.0 else 1
+			_bateu = j.tempo
+			_desvia = 0.25 * _batidas
+	else:
+		_preso = 0.0
+	_antes = j.jogador.position
+
+
 ## Anda até o lugar, olhando para ele. Verdadeiro quando já dá para usar.
 func _ir(onde: String) -> bool:
-	var p: Vector3 = {"vaca": j.vaca_em(Vector3(1.4, 0, 0.6)), "venda": Prototipo.VENDA + Vector3(0, 0, 2.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0, 1.9)}[onde]
-	var olha: Vector3 = {"vaca": j.vaca_em(Prototipo.UBERE), "venda": Prototipo.VENDA + Vector3(0, 1.1, 0.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0.9, 0)}[onde]
+	var p: Vector3 = {"vaca": j.vaca_em(Vector3(1.4, 0, 0.6)), "venda": Prototipo.VENDA + Vector3(0, 0, 2.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0, 1.9), "galinheiro": _frente(0), "caminhonete": _frente(-1)}[onde]
+	var olha: Vector3 = {"vaca": j.vaca_em(Prototipo.UBERE), "venda": Prototipo.VENDA + Vector3(0, 1.1, 0.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0.9, 0), "galinheiro": _alvo("galinheiro"), "caminhonete": _alvo("caminhonete")}[onde]
 	var d := p - j.jogador.position
 	d.y = 0.0
 	if d.length() > 0.5:
 		j.jogador.rotation.y = atan2(-d.x, -d.z)
 		j.camera.rotation.x = 0.0
 		j.quer_andar = Vector2(0, -1)
+		_contornar()
 		return false
 	var v := olha - j.camera.global_position
 	j.jogador.rotation.y = atan2(-v.x, -v.z)
 	j.camera.rotation.x = atan2(v.y, Vector2(v.x, v.z).length())
 	return j.alvo == onde
+
+
+func _frente(i: int) -> Vector3:
+	var f := j.e2.frentes()
+	return f[i] if f else Vector3.ZERO
+
+
+func _alvo(nome: String) -> Vector3:
+	for a: Array in j.e2.alvos():
+		if a[0] == nome:
+			return a[1]
+	return Vector3.ZERO

@@ -94,11 +94,101 @@ func _ready() -> void:
 	j.comprar("ordenhadeira")
 	await get_tree().create_timer(1.6).timeout
 	await _foto("11_ordenhadeira")
-	await get_tree().create_timer(2.4).timeout
+	await get_tree().create_timer(1.6).timeout
 	await _foto("12_ingrediente")
-	j.escolher("peixe")
-	j.telas.resultado("Peixe")
-	await _foto("13_resultado")
+	j.escolher("ovo")
+	j.telas.fechar()
+	print("CAPIM perto ", snappedf(j.e2.capim_em(Vector3(8, 0, -40)), 0.01), " antiga ", snappedf(j.e2.capim_em(Prototipo.VACA), 0.01), " longe ", snappedf(j.e2.capim_em(Vector3(0, 0, 10)), 0.01))
+	await _em(Vector3(0, 0.1, -20), Vector3(-6, 0.5, 5), "13_pasto")
+	j.dinheiro = 50000.0
+	for c in ["galinheiro", "mexedor", "vaca2", "caminhonete"]:
+		print("COMPRA ", c, " ", j.comprar(c))
+	j.telas.abrir_loja()
+	await _foto("14_loja")
+	j.telas.fechar()
+	await get_tree().create_timer(0.3).timeout
+	j.jogador.position = j.e2.frentes()[0] + Vector3(0, 0.1, 0)
+	_olhar(j.e2.alvos()[0][1])
+	await _fis(6)
+	await _apertar(KEY_5)
+	await _apertar(KEY_E)
+	print("OVOS cesta ", j.e2.ovos_cesta, " alvo ", j.alvo)
+	await _foto("15_ovos", 8)
+	j.jogador.position = j.e2.frentes()[0] + Vector3(4, 0.1, 5)
+	_olhar(j.e2.alvos()[0][1])
+	await _foto("16_galinheiro", 8)
+	j.jogador.position = Prototipo.FOGAO + Vector3(-0.3, 0.1, 1.9)
+	_olhar(Prototipo.FOGAO + Vector3(-0.2, 1.0, 0))
+	j.pegar("carrinho")
+	j.leite = 30.0
+	j.capim.carrinho = 0.4
+	await _fis(6)
+	await _apertar(KEY_E)
+	await _apertar(KEY_5)
+	await _apertar(KEY_E)
+	print("PANELA ", j.na_panela, " L, ovos ", j.e2.ovos_panela)
+	await _foto("17_mexedor", 8)
+	var t := j.tempo
+	while j.na_panela > 0.0 and j.tempo - t < 40.0:
+		await get_tree().physics_frame
+	print("MEXEU sozinho em ", snappedf(j.tempo - t, 0.1), " s: ", j.no_balcao)
+	await _apertar(KEY_2)
+	await _apertar(KEY_E)
+	await _foto("18_potes_ovo", 8)
+	j.jogador.position = j.e2.frentes()[1] + Vector3(0, 0.1, 0)
+	_olhar(j.e2.alvos()[1][1])
+	await _fis(6)
+	await _apertar(KEY_E)
+	await _foto("19_caminhonete", 8)
+	print("CARGA ", j.e2.carga, " alvo ", j.alvo)
+	var antes := j.dinheiro
+	await _apertar(KEY_E)
+	_olhar(j.e2.ROTA[1] + Vector3(0, 1, 0))
+	await get_tree().create_timer(0.9).timeout
+	await _foto("20_saindo", 2)
+	t = j.tempo
+	Engine.time_scale = 4.0      # a viagem não precisa ser em tempo real
+	while j.e2.caminhao != "parada" and j.tempo - t < 60.0:
+		_seguir()
+		await get_tree().physics_frame
+	Engine.time_scale = 1.0
+	print("VOLTOU em ", snappedf(j.tempo - t, 0.1), " s com ", j.dinheiro - antes, " fim ", j.fim)
+	j.no_balcao = j.e2.fazer_potes(3, 0.0)
+	for c in ["galinheiro2", "envasadora"]:
+		print("COMPRA ", c, " ", j.comprar(c))
+	print("BALCAO vai para o palete: ", j.no_balcao.size(), " / ", j.e2.no_palete.size())
+	j.jogador.position = j.e2.frentes()[0] + Vector3(4, 0.1, 4)
+	_olhar(j.e2.alvos()[0][1])
+	await _foto("23_galinheiro2", 8)
+	j.e2.no_palete.append_array(j.e2.fazer_potes(25, 0.0))
+	j.e2._mostrar_palete()
+	j.jogador.position = Vector3(-8.6, 0.1, -38.5)
+	_olhar(Vector3(-13, 0.8, -44.5))
+	await _foto("24_envase", 8)
+	j.jogador.position = Prototipo.FOGAO + Vector3(1.5, 0.1, 3.5)
+	_olhar(Vector3(-11, 1.0, -45.5))
+	await _foto("25_da_cozinha", 8)
+	t = j.tempo
+	antes = j.dinheiro
+	Engine.time_scale = 4.0      # a viagem não precisa ser em tempo real
+	while not j.fim and j.tempo - t < 70.0:
+		_seguir()
+		await get_tree().physics_frame
+	Engine.time_scale = 1.0
+	print("SOZINHA em ", snappedf(j.tempo - t, 0.1), " s com ", j.dinheiro - antes, " fim ", j.fim, " palete ", j.e2.no_palete.size())
+	await get_tree().create_timer(2.7).timeout
+	await _foto("21_resultado")
+	j.telas.fechar()
+	j.pegar("corda")
+	j.jogador.position = j.vaca_em(Vector3(1.4, 0.1, -1.0))
+	_olhar(j.vaca_em(Vector3(0, 0.7, 0.2)))
+	await _fis(6)
+	j.usar()
+	j.jogador.position = Vector3(0, 0.1, 6)
+	j.jogador.rotation.y = 0.0
+	await _fis(6)
+	await _foto("22_duas_vacas", 8)
+	print("DUAS VACAS poe ", j.por_vaca(), " capim ", snappedf(j.e2.capim_em(j.vaca_em()), 0.01))
 	get_tree().quit()
 
 
@@ -137,6 +227,26 @@ func _corda() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	print("POE ", not j.movendo, " em ", j.vaca_em().snappedf(0.1), " dinheiro ", j.dinheiro)
+
+
+## Clicar em outra janela pausa o jogo. O teste segue mesmo assim.
+func _seguir() -> void:
+	if j.parado:
+		print("PAUSOU: janela sem foco")
+		j.telas.fechar()
+		j.parado = false
+
+
+func _apertar(k: Key) -> void:
+	_tecla(k, true)
+	for i in 3:
+		await get_tree().process_frame
+	_tecla(k, false)
+
+
+func _fis(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
 
 
 func _tecla(k: Key, ap: bool) -> void:
