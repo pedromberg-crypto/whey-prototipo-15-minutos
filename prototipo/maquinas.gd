@@ -11,7 +11,8 @@ const RACAO_VACA := 1.0       # sacas por minuto
 const RACAO_GRANJA := 5.0
 const RACAO := 1.5
 const HIPER := 300.0
-const VIAGEM_S := 15.0        # da doca à cidade e de volta. Eram 12: os caminhões andam 20% mais devagar
+const VIAGEM_S := 12.0        # da doca à cidade e de volta, na conta da entrega
+const ESTRADA := 1.0 / Etapa2.DEVAGAR      # o caminhão anda mais devagar que a conta: fica este tanto a mais na estrada, e carrega mais depressa para o ciclo dar o mesmo
 const SOME_S := 0.6           # o tempo dele na cidade, fora da vista
 const LONGE := 118.0          # metros da vaga até sumir
 const CURVA_M := 10.0         # raio das esquinas
@@ -484,6 +485,18 @@ func viagem_s(q: String) -> float:
 	return VIAGEM_S * _ajuda(q)
 
 
+## O tempo que ele passa de verdade fora da doca.
+func estrada_s(q: String) -> float:
+	return viagem_s(q) * ESTRADA
+
+
+## Potes por segundo do palete para o caminhão: mais que CARGA_S, para pagar o tempo a mais na estrada.
+func carga_s(q: String) -> float:
+	var n: int = fichas[q].nivel
+	var enche: float = TIPOS.doca.taxa[n - 1] / CARGA_S[n - 1]
+	return TIPOS.doca.taxa[n - 1] / maxf(1.0, enche - (estrada_s(q) - viagem_s(q)))
+
+
 ## Quanto esta máquina consegue por minuto, sem contar o que chega nela.
 func limite(q: String, nivel := 0) -> float:
 	var f: Dictionary = fichas[q]
@@ -751,7 +764,7 @@ func _carregar(q: String, dt: float) -> float:
 	match f.caminhao:
 		"parado":
 			var cabe: float = TIPOS.doca.taxa[f.nivel - 1]
-			var braco: float = CARGA_S[f.nivel - 1] * dt      # em lugares: o pote em caixa ocupa metade
+			var braco: float = carga_s(q) * dt      # em lugares: o pote em caixa ocupa metade
 			for x: Array in [["caixas", APERTA], ["potes", 1.0]]:
 				var ha: float = e.get(x[0], 0.0)
 				var vai := minf(ha, minf(braco, maxf(0.0, cabe - f.carga.get("lugar", 0.0))) * x[1])
@@ -772,7 +785,7 @@ func _carregar(q: String, dt: float) -> float:
 		"viajando":
 			_limitou(q, "limite" if tem > 0.5 * TIPOS.doca.taxa[f.nivel - 1] else "potes", dt)
 			f.s += dt
-			if f.s >= viagem_s(q):
+			if f.s >= estrada_s(q):
 				f.caminhao = "parado"
 				f.vendeu = f.get("vendeu", 0.0) + f.carga.v
 				f.vales = f.get("vales", [])
@@ -1197,8 +1210,8 @@ func _dirigir(q: String, dt: float) -> void:
 	f.andou = true
 	f.carro_corpo.collision_layer = 0
 	var n: Node3D = jogo.linhas.pecas[q]
-	var dura := (viagem_s(q) - SOME_S) * 0.46      # a volta tem a ré: fica com o resto
-	var volta_s := viagem_s(q) - SOME_S - dura
+	var dura := (estrada_s(q) - SOME_S) * 0.46      # a volta tem a ré: fica com o resto
+	var volta_s := estrada_s(q) - SOME_S - dura
 	var para := [n.global_transform, f.get("beira"), dura]
 	if f.get("para") != para:      # mudou de lugar ou ganhou motorista
 		f.para = para

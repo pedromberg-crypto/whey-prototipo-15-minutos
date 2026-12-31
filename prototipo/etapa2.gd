@@ -25,8 +25,8 @@ const CARREGA_S := 0.5        # segundos para cada pote ir do palete para a cami
 const LUGARES_ENVASE := [Vector3(-11.5, 0, -45.6), Vector3(-12.5, 0, -38.0), Vector3(-19, 0, -37.5)]
 # caminhonete
 const CABE_CAMINHAO := 24
-const VEL := 11.2             # 20% mais devagar que antes (14): andava depressa demais para o tamanho da fazenda
-const VEL_2 := 17.6           # com o motor novo
+const VEL := 14.0
+const VEL_2 := 22.0           # com o motor novo
 const FORA_S := 8.0           # segundos na cidade
 const FORA_S_2 := 3.0         # com cliente fixo
 const VAGA := Vector3(-14, 0, -42)
@@ -36,6 +36,8 @@ const RAIO := 8.0             # das duas curvas
 const RAIO_RE := 4.6          # na volta passa da vaga, para e entra de ré
 const IDA_E_VOLTA := 326.0    # metros que, divididos por VEL, dão o tempo de rodar
 const CIDADE_S := 1.0         # o mínimo que ela some
+const DEVAGAR := 0.68         # os caminhões andam a 68% da velocidade de antes. O tempo a mais na estrada sai do tempo de carregar, para a entrega por minuto não cair
+const CARREGA_MIN := 2.0      # segundos: carregar nunca leva menos que isto
 const ENTRE_EIXOS := 2.82
 const RODA := 0.338
 const PALETE_EM := Vector3(0, 0, -2.2)      # a partir da envasadora
@@ -263,7 +265,7 @@ func carroceria() -> int:
 
 
 func vel() -> float:
-	return VEL_2 if jogo.tem.has("motor") else VEL
+	return (VEL_2 if jogo.tem.has("motor") else VEL) * DEVAGAR
 
 
 func fora_s() -> float:
@@ -280,7 +282,8 @@ func vaga_no_palete() -> int:
 
 
 func carrega_s() -> float:
-	return CARREGA_S / carroceria()
+	var a_mais := IDA_E_VOLTA / vel() * (1.0 - DEVAGAR)      # o que a estrada ganhou com a velocidade menor
+	return maxf(CARREGA_MIN, CABE_CAMINHAO * CARREGA_S - a_mais) / cabe_caminhao()
 
 
 ## O que ela aguenta, contando encher, ir e voltar.
