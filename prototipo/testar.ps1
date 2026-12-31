@@ -38,8 +38,10 @@ function Start-Teste($t) {
 		"janela" { "--path . prototipo/fotos_linhas.tscn -- `"pasta=" + ($saida -replace "\\", "/") + "/fotos`" " + $t.args }
 	}
 	Remove-Item "$saida\$($t.nome).log" -ErrorAction SilentlyContinue
+	# minimizada, a janela não desenha em alguns computadores, e o teste espera a foto para sempre
+	$modo = if ($t.tipo -eq "janela") { "Normal" } else { "Minimized" }
 	$t.inicio = Get-Date
-	$t.p = Start-Process $g -ArgumentList "--log-file `"$saida\$($t.nome).log`" $fim" -PassThru -WindowStyle Minimized
+	$t.p = Start-Process $g -ArgumentList "--log-file `"$saida\$($t.nome).log`" $fim" -PassThru -WindowStyle $modo
 	$null = $t.p.Handle      # sem isto o código de saída se perde
 }
 
