@@ -1,7 +1,7 @@
 class_name Etapa2
 extends Node3D
 ## Segunda etapa: a fazenda trabalha sozinha. Pasto, galinheiro, mexedor, segunda vaca e caminhonete.
-## Depois dela, o galinheiro 2 e a envasadora. Termina quando uma carga vai da vaca até a cidade sem ninguém pôr a mão (linhas.gd).
+## Depois dela, o galinheiro 2 e a envasadora. O marco dela é a carga que vai da vaca até a cidade sem ninguém pôr a mão (linhas.gd).
 
 # pasto: o leite da vaca no capim faz um pote mais caro
 const CAPIM_DE := 12.0        # metros da venda ou da cozinha: até aqui o chão é batido
@@ -12,6 +12,8 @@ const OVO := 1.6              # o pote com ovo vale tantas vezes o comum
 const OVO_S := 5.0            # segundos para cada ovo
 const OVO_2 := 2.0            # os mesmos dois números, no galinheiro 2
 const OVO_S_2 := 2.5
+const OVO_S_3 := 1.5
+const OVO_S_4 := 0.95
 const CABE_NINHO := 12
 const CABE_CESTA := 6         # a melhoria dobra
 # mexedor e segunda vaca
@@ -120,7 +122,13 @@ func comprar(id: String) -> void:
 			jogo.telas.anunciar("MISTURADOR NÍVEL 2", "6 potes de uma vez. Na venda, já dá para carregar mais")
 		"vaca2": _montar_vaca()
 		"caminhonete": _montar_caminhao()
-		"galinheiro2": _trocar_galinheiro()
+		"galinheiro2": _trocar_galinheiro(2, "O dobro de ovos, e o pote com ovo vale o dobro")
+		"galinheiro3": _trocar_galinheiro(3, "Agora são 40 ovos por minuto")
+		"galinheiro4": _trocar_galinheiro(4, "Agora são 63 ovos por minuto")
+		"caminhonete2":
+			create_tween().tween_property(_carro, "scale", Vector3(1.12, 1.15, 1.12), 0.4).set_trans(Tween.TRANS_BACK)
+			_mostrar_palete()
+			jogo.telas.anunciar("CAMINHONETE REFORÇADA", "48 potes por viagem, e enche duas vezes mais rápido")
 		"envasadora": _montar_envase()
 
 
@@ -192,14 +200,14 @@ func construido() -> Array:
 
 
 ## O galinheiro 2 entra no lugar do primeiro. Os ovos que estavam no ninho continuam lá.
-func _trocar_galinheiro() -> void:
+func _trocar_galinheiro(nivel: int, diz: String) -> void:
 	var velho := _galinheiro
-	_galinheiro = Fazenda3D.por(self, "fabrica/galinheiro_2", velho.position)
+	_galinheiro = Fazenda3D.por(self, "fabrica/galinheiro_%d" % nivel, velho.position)
 	_galinheiro.rotation = velho.rotation
 	velho.queue_free()
 	_equipar_galinheiro()
 	_soltar_galinhas(3)
-	jogo.telas.anunciar("GALINHEIRO 2", "O dobro de ovos, e o pote com ovo vale o dobro")
+	jogo.telas.anunciar("GALINHEIRO %d" % nivel, diz)
 
 
 ## A envasadora recebe os potes da panela, e o palete abastece a caminhonete.
@@ -220,9 +228,31 @@ func _montar_envase() -> void:
 	jogo.telas.anunciar("ENVASADORA", "Os potes vão sozinhos para a caminhonete. Cuide do leite e dos ovos")
 
 
+func envase() -> Node3D:
+	return _envase
+
+
+## Os potes que cabem agora: em cada viagem e no palete. A melhoria dobra os dois.
+func cabe_caminhao() -> int:
+	return CABE_CAMINHAO * (2 if jogo.tem.has("caminhonete2") else 1)
+
+
+func vaga_no_palete() -> int:
+	return CABE_PALETE * (2 if jogo.tem.has("caminhonete2") else 1) - no_palete.size()
+
+
+func carrega_s() -> float:
+	return CARREGA_S / (2.0 if jogo.tem.has("caminhonete2") else 1.0)
+
+
+## O que ela aguenta, contando encher, ir e voltar.
+func potes_por_minuto() -> float:
+	return 60.0 * cabe_caminhao() / (cabe_caminhao() * carrega_s() + 2.0 * _curva.get_baked_length() / VEL + FORA_S)
+
+
 ## Leva os potes para o palete e devolve os que não couberam.
 func envasar(potes: Array[Dictionary]) -> Array[Dictionary]:
-	var n := mini(potes.size(), CABE_PALETE - no_palete.size())
+	var n := mini(potes.size(), vaga_no_palete())
 	no_palete.append_array(potes.slice(0, n))
 	if n > 0:
 		_alavanca = 1.2
@@ -232,7 +262,7 @@ func envasar(potes: Array[Dictionary]) -> Array[Dictionary]:
 
 func _mostrar_palete() -> void:
 	for i in 8:
-		(_palete.get_node("caixa_%d" % (i + 1)) as Node3D).visible = i * 4 < no_palete.size()
+		(_palete.get_node("caixa_%d" % (i + 1)) as Node3D).visible = i * 4 * (2 if jogo.tem.has("caminhonete2") else 1) < no_palete.size()
 
 
 func ovo_vale() -> float:
@@ -240,6 +270,10 @@ func ovo_vale() -> float:
 
 
 func ovo_s() -> float:
+	if jogo.tem.has("galinheiro4"):
+		return OVO_S_4
+	if jogo.tem.has("galinheiro3"):
+		return OVO_S_3
 	return OVO_S_2 if jogo.tem.has("galinheiro2") else OVO_S
 
 
@@ -341,22 +375,29 @@ func por_ovos(n: int) -> void:
 
 ## O valor e o tipo de cada pote que acaba de sair da panela.
 func fazer_potes(n: int, capim: float) -> Array[Dictionary]:
+	var com := mini(ovos_panela, n)
+	ovos_panela -= com      # ovo que sobrou espera a próxima panela
+	return potes_de(n, com, capim, jogo.linhas.sem_mao())
+
+
+func potes_de(n: int, com_ovo: int, capim: float, sem_mao: bool) -> Array[Dictionary]:
 	var feitos: Array[Dictionary] = []
 	for i in n:
-		var com := i < ovos_panela
-		feitos.append({"ovo": com, "auto": jogo.linhas.sem_mao(), "valor": roundf(Prototipo.WHEY * (1.0 + capim) * (ovo_vale() if com else 1.0))})
-	ovos_usados += mini(ovos_panela, n)
-	ovos_panela -= mini(ovos_panela, n)      # ovo que sobrou espera a próxima panela
+		var com := i < com_ovo
+		feitos.append({"ovo": com, "auto": sem_mao, "valor": roundf(Prototipo.WHEY * (1.0 + capim) * (ovo_vale() if com else 1.0))})
+		if com:
+			jogo.linhas.feitos.append(jogo.tempo)
+	ovos_usados += com_ovo
 	return feitos
 
 
 func _na_caminhonete() -> void:
-	if jogo.ferramenta == "caixa" and jogo.potes > 0 and carga.size() < CABE_CAMINHAO:
-		var n := mini(jogo.potes, CABE_CAMINHAO - carga.size())
+	if jogo.ferramenta == "caixa" and jogo.potes > 0 and carga.size() < cabe_caminhao():
+		var n := mini(jogo.potes, cabe_caminhao() - carga.size())
 		for p in jogo.tirar_da_caixa(n):
 			carga.append(p.valor)
 		jogo.telas.flutuar("+%d potes" % n if n > 1 else "+1 pote", _carro.to_global(Vector3(0, 1.9, 1.4)), Color("fffdf2"))
-		if carga.size() >= CABE_CAMINHAO:
+		if carga.size() >= cabe_caminhao():
 			_partir()
 	elif carga.is_empty() and _envase:
 		jogo.telas.avisar("A envasadora vai encher a caminhonete. Falta leite na panela")
@@ -398,10 +439,12 @@ func _chegar() -> void:
 		jogo.anotar("entrega", "Primeira entrega")
 		jogo.relatorio()
 		jogo.telas.anunciar("PRIMEIRA ENTREGA!", "Tem novidade na venda")
-	if _automatica and not jogo.fim:
+	if _automatica and not jogo.tem.has("fabrica"):
 		if carga_auto >= CABE_CAMINHAO / 2:      # os do começo ainda podem ser de antes de ligar tudo
 			jogo.anotar("fabrica", "A fábrica rodou sozinha")
-			jogo.terminar()
+			jogo.tem["fabrica"] = true
+			jogo.relatorio()
+			jogo.telas.anunciar("A FÁBRICA RODA SOZINHA!", "Agora faça ela crescer: chegue a 60 potes por minuto")
 		elif jogo.diario.all(func(d: Dictionary) -> bool: return d.id != "automatica"):
 			jogo.anotar("automatica", "A envasadora encheu a primeira carga")
 	carga_auto = 0
@@ -417,16 +460,19 @@ func passo(dt: float) -> void:
 			ovos_ninho += 1
 	if _mexedor and jogo.na_panela > 0.0:
 		jogo.mexer(MEXE_CPS * dt / jogo.cliques_da_panela())
+	if _envase and jogo.no_balcao and vaga_no_palete() > 0:      # o que ficou no balcão com o palete cheio
+		jogo.no_balcao = envasar(jogo.no_balcao)
+		jogo._mostrar_carga()
 	if _envase and caminhao == "parada" and no_palete:
 		_carrega += dt
-		if _carrega >= CARREGA_S:
+		if _carrega >= carrega_s():
 			_carrega = 0.0
 			var p: Dictionary = no_palete.pop_front()
 			carga.append(p.valor)
 			carga_auto += int(p.auto)
 			_mostrar_palete()
 			_mostrar_carga()
-			if carga.size() >= CABE_CAMINHAO:
+			if carga.size() >= cabe_caminhao():
 				_partir(true)
 	match caminhao:
 		"indo":
@@ -482,4 +528,4 @@ func _process(dt: float) -> void:
 
 func _mostrar_carga() -> void:
 	for i in _na_cacamba.size():      # cada pote à vista vale por dois
-		_na_cacamba[i].visible = i * 2 < carga.size()
+		_na_cacamba[i].visible = i * cabe_caminhao() / 12 < carga.size()

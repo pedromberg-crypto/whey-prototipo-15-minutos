@@ -13,7 +13,10 @@ func _ready() -> void:
 	j.set_meta("arquivo", "user://foto.txt")
 	add_child(j)
 	await _foto("1_inicio")
-	await _clicar(Vector2(640, 528))
+	for b: Button in j.telas.find_children("*", "Button", true, false):
+		if b.text == "Do começo":
+			await _clicar(b.get_global_rect().get_center())
+			break
 	print("COMECAR ", not j.parado, " mouse preso ", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
 	var z := j.jogador.position.z
 	_tecla(KEY_W, true)

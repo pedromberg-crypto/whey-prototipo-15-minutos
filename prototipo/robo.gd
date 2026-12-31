@@ -126,15 +126,11 @@ func _physics_process(dt: float) -> void:
 ## Vai até a saída, anda até a entrada e liga, como quem arrasta. Com tudo ligado, só olha.
 func _ligar() -> bool:
 	var li := j.linhas
-	if li.ligadas() == 4:
-		return true
 	for tipo: String in Linhas.LIGA:
 		for par: Array in Linhas.LIGA[tipo]:
 			var a := li.porta(tipo, par[0], true)
 			var b := li.porta(tipo, par[1], false)
 			if not a or not b or li.ligada(par[0], par[1]) or j.dinheiro < (a.pos.distance_to(b.pos) * 1.5 + 8.0) * Linhas.PRECO_METRO:
-				continue
-			if not (tipo == "cano" and li.pecas.has("receptor") or tipo == "esteira" and li.pecas.has("deposito")):
 				continue
 			var vai: Vector3 = b.pos if _pegou else a.pos
 			var d := vai - j.jogador.position
@@ -152,7 +148,15 @@ func _ligar() -> bool:
 			_pegou = not _pegou
 			_espera = pensa
 			return true
-	return false
+	if not j.tem.has("fabrica"):
+		return li.base()
+	var falta := j.proxima()
+	if falta and not li.faltam() and j.dinheiro >= falta.preco:
+		if Prototipo.lugar_de(falta) and not _ir(falta.onde):
+			return true
+		print("CRESCE ", Prototipo.relogio(j.tempo), " ", falta.nome, " ", j.comprar(falta.id), " gargalo era ", li.gargalo(), " saindo ", li.feitos.size())
+		_espera = loja
+	return true
 
 
 func _mudar_vaca() -> void:
@@ -191,8 +195,8 @@ func _contornar() -> void:
 
 ## Anda até o lugar, olhando para ele. Verdadeiro quando já dá para usar.
 func _ir(onde: String) -> bool:
-	var p: Vector3 = {"vaca": j.vaca_em(Vector3(1.4, 0, 0.6)), "venda": Prototipo.VENDA + Vector3(0, 0, 2.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0, 1.9), "galinheiro": _frente(0), "caminhonete": _frente(-1)}[onde]
-	var olha: Vector3 = {"vaca": j.vaca_em(Prototipo.UBERE), "venda": Prototipo.VENDA + Vector3(0, 1.1, 0.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0.9, 0), "galinheiro": _alvo("galinheiro"), "caminhonete": _alvo("caminhonete")}[onde]
+	var p: Vector3 = {"vaca": j.vaca_em(Vector3(1.4, 0, 0.6)), "venda": Prototipo.VENDA + Vector3(0, 0, 2.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0, 1.9), "galinheiro": _frente(0), "caminhonete": _frente(-1), "curral": j.linhas.pecas.curral.to_global(Vector3(0, 0, -4.6)) if j.linhas.pecas.has("curral") else Vector3.ZERO}[onde]
+	var olha: Vector3 = {"vaca": j.vaca_em(Prototipo.UBERE), "venda": Prototipo.VENDA + Vector3(0, 1.1, 0.6), "fogao": Prototipo.FOGAO + Vector3(-0.3, 0.9, 0), "galinheiro": _alvo("galinheiro"), "caminhonete": _alvo("caminhonete"), "curral": j.linhas.pecas.curral.to_global(Vector3(0, 1.1, -2.4)) if j.linhas.pecas.has("curral") else Vector3.ZERO}[onde]
 	var d := p - j.jogador.position
 	d.y = 0.0
 	if d.length() > 0.5:

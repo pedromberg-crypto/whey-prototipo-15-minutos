@@ -64,11 +64,17 @@ const COMPRAS := [
 	{"id": "caminhonete", "nome": "Caminhonete", "preco": 3000.0, "pede": ["vaca2"], "diz": "Leva 24 potes e vende na cidade sem você", "alvo": 22.0},
 	{"id": "envasadora", "nome": "Envasadora", "preco": 4000.0, "pede": ["caminhonete", "galinheiro2"], "diz": "Os potes vão sozinhos para a caminhonete", "alvo": 23.5},
 	{"id": "receptor", "nome": "Receptor de leite", "preco": 1500.0, "pede": ["envasadora"], "diz": "Guarda 240 L. Com canos, o leite vai sozinho até o misturador", "alvo": 25.5},
-	{"id": "deposito", "nome": "Depósito de ovos", "preco": 1500.0, "pede": ["envasadora"], "diz": "Guarda 48 ovos. Com esteiras, eles vão sozinhos até o misturador", "alvo": 27.0}]
+	{"id": "deposito", "nome": "Depósito de ovos", "preco": 1500.0, "pede": ["envasadora"], "diz": "Guarda 48 ovos. Com esteiras, eles vão sozinhos até o misturador", "alvo": 27.0},
+	{"id": "curral", "nome": "Curral", "preco": 3000.0, "pede": ["fabrica"], "diz": "Vem com uma vaca e cabem 10. Mais leite no receptor", "alvo": 33.0},
+	{"id": "galinheiro3", "onde": "galinheiro", "nome": "Galinheiro nível 3", "preco": 3500.0, "pede": ["fabrica"], "diz": "40 ovos por minuto", "alvo": 34.0},
+	{"id": "caminhonete2", "onde": "caminhonete", "nome": "Caminhonete reforçada", "preco": 5000.0, "pede": ["fabrica"], "diz": "48 potes por viagem", "alvo": 35.5},
+	{"id": "misturador", "nome": "Segundo misturador", "preco": 6000.0, "pede": ["fabrica"], "diz": "Mais 45 potes por minuto. Ligue leite, ovos e a envasadora", "alvo": 37.0},
+	{"id": "galinheiro4", "onde": "galinheiro", "nome": "Galinheiro nível 4", "preco": 5500.0, "pede": ["galinheiro3"], "diz": "63 ovos por minuto", "alvo": 38.5}]
 ## De onde dá para começar, para não repetir o que já está validado. Os números são os de uma partida de verdade que chegou ali.
 const PARTIDAS := {
 	"ordenhadeira": {"nome": "Da ordenhadeira", "tempo": 312.0, "vendido": 1650.0, "potes": 30},
-	"envasadora": {"nome": "Da venda automática", "tempo": 1340.0, "vendido": 20000.0, "potes": 250}}
+	"envasadora": {"nome": "Da venda automática", "tempo": 1340.0, "vendido": 20000.0, "potes": 250},
+	"fabrica": {"nome": "Da fábrica sozinha", "ate": "deposito", "tempo": 1785.0, "vendido": 30000.0, "potes": 380}}
 const VACA_PRONTA := Vector3(8, 0, -33)      # perto da venda, onde ela costuma estar nessa altura
 const PRIMEIRAS := 7          # quantas compras são da primeira etapa
 const FUTURO := ["Tanque de peixes", "Lavoura", "Galpão e extratora", "Quadro de vagas", "Refinadora", "Encaixotadora"]
@@ -460,7 +466,7 @@ func usar() -> void:
 			else:
 				e2.usar(alvo)
 		"caminhonete": e2.usar(alvo)
-		"receptor", "deposito":
+		"receptor", "deposito", "curral", "misturador":
 			if ferramenta == "corda":
 				soltar(alvo)
 			else:
@@ -691,8 +697,9 @@ func _parar_vaca() -> void:
 		return
 	if levando != "vaca":
 		var q := _levado().to_local(jogador.position)
-		if absf(q.x) < 1.4 and absf(q.z) < 1.4:
-			jogador.position = _levado().to_global(Vector3(2.0, 0.1, 0))
+		var meio := Linhas.tam(levando) / 2.0 + 0.2
+		if absf(q.x) < meio and absf(q.z) < meio:
+			jogador.position = _levado().to_global(Vector3(meio + 0.6, 0.1, 0))
 		return
 	_anima.play("Armature|Idle")
 	# se o jogador ficou dentro dela, sai para o lado
@@ -702,7 +709,7 @@ func _parar_vaca() -> void:
 
 
 func _levar_vaca() -> void:
-	var p := jogador.position - jogador.global_basis.z * (GALINHEIRO_LONGE if levando == "galinheiro" else VACA_LONGE)
+	var p := jogador.position - jogador.global_basis.z * (GALINHEIRO_LONGE if levando == "galinheiro" else 7.0 if levando == "curral" else VACA_LONGE)
 	_levado().position = Vector3(p.x, 0, p.z)
 	_levado().rotation.y = jogador.rotation.y + _giro_vaca
 
@@ -714,13 +721,13 @@ func _lugar_livre() -> bool:
 		return false
 	var vaca := levando == "vaca"
 	var meio := _curral.to_global(_curral_meio) if vaca else p
-	var largo := _curral_largo if vaca else 4.2 if levando == "galinheiro" else 2.4
+	var largo := _curral_largo if vaca else 4.2 if levando == "galinheiro" else Linhas.tam(levando)
 	if linhas.tapa(meio, largo, levando):
 		return false
 	for q: Vector3 in [VENDA + Vector3(0, 0, 2.4), FOGAO + Vector3(-0.3, 0, 1.9)] + e2.frentes(levando != "galinheiro"):
 		if Vector2(meio.x - q.x, meio.z - q.z).length() < 2.3 + largo / 2.0:
 			return false
-	return vago(_levado().global_transform.translated_local(_curral_meio if vaca else Vector3.ZERO), Vector3(largo, 1.4, 3.4 if vaca else 4.0 if levando == "galinheiro" else 3.4))
+	return vago(_levado().global_transform.translated_local(_curral_meio if vaca else Vector3.ZERO), Vector3(largo, 1.4, 3.4 if vaca else 4.0 if levando == "galinheiro" else Linhas.tam(levando) + 1.0))
 
 
 ## Uma caixa deste tamanho cabe aqui, sem encostar em construção nem na vaca parada?
@@ -742,6 +749,8 @@ func liberado(c: Dictionary) -> bool:
 
 ## A primeira que falta, para a tela dizer o que buscar.
 func proxima() -> Dictionary:
+	if tem.has("fabrica"):      # a partir daqui quem manda é o gargalo
+		return linhas.sugestao()
 	for c: Dictionary in COMPRAS:
 		if not tem.has(c.id) and liberado(c):
 			return c
@@ -750,13 +759,15 @@ func proxima() -> Dictionary:
 
 ## Onde se compra: vazio é na venda.
 static func lugar_de(c: Dictionary) -> String:
-	return {"fogao": "na cozinha", "galinheiro": "no galinheiro"}.get(c.get("onde", ""), "")
+	return {"fogao": "na cozinha", "galinheiro": "no galinheiro", "caminhonete": "na caminhonete", "curral": "no curral"}.get(c.get("onde", ""), "")
 
 
 ## A próxima melhoria da máquina que está na frente do jogador.
 func melhoria_aqui() -> Dictionary:
 	if not loja_aberta or movendo or alvo == "":
 		return {}
+	if alvo == "curral":
+		return linhas.mais_uma()
 	for c: Dictionary in COMPRAS:
 		if c.get("onde", "") == alvo and not tem.has(c.id) and liberado(c):
 			return c
@@ -779,6 +790,8 @@ func _segurar(dt: float) -> void:
 
 
 func comprar(id: String) -> bool:
+	if id == "mais_vaca":
+		return linhas.comprar_vaca()
 	var c: Dictionary = COMPRAS.filter(func(x: Dictionary) -> bool: return x.id == id)[0]
 	if not loja_aberta or tem.has(id) or not liberado(c) or dinheiro < c.preco:
 		return false
@@ -808,7 +821,7 @@ func comprar(id: String) -> bool:
 		"misturador2":
 			_panela.scale = Vector3.ONE * 1.22
 			e2.comprar(id)
-		"receptor", "deposito": linhas.comprar(id)
+		"receptor", "deposito", "curral", "misturador": linhas.comprar(id)
 		_: e2.comprar(id)
 	_mostrar_carga()
 	relatorio()
@@ -840,8 +853,16 @@ func partir_de(id: String) -> void:
 	for c: Dictionary in COMPRAS:
 		dinheiro = c.preco
 		comprar(c.id)
-		if c.id == id:
+		if c.id == PARTIDAS[id].get("ate", id):
 			break
+	if id == "fabrica":
+		dinheiro = 99999.0
+		for par: Array in Linhas.BASE:
+			linhas.ligar("cano" if par in Linhas.LIGA.cano else "esteira", par[0], par[1])
+		linhas.metros = 0
+		linhas.leite = 60.0
+		linhas.ovos = 12
+		tem["fabrica"] = true
 	ingrediente = "ovo"
 	diamantes = 0
 	dinheiro = 0.0
@@ -977,7 +998,7 @@ func _mirar() -> void:
 	for o: Array in [["vaca", vaca_em(Vector3(0, 0.7, 0.2))], ["venda", VENDA + Vector3(0, 1.1, 0.6)], ["fogao", FOGAO + Vector3(-0.3, 0.9, 0)]] + e2.alvos() + linhas.alvos():
 		var p: Vector3 = o[1]
 		var v := p - camera.global_position
-		if Vector2(v.x, v.z).length() > (ALCANCE + 1.0 if o[0] in ["venda", "galinheiro", "caminhonete", "receptor", "deposito"] else ALCANCE):
+		if Vector2(v.x, v.z).length() > (ALCANCE + 1.0 if o[0] in ["venda", "galinheiro", "caminhonete", "receptor", "deposito", "curral", "misturador"] else ALCANCE):
 			continue
 		var reto := frente.dot(v.normalized())
 		if reto > melhor:
@@ -1142,7 +1163,7 @@ func relatorio() -> String:
 	for d in diario:
 		var a: Array = COMPRAS.filter(func(c: Dictionary) -> bool: return c.id == d.id)
 		t += "%s  %s%s\n" % [relogio(d.t), d.nome, "   (alvo %s)" % relogio(a[0].alvo * 60.0) if a else ""]
-	t += "\nTempo: %s\nParado: %s\nJogando: %s\nVendido: %s\nCliques: %d\nViagens: %d\nAndou: %d m\nPotes: %d\nCom ovo: %d\nEntregas: %d\nVaca em: %d, %d (capim +%d%%)\nGalinheiro mudou: %d\nLigações: %d de 4, %d m\n" % [relogio(tempo), relogio(ocioso), relogio(tempo - ocioso), Dados.dinheiro(vendido), apertadas, viagens, metros, potes_feitos, e2.ovos_usados, e2.entregas, roundi(vaca_em().x), roundi(vaca_em().z), roundi(e2.capim_em(vaca_em()) * 100.0), e2.mudou, linhas.ligadas(), linhas.metros]
+	t += "\nTempo: %s\nParado: %s\nJogando: %s\nVendido: %s\nCliques: %d\nViagens: %d\nAndou: %d m\nPotes: %d\nCom ovo: %d\nEntregas: %d\nVaca em: %d, %d (capim +%d%%)\nGalinheiro mudou: %d\nLigações: %d, %d m\nPotes por minuto: %s\n" % [relogio(tempo), relogio(ocioso), relogio(tempo - ocioso), Dados.dinheiro(vendido), apertadas, viagens, metros, potes_feitos, e2.ovos_usados, e2.entregas, roundi(vaca_em().x), roundi(vaca_em().z), roundi(e2.capim_em(vaca_em()) * 100.0), e2.mudou, linhas.ligadas(), linhas.metros, ", ".join(linhas.taxas().keys().map(func(q: String) -> String: return "%s %d" % [q, roundi(linhas.taxas()[q])]))]
 	if not robo:
 		DirAccess.make_dir_recursive_absolute("user://testes")
 		if not has_meta("arquivo"):

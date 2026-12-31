@@ -3,15 +3,22 @@ extends Node
 
 var j: Prototipo
 var pasta := ""
+var parte := ""              # parte=cresce: só o curral, o segundo misturador e o painel
 
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("pasta="):
 			pasta = a.trim_prefix("pasta=")
+		if a.begins_with("parte="):
+			parte = a.trim_prefix("parte=")
 	j = Prototipo.new()
 	add_child(j)
 	await _fis(10)
+	if parte == "cresce":
+		await _cresce()
+		get_tree().quit()
+		return
 	j.partir_de("envasadora")
 	j.telas.fechar()
 	await _fis(10)
@@ -98,6 +105,54 @@ func _ready() -> void:
 	print("LONGE religar ", li.ligar("cano", "vaca", "receptor"), "|", li.ligar("esteira", "galinheiro", "deposito"), " ligadas ", li.ligadas())
 	await _ver(Vector3(3, 0.1, -8), Vector3(-6, 0.5, -36), "l9_longe")
 	get_tree().quit()
+
+
+func _cresce() -> void:
+	await get_tree().create_timer(0.3).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(pasta.path_join("c0_inicio.jpg"))
+	j.partir_de("fabrica")
+	j.telas.fechar()
+	await _fis(20)
+	var li := j.linhas
+	print("PARTIU ligadas ", li.ligadas(), " base ", li.base(), " taxas ", li.taxas(), " gargalo ", li.gargalo(), " proxima ", j.proxima().nome)
+	await _ver(Vector3(-2, 0.1, -28), Vector3(-7, 0.6, -42), "c1_partida")
+	j.dinheiro = 90000.0
+	j.telas.abrir_loja()
+	await get_tree().create_timer(0.3).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(pasta.path_join("c2_loja.jpg"))
+	j.telas.fechar()
+	print("COMPRA ", j.comprar("curral"), " ", j.comprar("misturador"), " em ", li.pecas.curral.position, " ", li.pecas.misturador.position)
+	await _fis(5)
+	j.pegar("cano")
+	await _ver(Vector3(-8, 0.1, -31), Vector3(-14, 0.8, -37), "c3_misturador")
+	print("LIGAR ", li.ligar("cano", "curral", "receptor"), "|", li.ligar("cano", "receptor", "misturador"), "|", li.ligar("cano", "misturador", "envasadora"), "|", li.ligar("esteira", "deposito", "misturador"), "| faltam ", li.faltam())
+	j.pegar("balde")
+	j.jogador.position = li.pecas.curral.position + Vector3(1.5, 0.1, -4.6)
+	await _mira(j.jogador.position, li.pecas.curral.position + Vector3(0.5, 1.0, -2))
+	print("MIRA ", j.alvo, " ", j.melhoria_aqui())
+	for i in 4:
+		j.comprar("mais_vaca")
+	await _ver(li.pecas.curral.position + Vector3(4, 0.1, -7), li.pecas.curral.position + Vector3(0, 1.3, 0), "c4_curral")
+	await _ver(Vector3(-20, 0.1, -40.5), Vector3(-11, 1.0, -40), "c5_linhas")
+	await _ver(Vector3(-5, 0.1, -39), Vector3(-12, 1.0, -41), "c6_segundo")
+	print("COMPRA ", j.comprar("galinheiro3"), " ", j.comprar("galinheiro4"), " ", j.comprar("caminhonete2"), " taxas ", li.taxas(), " gargalo '", li.gargalo(), "'")
+	await _ver(j.e2.frentes()[0] + Vector3(3, 0.1, -3), j.e2.alvos()[0][1], "c7_galinheiro4")
+	await _ver(Vector3(-9.5, 0.1, -38.5), Vector3(-14, 1.2, -42), "c8_caminhonete")
+	j.soltar("curral")
+	j.jogador.position = Vector3(10, 0.1, 5)
+	j.jogador.rotation.y = PI
+	await _fis(4)
+	print("MUDAR curral ", j.por_vaca(), " faltam ", li.faltam(), " taxa ", li.taxas().Leite, " | ", li.ligar("cano", "curral", "receptor"))
+	Engine.time_scale = 4.0
+	var t := j.tempo
+	while not j.fim and j.tempo - t < 90.0:
+		await _fis(1)
+	Engine.time_scale = 1.0
+	print("FIM ", j.fim, " em ", snappedf(j.tempo - t, 0.1), " s saindo ", li.feitos.size())
+	await get_tree().create_timer(3.0).timeout
+	await _foto("c9_fim")
 
 
 func _process(_dt: float) -> void:
