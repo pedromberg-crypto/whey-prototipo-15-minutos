@@ -669,7 +669,7 @@ func _etiqueta(de: String, t: String) -> Vector2:
 	var achou := Vector2.ZERO
 	var c: Vector2 = j.telas.loja._alvos[de].n.get_global_rect().get_center()
 	for l: Label in j.telas.loja.find_children("*", "Label", true, false):
-		if l.text == t and l.get_parent().get_parent() is PanelContainer and l.get_global_rect().get_center().distance_to(c) < perto:
+		if l.text == t and l.get_global_rect().get_center().distance_to(c) < perto:
 			perto = l.get_global_rect().get_center().distance_to(c)
 			achou = l.get_global_rect().get_center()
 	return achou
@@ -692,10 +692,18 @@ func _leva_ate(p: Vector3) -> void:
 	await _fis(30)
 
 
+## Passa por todas as prateleiras com a tecla S: n máquinas ou prateleiras fechadas, no máximo 5 por tela, todas dentro da tela e nenhuma em cima da outra.
 func _pecas_da_loja(n: int) -> void:
-	for q: String in j.telas.loja._alvos:
-		_confere("na tela: " + q, j.telas.loja._alvos[q].n.size.x > 10.0)
-	_confere("quantas máquinas e tábuas", j.telas.loja._alvos.size() == n, j.telas.loja._alvos.size())
+	var vistas := []
+	var voltas: int = j.telas.loja._tabuas().size()
+	for i in voltas:
+		var a: Dictionary = j.telas.loja._alvos
+		var areas := a.values().map(func(x: Dictionary) -> Rect2: return x.n.get_global_rect())
+		_confere("prateleira %d: até 5, e cabem na tela" % (i + 1), a.size() in range(1, 6) and areas.all(func(r: Rect2) -> bool: return Rect2(Vector2.ZERO, j.telas.loja.size).encloses(r)), a.keys())
+		_confere("prateleira %d: ninguém em cima de ninguém" % (i + 1), areas.all(func(r: Rect2) -> bool: return areas.filter(func(o: Rect2) -> bool: return o.intersects(r)).size() == 1))
+		vistas.append_array(a.keys().filter(func(q: String) -> bool: return q not in vistas))
+		await _aperta(KEY_S)
+	_confere("quantas máquinas e prateleiras fechadas", vistas.size() == n, vistas)
 
 
 ## Partida normal.
@@ -709,7 +717,9 @@ func _loja() -> void:
 	await _foto("q0_comeco_ferramentas")
 	await _aperta(KEY_TAB)
 	await _foto("q0_comeco")
-	_pecas_da_loja(7)
+	await _pecas_da_loja(7)
+	j.telas.loja._escolher("l1")
+	await _foto("q0_fechada")
 	j.telas.fechar()
 	j.partir_de("cento")
 	await _fis(20)
@@ -717,7 +727,11 @@ func _loja() -> void:
 	j.dinheiro = 60000.0
 	j.telas.abrir_loja()
 	await _foto("q1_maquinas")
-	_pecas_da_loja(13)
+	await _pecas_da_loja(13)
+	j.telas.loja._escolher("clavoura")
+	await _foto("q1b_milho")
+	j.telas.loja._escolher("creceptor")
+	await _foto("q1c_fabrica")
 	# constrói pelo teclado
 	j.telas.loja._escolher("clavoura")
 	var antes := j.dinheiro
@@ -850,7 +864,10 @@ func _loja_completa() -> void:
 	var pl := j.planta
 	j.telas.abrir_loja()
 	await _foto("r1_maquinas")
-	_pecas_da_loja(16)
+	await _pecas_da_loja(16)
+	for m: String in ["misturador", "lavoura"]:
+		j.telas.loja._escolher("c" + m)
+		await _foto("r1_" + m)
 	for tipo: String in Maquinas.TIPOS:
 		var x: Dictionary = j.telas.loja.maquina(tipo)
 		_confere("%s: conta as montadas" % x.nome, x.tem == pl.quantas(tipo) and x.tem > 0 and x.mais.pode, "%d, nível %d, %s" % [x.tem, x.nivel, x.faz])

@@ -1,14 +1,15 @@
 class_name LojaProto
 extends Control
-## A loja, "A prateleira": as máquinas ficam nas tábuas da venda. Em cada uma, duas etiquetas: a dourada constrói mais uma, a creme melhora.
-## Escolha do Pedro no pente fino 1, item V1, modelo B. Só desenha e escolhe: preço, ordem e compra são de jogo.gd e maquinas.gd.
-## Tab troca a página; setas ou WASD escolhem; E constrói; R melhora.
+## A loja: uma prateleira por vez, com até 5 máquinas grandes, e as outras prateleiras em abas. A dourada constrói, a creme melhora.
+## Escolha do Pedro em 31/12/2026, modelo B da segunda leva. Só desenha e escolhe: preço, ordem e compra são de jogo.gd e maquinas.gd.
+## Tab troca a página; W e S trocam a prateleira; A e D escolhem; E constrói; R melhora.
 
 const ROSCA := Color("f4ead2")      # o creme das melhorias: o dourado é só de construir
 const MADEIRA := Color("8a5f3a")
 const MADEIRA_ESC := Color("5b3d26")
 const MADEIRA_CLARA := Color("b98a58")
-const ALTO := 216.0
+const CARTAO := Color("12302d")
+const POR_TELA := 5             # cartões que cabem na prateleira
 const SVG := {
 	"casa": '<path d="M12 3 2.5 11h2.7v9.5h13.6V11h2.7z" fill="#fff"/><path d="M12 10.2v7M8.5 13.7h7" stroke="#000" stroke-width="2.4"/>',
 	"mais": '<path d="M12 4v16M4 12h16" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/>',
@@ -19,10 +20,9 @@ const SVG := {
 
 ## A partida normal. Cada tábua: [nome, máquinas, quando chega, compra que abre].
 const PRATELEIRAS := [
-	["Primeiras máquinas", ["misturador", "ordenhadeira", "galinheiro", "caminhonete"], "", ""],
-	["Fábrica", ["envasadora", "receptor", "deposito", "curral"], "Chega depois da ordenhadeira", "ordenhadeira"],
-	["Milho", ["lavoura", "silo", "moinho", "extratora"], "Chega com 120 potes por minuto", "cento"],
-	["Exportação", ["conteiner"], "Chega com $ 21.000 por minuto", "porto"]]
+	["Primeiras máquinas", ["misturador", "ordenhadeira", "galinheiro", "caminhonete", "envasadora"], "", ""],
+	["Fábrica", ["receptor", "deposito", "curral"], "Chega depois da ordenhadeira", "ordenhadeira"],
+	["Milho e exportação", ["lavoura", "silo", "moinho", "extratora", "conteiner"], "Chega com 120 potes por minuto", "cento"]]
 ## mais: as compras que constroem, na ordem. sobe: as que melhoram, com o ganho em %. foto: a de cada nível, ou a de cada compra feita.
 const MAQUINAS := {
 	"misturador": {"nome": "Misturador", "mais": ["panela", "misturador", "misturador3"], "sobe": [["panelao", 200], ["mexedor", 0], ["misturador2", 100], ["turbo", 67]], "foto": ["panela", "panelao", "mexedor", "mexedor", "mexedor"]},
@@ -38,12 +38,12 @@ const MAQUINAS := {
 	"moinho": {"nome": "Moinho de ração", "mais": ["moinho"], "sobe": [], "foto": ["fabrica/moinho_1"]},
 	"extratora": {"nome": "Extratora", "mais": ["extratora"], "sobe": [["prensa2", 67]], "foto": ["fabrica/prensa_1", "fabrica/prensa_2"]},
 	"conteiner": {"nome": "Contêiner", "mais": ["conteiner"], "sobe": [["doca2", 100]], "foto": ["fabrica/conteiner"]}}
-## A fazenda completa: os tipos de Maquinas.TIPOS, quatro por tábua.
+## A fazenda completa: os tipos de Maquinas.TIPOS, até 5 por prateleira.
 const COMPLETA := [
-	["Leite e ovos", ["curral", "receptor", "granja", "organizador"], "", ""],
-	["Whey", ["deposito", "misturador", "refinadora", "envase"], "", ""],
-	["Entrega e peixe", ["encaixotadora", "doca", "tanque", "prensa"], "", ""],
-	["Milho, soja e amendoim", ["lavoura", "silo", "moinho", "extratora"], "", ""]]
+	["Leite e ovos", ["curral", "receptor", "granja", "organizador", "deposito"], "", ""],
+	["Whey e entrega", ["misturador", "refinadora", "envase", "encaixotadora", "doca"], "", ""],
+	["Milho, soja e amendoim", ["lavoura", "silo", "moinho", "extratora"], "", ""],
+	["Peixe", ["tanque", "prensa"], "", ""]]
 ## O tamanho de cada ferramenta na tábua, da menor para a maior.
 const NA_TABUA := {"leite": [0.62, 0.78, 0.92, 1.0], "potes": [0.66, 0.84, 0.92, 1.12], "ovos": [0.62, 0.84, 0.96, 1.12]}
 const FAMILIA := ["leite", "potes", "ovos"]
@@ -57,8 +57,6 @@ var sel := ""                 # c + máquina, f + família, v + o que melhora em
 var recado := ""
 var _alvos := {}              # chave: {n: Control, e: Callable, r: Callable}
 var _cena: Control
-var _rolo := 0.0
-var _segue := true            # a rolagem vai até o que está escolhido
 
 
 func _ready() -> void:
@@ -143,7 +141,7 @@ func _da_partida(m: String) -> Dictionary:
 ## Uma compra de hoje, do jeito que a etiqueta mostra.
 func _compra(id: String) -> Dictionary:
 	var c := Prototipo.compra(id)
-	return {"id": id, "preco": jogo.preco(c), "pode": jogo.liberado(c) and _aparece(id), "texto": "", "diz": c.nome + ". " + c.diz}
+	return {"id": id, "preco": jogo.preco(c), "pode": jogo.liberado(c) and _aparece(id), "texto": "", "nome": c.nome, "diz": c.nome + ". " + c.diz}
 
 
 func _falta(id: String) -> String:
@@ -185,9 +183,9 @@ func _da_completa(tipo: String) -> Dictionary:
 	var n: int = pl.fichas[q].nivel if q else 1
 	var d := {"nome": x.nome, "tem": pl.quantas(tipo), "guardadas": jogo.guardados.count(tipo + "#"), "nivel": n, "niveis": Maquinas.NIVEIS, "menor": pl.quantas(tipo) > 1, "sobe": {}, "espera": "",
 		"foto": "pecas/caminhao_%d" % n if tipo == "doca" else Maquinas.modelo(tipo, n), "faz": pl.faz(tipo, n)}
-	d.mais = {"id": tipo + "#", "preco": 0.0, "pode": true, "texto": "", "diz": "Construir mais um: %s" % x.nome.to_lower()}
+	d.mais = {"id": tipo + "#", "preco": 0.0, "pode": true, "texto": "", "nome": "", "diz": "Construir mais um: %s" % x.nome.to_lower()}
 	if q and n < Maquinas.NIVEIS:
-		d.sobe = {"id": "sobe", "preco": 0.0, "pode": true, "texto": "+%d%%" % pl.ganho(tipo, n), "diz": "Nível %d: %s" % [n + 1, pl.faz(tipo, n + 1)] + (", na de menor nível" if d.menor else "")}
+		d.sobe = {"id": "sobe", "preco": 0.0, "pode": true, "texto": "+%d%%" % pl.ganho(tipo, n), "nome": "", "diz": "Nível %d: %s" % [n + 1, pl.faz(tipo, n + 1)] + (", na de menor nível" if d.menor else "")}
 	return d
 
 
@@ -255,6 +253,11 @@ func desenhar() -> void:
 	_cena.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_cena)
 	_cena.size = size
+	var fundo := ColorRect.new()      # quase liso: a venda desfocada disputava com as máquinas
+	fundo.color = Color(Campo.BREU, 0.78)
+	fundo.mouse_filter = MOUSE_FILTER_IGNORE
+	_cena.add_child(fundo)
+	fundo.size = size
 	_tx(_cena, "Venda", 52, Vector2(48, 26), Campo.CLARO, 800)
 	var h := Campo.linha(_cena, 10)
 	h.position = Vector2(size.x - 170, 40)
@@ -266,8 +269,9 @@ func desenhar() -> void:
 		_maquinas()
 	else:
 		_ferramentas()
-	if recado:
-		_tx(_cena, recado, 18, Vector2(_x_do_pe(), size.y - 110), Campo.OURO_LETRA, 700)
+	var diz := recado if recado else _explica()
+	if diz:
+		_tx(_cena, diz, 18, Vector2(_x_do_pe(), size.y - 66), Campo.OURO_LETRA if recado else Campo.FRACO, 700 if recado else 600)
 
 
 func _tx(pai: Node, t: String, tam: int, pos: Vector2, cor := Campo.CLARO, peso := 600, largura := 0.0, lado := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -352,62 +356,7 @@ func _escolher(chave: String, outra := false) -> void:
 	if outra:
 		recado = ""
 	sel = chave
-	_segue = true
 	desenhar()
-
-
-## Etiqueta de preço. Dourada com o mais: constrói. Creme com a seta: melhora. Só o contorno: falta dinheiro. Com cadeado: falta outra compra.
-func _preco(pai: Node, pos: Vector2, tipo: String, texto: String, x: Dictionary, faz: Callable) -> Control:
-	var da: bool = x.pode and jogo.dinheiro >= x.preco
-	var b := PanelContainer.new()
-	var s := StyleBoxFlat.new()
-	s.bg_color = (Campo.OURO if tipo == "mais" else ROSCA) if da else Color(Campo.BREU, 0.55)
-	s.border_color = Color(Campo.FRACO, 0.55)
-	s.set_border_width_all(0 if da else 2)
-	s.set_corner_radius_all(7)
-	s.content_margin_left = 10
-	s.content_margin_right = 11
-	s.content_margin_top = 4
-	s.content_margin_bottom = 5
-	b.add_theme_stylebox_override("panel", s)
-	b.position = pos
-	pai.add_child(b)
-	var h := Campo.linha(b, 7)
-	var cor := Campo.BREU if da else Campo.FRACO
-	Campo.imagem(h, icones[tipo if x.pode else "cadeado"], Vector2.ONE * 17).modulate = cor
-	if texto:
-		Campo.texto(h, texto, 16, cor, 600, false)
-	Campo.texto(h, "livre" if jogo.livre else Dados.dinheiro(x.preco), 16, cor, 800, false)
-	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	b.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			faz.call_deferred())
-	b.size = b.get_combined_minimum_size()
-	return b
-
-
-## Uma tábua, com a beira clara, e os suportes embaixo.
-func _tabua(c: Control, x: float, y: float, w: float) -> void:
-	for s: float in [0.02, 0.98]:
-		var p := Polygon2D.new()
-		var m := x + w * s
-		p.polygon = [Vector2(m - 9, y + 16), Vector2(m + 9, y + 16), Vector2(m + 4, y + 50), Vector2(m - 4, y + 50)]
-		p.color = MADEIRA_ESC
-		c.add_child(p)
-	var t := Polygon2D.new()
-	t.polygon = [Vector2(x + 14, y - 12), Vector2(x + w - 14, y - 12), Vector2(x + w, y), Vector2(x, y)]
-	t.color = MADEIRA_CLARA
-	c.add_child(t)
-	_caixa(c, Rect2(x, y, w, 17), MADEIRA, 0)
-	_caixa(c, Rect2(x, y + 14, w, 5), MADEIRA_ESC, 0)
-
-
-func _luz(c: Control, r: Rect2) -> void:
-	_caixa(c, r, Color(1, 1, 1, 0.13), 10)
-
-
-func _fio(c: Control, x: float, y: float) -> void:
-	_caixa(c, Rect2(x, y + 12, 2, 16), Color(ROSCA, 0.7), 0)
 
 
 func _paginas() -> void:
@@ -429,231 +378,207 @@ func _paginas() -> void:
 	Campo.tecla(h, "Tab", 14, Campo.FRACO)
 
 
-func _maquinas() -> void:
-	# o que quer dizer cada etiqueta
-	var g := Campo.linha(_cena, 7)
-	for q: Array in [["mais", Campo.OURO, "construir mais um"], ["sobe", ROSCA, "melhorar"]]:
-		var p := _caixa(g, Rect2(0, 0, 26, 24), q[1], 6)
-		p.custom_minimum_size = Vector2(26, 24)
-		_ico(p, q[0], Vector2(5, 4), 16, Campo.BREU)
-		Campo.texto(g, q[2] + ("    " if q[0] == "mais" else ""), 17, Campo.FRACO, 600, false)
-	g.position = Vector2(size.x - 48 - g.get_combined_minimum_size().x, 116)
-	var janela := Control.new()
-	janela.clip_contents = true
-	_cena.add_child(janela)
-	janela.position = Vector2(0, 164)
-	janela.size = Vector2(size.x, size.y - 273)
-	var r := Control.new()
-	janela.add_child(r)
-	r.mouse_filter = MOUSE_FILTER_PASS
-	var ts := _tabuas()
-	r.size = Vector2(size.x, ALTO * ts.size())
-	var fundo := maxf(0.0, r.size.y - janela.size.y)
-	if _segue:
-		for i in ts.size():
-			if sel == "l%d" % i or sel.substr(1) in ts[i][1] and sel[0] == "c":
-				_rolo = clampf(_rolo, (i + 1) * ALTO - janela.size.y, i * ALTO)
-	_segue = false
-	_rolo = clampf(_rolo, 0.0, fundo)
-	r.position.y = -_rolo
-	janela.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			_rolo = clampf(_rolo + (-70 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 70), 0.0, fundo)
-			r.position.y = -_rolo)
-	var w := (size.x - 84) / 4
-	var falta := ""
-	for i in ts.size():
-		var y := i * ALTO + 160
-		if not jogo.livre and not _aberta(ts[i]):
-			_fechada(r, i, y)
-			if falta == "":
-				falta = "%s: %s" % [ts[i][0], ts[i][2].left(1).to_lower() + ts[i][2].substr(1)]
-			continue
-		_tabua(r, 36, y, size.x - 72)
-		for k in ts[i][1].size():
-			_uma(r, ts[i][1][k], 42 + k * w, y, w)
-		_tx(r, "%d. %s" % [i + 1, ts[i][0]], 14, Vector2(58, y - 157), Color(Campo.FRACO, 0.8), 700)
-	if falta and sel[0] != "l":      # a que vem, sempre à vista
-		var h := Campo.linha(_cena, 9)
-		Campo.imagem(h, icones.cadeado, Vector2(20, 20)).modulate = Campo.FRACO
-		Campo.texto(h, "Próxima prateleira. " + falta, 18, Campo.FRACO, 600, false)
-		h.position = Vector2(size.x - 48 - h.get_combined_minimum_size().x, size.y - 46)
-	if sel[0] == "c":
-		_embaixo(sel.substr(1))
-
-
-func _uma(r: Control, m: String, x: float, y: float, w: float) -> void:
-	var q := maquina(m)
-	var esta := sel == "c" + m
-	if esta:
-		_luz(r, Rect2(x + 2, y - 138, w - 8, 190))
-	_alvo(r, "c" + m, Rect2(x, y - 160, w, 170), construir.bind(m), melhorar.bind(m))
-	_pe(r, q.foto, Vector2(x + 92, y - 1), Vector2(160, 128) * (1.07 if esta else 1.0), q.espera != "")
-	_tx(r, q.nome, 20, Vector2(x + 184, y - 118), Campo.CLARO if q.espera == "" else Campo.FRACO, 700)
-	if q.espera:
-		_ico(r, "cadeado", Vector2(x + 184, y - 86), 18, Campo.FRACO)
-		_tx(r, q.espera, 16, Vector2(x + 208, y - 88), Campo.FRACO, 600, w - 220)
-	else:
-		_tx(r, q.faz, 16, Vector2(x + 184, y - 90), Campo.CLARO, 600, w - 190)
-		var duas: bool = _linhas_de(q.faz, w - 190) > 1
-		if q.tem or q.guardadas:
-			var h := Campo.linha(r, 6)
-			h.position = Vector2(x + 184, y - (45 if duas else 63))
-			if q.tem:
-				Campo.texto(h, "você tem %d" % q.tem, 16, Campo.OURO_LETRA, 700, false)
-			if q.guardadas:
-				Campo.imagem(h, icones.caixa, Vector2(17, 17)).modulate = Campo.OURO_LETRA
-				Campo.texto(h, str(q.guardadas) if q.tem else "%d %s" % [q.guardadas, "guardado" if q.guardadas == 1 else "guardados"], 16, Campo.OURO_LETRA, 700, false)
-			if q.niveis > 1 and q.tem:      # os níveis: cheio é o que já tem
-				for k in q.niveis:
-					_caixa(r, Rect2(x + 185 + k * 20, y - (22 if duas else 32), 15, 7), ROSCA if k < q.nivel else Color(1, 1, 1, 0.26), 2)
-				if q.menor:
-					_tx(r, "a menor", 14, Vector2(x + 189 + q.niveis * 20, y - (30 if duas else 40)), Campo.FRACO)
-	if q.mais:
-		_fio(r, x + 40, y)
-		_preco(r, Vector2(x + 14, y + 24), "mais", "", q.mais, construir.bind(m))
-	if q.sobe:
-		_fio(r, x + 210, y)
-		_preco(r, Vector2(x + 154, y + 24), "sobe", q.sobe.texto, q.sobe, melhorar.bind(m))
-	elif q.tem and q.niveis > 1:
-		_ico(r, "feito", Vector2(x + 160, y + 31), 16, Campo.VERDE)
-		_tx(r, "nível máximo", 16, Vector2(x + 182, y + 28), Campo.VERDE, 700)
-
-
-static func _linhas_de(t: String, w: float) -> int:
-	return ceili(Campo.fonte(600).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x / w)
-
-
-## No pé da tela, o que cada tecla faz com a máquina escolhida.
-func _embaixo(m: String) -> void:
-	var q := maquina(m)
-	var v := Campo.coluna(_cena, 2)
-	v.position = Vector2(_x_do_pe(), size.y - 82)
-	for t: Array in [["E", q.mais], ["R", q.sobe]]:
-		if t[1].is_empty():
-			continue
-		var falta: float = t[1].preco - jogo.dinheiro
-		var h := Campo.linha(v, 10)
-		Campo.tecla(h, t[0], 15, Campo.CLARO if t[1].pode and falta <= 0.0 else Campo.FRACO)
-		Campo.texto(h, t[1].diz + (". " + _falta(t[1].id) if not t[1].pode else ". Faltam %s" % Dados.dinheiro(ceilf(falta)) if falta > 0.0 else ""), 18, Campo.CLARO, 600, false)
-	if v.get_child_count() == 0:
-		Campo.texto(v, "%s: nada para comprar aqui agora" % q.nome, 18, Campo.FRACO, 600, false)
-
-
-## A prateleira fechada: um pano por cima do que vem.
-func _fechada(r: Control, i: int, y: float) -> void:
-	var t: Array = PRATELEIRAS[i]
-	var w := size.x - 72
-	if sel == "l%d" % i:
-		_luz(r, Rect2(30, y - 158, w + 12, 200))
-	_tabua(r, 36, y, w)
-	for k in t[1].size():
-		_pe(r, MAQUINAS[t[1][k]].foto[0], Vector2(348 + (k - (t[1].size() - 1) / 2.0) * 145, y - 1), Vector2(140 if t[1].size() > 1 else 330, 104), true)
-	var cores := [Color("a4532f"), Color("efe6d2")]
-	var n := 22
-	var pw := 600.0 / n
-	for k in n:      # o pano listrado da venda, preso na tábua de cima
-		var p := Polygon2D.new()
-		var x := 48 + k * pw
-		var h1 := 44 + 8 * sin(k * 0.9)
-		var h2 := 44 + 8 * sin((k + 1) * 0.9)
-		p.polygon = [Vector2(x, y - 144), Vector2(x + pw, y - 144), Vector2(x + pw, y - 144 + h2), Vector2(x + pw / 2, y - 136 + (h1 + h2) / 2), Vector2(x, y - 144 + h1)]
-		p.color = cores[k % 2].darkened(0.12 * (k % 3))
-		r.add_child(p)
-	_ico(r, "cadeado", Vector2(690, y - 122), 38, Campo.CLARO)
-	_tx(r, "%d. %s" % [i + 1, t[0]], 30, Vector2(744, y - 126), Campo.CLARO, 800)
-	_tx(r, "Traz: " + ", ".join(t[1].map(func(m: String) -> String: return MAQUINAS[m].nome.to_lower())), 18, Vector2(690, y - 80))
-	var foi: float = {"cento": jogo.linhas.feitos.size() / Linhas.META_2, "porto": jogo.milho.valor() / Milho.META if jogo.tem.has("cento") else 0.0}.get(t[3], -1.0) if jogo.tem.has("fabrica") else -1.0
-	if foi >= 0.0:
-		_caixa(r, Rect2(690, y - 44, 420, 12), Color(1, 1, 1, 0.2), 6)
-		_caixa(r, Rect2(690, y - 44, clampf(420 * foi, 12, 420), 12), Campo.OURO, 6)
-	_tx(r, t[2], 18, Vector2(1126 if foi >= 0.0 else 690, y - 51), Campo.OURO_LETRA, 700)
-	_alvo(r, "l%d" % i, Rect2(36, y - 160, w, 200))
-
-
 ## À direita do dinheiro.
 func _x_do_pe() -> float:
 	return 400.0 if jogo.livre else 330.0
 
 
-func _ferramentas() -> void:
-	var w := 1130.0
-	for i in 3:
-		var f: String = FAMILIA[i]
-		var x: Dictionary = Prototipo.FAMILIAS[f]
-		var y := 336.0 + i * 222
-		var n := jogo.nivel_de(f)
-		var pede: String = Prototipo.FERRAMENTAS.filter(func(q: Dictionary) -> bool: return q.id == f)[0].pede
-		var tem := pede == "" or jogo.tem.has(pede) or jogo.livre
-		if sel == "f" + f:
-			_luz(_cena, Rect2(30, y - 160, w + 12, 212))
-		_tabua(_cena, 36, y, w)
-		_tx(_cena, x.nome, 24, Vector2(56, y - 92), Campo.CLARO, 800)
-		_tx(_cena, "leva %d %s" % [x.v[n][1], x.un] if tem else "chega com: " + Prototipo.compra(pede).nome.to_lower(), 16, Vector2(56, y - 60), Campo.OURO_LETRA if tem else Campo.FRACO, 700, 130.0)
-		_alvo(_cena, "f" + f, Rect2(36, y - 160, w, 178), evoluir.bind(f))
-		for k in 4:
-			var m := 310.0 + k * 236
-			var r := _pe(_cena, x.v[k][2] if x.v[k][2] in ["balde", "carrinho"] else "inicio/" + x.v[k][2], Vector2(m, y - 1), Vector2(150, 124) * NA_TABUA[f][k], k > n + 1 or not tem)
-			if k < n:
-				r.modulate.a = 0.5
-			if k:
-				var s := _ico(_cena, "sobe", Vector2(m - 130, y - 62), 20, ROSCA if k <= n + 1 and tem else Color(1, 1, 1, 0.3))
-				s.pivot_offset = Vector2(10, 10)
-				s.rotation = PI / 2
-			if k == n and tem:
-				_fio(_cena, m - 1, y)
-				var e := Campo.texto(_cena, "em uso", 16, Campo.BREU, 800, false)
-				var b := StyleBoxFlat.new()
-				b.bg_color = Campo.VERDE
-				b.set_corner_radius_all(7)
-				b.content_margin_left = 12
-				b.content_margin_right = 12
-				b.content_margin_top = 3
-				b.content_margin_bottom = 4
-				e.add_theme_stylebox_override("normal", b)
-				e.position = Vector2(m - 38, y + 24)
-			elif k == n + 1 and tem:
-				_fio(_cena, m - 1, y)
-				var c := _proxima_de(f)
-				var b := _preco(_cena, Vector2(m, y + 24), "mais", "leva %d" % x.v[k][1], c, evoluir.bind(f))
-				b.position.x = m - b.size.x / 2
-			else:
-				_tx(_cena, "já teve" if k < n else "%d %s" % [x.v[k][1], x.un], 15, Vector2(m - 100, y + 26), Color(Campo.FRACO, 0.8), 600, 200, HORIZONTAL_ALIGNMENT_CENTER)
-	# o que melhora em você fica em um quadro, fora das prateleiras
-	_caixa(_cena, Rect2(1216, 178, 386, 594), Color(MADEIRA_ESC, 0.55), 4, MADEIRA, 9)
-	_tx(_cena, "Melhora em você", 22, Vector2(1246, 200), Campo.CLARO, 800)
-	for i in 2:
-		var id: String = VOCE[i]
-		var x := Prototipo.compra(id)
-		var y := 244.0 + i * 262
-		if sel == "v" + id:
-			_luz(_cena, Rect2(1230, y - 2, 358, 254))
-		_alvo(_cena, "v" + id, Rect2(1230, y, 358, 250), aprender.bind(id))
-		_pe(_cena, id, Vector2(1310, y + 128), Vector2(116, 116))
-		_tx(_cena, x.nome, 20, Vector2(1384, y + 44), Campo.CLARO, 700, 200)
-		_tx(_cena, x.diz, 16, Vector2(1250, y + 144), Campo.CLARO, 600, 320)
-		if jogo.comprado(id):
-			_ico(_cena, "feito", Vector2(1250, y + 207), 18, Campo.VERDE)
-			_tx(_cena, "você já tem", 17, Vector2(1274, y + 203), Campo.VERDE, 700)
-		else:
-			_preco(_cena, Vector2(1250, y + 200), "mais", "", _compra(id), aprender.bind(id))
-	_pe_da_ferramenta()
-
-
-func _pe_da_ferramenta() -> void:
+## O que a escolhida ganha, por extenso. Só dela, ao lado do dinheiro.
+func _explica() -> String:
 	var x := {}
-	if sel[0] == "f":
-		var pede: String = Prototipo.FERRAMENTAS.filter(func(q: Dictionary) -> bool: return q.id == sel.substr(1))[0].pede
-		x = _proxima_de(sel.substr(1)) if pede == "" or jogo.tem.has(pede) or jogo.livre else {}
-	elif not jogo.comprado(sel.substr(1)):
-		x = _compra(sel.substr(1))
-	if x.is_empty():
+	if sel[0] == "c":
+		var q := maquina(sel.substr(1))
+		x = {} if q.espera else q.sobe if q.sobe else q.mais
+	return x.get("diz", "")
+
+
+## As abas das prateleiras, com a tecla que troca.
+func _abas(nomes: Array, esta: int, fechadas: Array, teclas: Array) -> void:
+	var w: float = (size.x - 80 - 12 * (nomes.size() - 1)) / nomes.size()
+	for i in nomes.size():
+		var r := Rect2(40 + i * (w + 12), 178, w, 54)
+		_caixa(_cena, r, ROSCA if i == esta else CARTAO.lightened(0.04), 10)
+		var cor: Color = Campo.BREU if i == esta else Color(Campo.FRACO, 0.75) if fechadas[i] else Campo.CLARO
+		_tx(_cena, nomes[i], 20, r.position + Vector2(0, 12), cor, 700, w, HORIZONTAL_ALIGNMENT_CENTER)
+		if fechadas[i]:
+			_ico(_cena, "cadeado", r.position + Vector2(18, 17), 20, cor)
+		_clica(_cena, r, _abrir.bind(i))
+	var h := Campo.linha(_cena, 8)
+	for k: Array in teclas + [["W", ""], ["S", "outra prateleira"]]:
+		Campo.tecla(h, k[0], 14, Campo.FRACO)
+		if k[1]:
+			Campo.texto(h, k[1] + ("" if k[0] == "S" else "     "), 17, Campo.FRACO, 600, false)
+	h.position = Vector2(size.x - 48 - h.get_combined_minimum_size().x, 120)
+
+
+func _prancha(y: float) -> void:
+	var t := Polygon2D.new()
+	t.polygon = [Vector2(54, y - 12), Vector2(size.x - 54, y - 12), Vector2(size.x - 40, y), Vector2(40, y)]
+	t.color = MADEIRA_CLARA
+	_cena.add_child(t)
+	_caixa(_cena, Rect2(40, y, size.x - 80, 14), MADEIRA, 0)
+	_caixa(_cena, Rect2(40, y + 12, size.x - 80, 5), MADEIRA_ESC, 0)
+
+
+## O lado esquerdo do cartão k, de n. Todos do mesmo tamanho, no meio da prateleira.
+func _x_do_cartao(k: int, n: int) -> float:
+	return size.x / 2.0 + (k - n / 2.0) * _largo()
+
+
+func _largo() -> float:
+	return (size.x - 80) / POR_TELA
+
+
+## A prateleira aberta agora.
+func _aba() -> int:
+	if pagina == 1:
+		return 3 if sel[0] == "v" else FAMILIA.find(sel.substr(1))
+	var ts := _tabuas()
+	for i in ts.size():
+		if sel == "l%d" % i or sel[0] == "c" and sel.substr(1) in ts[i][1]:
+			return i
+	return 0
+
+
+func _livre(i: int) -> bool:
+	return jogo.livre or _aberta(_tabuas()[i])
+
+
+func _maquinas() -> void:
+	var ts := _tabuas()
+	var i := _aba()
+	_abas(ts.map(func(t: Array) -> String: return t[0]), i, range(ts.size()).map(func(k: int) -> bool: return not _livre(k)), [["E", "construir"], ["R", "melhorar"]])
+	_prancha(520)
+	var l: Array = ts[i][1]
+	if _livre(i):
+		for k in l.size():
+			_cartao(l[k], _x_do_cartao(k, l.size()))
 		return
-	var h := Campo.linha(_cena, 10)
-	h.position = Vector2(_x_do_pe(), size.y - 58)
+	sel = "l%d" % i
+	var w := _largo()
+	for k in l.size():
+		_pe(_cena, MAQUINAS[l[k]].foto[0], Vector2(_x_do_cartao(k, l.size()) + w / 2, 520), Vector2(250, 220), true)
+		_tx(_cena, MAQUINAS[l[k]].nome, 22, Vector2(_x_do_cartao(k, l.size()), 566), Campo.FRACO, 700, w, HORIZONTAL_ALIGNMENT_CENTER)
+	_ico(_cena, "cadeado", Vector2(size.x / 2 - 20, 640), 40, Campo.OURO_LETRA)
+	_tx(_cena, ts[i][2], 26, Vector2(0, 696), Campo.OURO_LETRA, 800, size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	_alvo(_cena, sel, Rect2(40, 250, size.x - 80, 520))
+
+
+func _cartao(m: String, x: float) -> void:
+	var q := maquina(m)
+	var w := _largo()
+	if sel == "c" + m:
+		_caixa(_cena, Rect2(x + 4, 246, w - 8, 578), Color(1, 1, 1, 0.09), 14)
+	_alvo(_cena, "c" + m, Rect2(x + 4, 246, w - 8, 578), construir.bind(m), melhorar.bind(m))
+	_pe(_cena, q.foto, Vector2(x + w / 2, 520), Vector2(262, 236), q.espera != "")
+	_tx(_cena, q.nome, 23, Vector2(x + 20, 556), Campo.CLARO, 800)
+	if q.espera:
+		_ico(_cena, "cadeado", Vector2(x + 20, 598), 20, Campo.OURO_LETRA)
+		_tx(_cena, q.espera, 17, Vector2(x + 48, 596), Campo.OURO_LETRA, 700, w - 68)
+		return
+	_tx(_cena, q.faz, 17, Vector2(x + 20, 590))
+	var tem: Array[String] = []
+	if q.tem:
+		tem.append("você tem %d" % q.tem)
+	if q.guardadas:
+		tem.append("%d para pôr no lugar" % q.guardadas)
+	if q.tem and q.niveis > 1:
+		tem.append(("a menor no nível %d de %d" if q.menor else "nível %d de %d") % [q.nivel, q.niveis])
+	_tx(_cena, ", ".join(tem) if tem else "você ainda não tem", 15, Vector2(x + 20, 616), Campo.FRACO, 600, w - 36)
+	var y := 668.0
+	if q.mais:
+		_botao(_cena, Rect2(x + 14, y, w - 28, 62), "mais", "Construir", "", q.mais, construir.bind(m))
+		y += 74
+	if q.sobe:
+		_botao(_cena, Rect2(x + 14, y, w - 28, 62), "sobe", "Melhorar", q.sobe.texto if q.sobe.texto else q.sobe.nome, q.sobe, melhorar.bind(m))
+	elif q.tem and q.niveis > 1:
+		_ico(_cena, "feito", Vector2(x + 22, y + 18), 20, Campo.VERDE)
+		_tx(_cena, "nível máximo", 17, Vector2(x + 50, y + 14), Campo.VERDE, 700)
+
+
+## Botão de comprar. Cheio: dá para comprar. Apagado: falta dinheiro, ou outra compra antes, e diz qual.
+func _botao(pai: Node, r: Rect2, tipo: String, titulo: String, sub: String, x: Dictionary, faz: Callable) -> void:
 	var falta: float = x.preco - jogo.dinheiro
-	Campo.tecla(h, "E", 15, Campo.CLARO if x.pode and falta <= 0.0 else Campo.FRACO)
-	Campo.texto(h, x.diz + (". " + _falta(x.id) if not x.pode else ". Faltam %s" % Dados.dinheiro(ceilf(falta)) if falta > 0.0 else ""), 18, Campo.CLARO, 600, false)
+	var da: bool = x.pode and falta <= 0.0
+	if not x.pode:
+		sub = _falta(x.id)
+	elif not da:
+		sub = "faltam " + Dados.dinheiro(ceilf(falta))
+	var cor := Campo.BREU if da else Campo.FRACO
+	_caixa(pai, r, (Campo.OURO if tipo == "mais" else ROSCA) if da else CARTAO.lightened(0.05), 10, Color(0, 0, 0, 0) if da else Color(Campo.FRACO, 0.35))
+	var meio := r.position.y + r.size.y / 2.0
+	_ico(pai, tipo if x.pode else "cadeado", Vector2(r.position.x + 14, meio - 11), 22, cor)
+	var y := meio - (26 if sub else 14)
+	_tx(pai, titulo, 19, Vector2(r.position.x + 46, y), cor, 800)
+	_tx(pai, "livre" if jogo.livre else Dados.dinheiro(x.preco), 19, Vector2(r.end.x - 134, y), cor, 800, 120, HORIZONTAL_ALIGNMENT_RIGHT)
+	if sub:
+		var l := _tx(pai, sub, 14, Vector2(r.position.x + 46, meio + 2), cor)
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.size.x = r.size.x - 58
+	_clica(pai, r, faz)
+
+
+func _ferramentas() -> void:
+	var i := _aba()
+	var fechadas := FAMILIA.map(func(f: String) -> bool: return not _tem_familia(f)) + [false]
+	_abas(["Leite", "Potes", "Ovos", "Você"], i, fechadas, [["E", "comprar"]])
+	_prancha(520)
+	var w := _largo()
+	if i == 3:
+		for k in VOCE.size():
+			var id: String = VOCE[k]
+			var c := Prototipo.compra(id)
+			var x := _x_do_cartao(k, VOCE.size())
+			if sel == "v" + id:
+				_caixa(_cena, Rect2(x + 4, 246, w - 8, 578), Color(1, 1, 1, 0.09), 14)
+			_alvo(_cena, "v" + id, Rect2(x + 4, 246, w - 8, 578), aprender.bind(id))
+			_pe(_cena, id, Vector2(x + w / 2, 512), Vector2(230, 230))
+			_tx(_cena, c.nome, 23, Vector2(x + 20, 556), Campo.CLARO, 800)
+			_tx(_cena, c.diz, 17, Vector2(x + 20, 590), Campo.CLARO, 600, w - 36)
+			if jogo.comprado(id):
+				_estado(x, "você já tem")
+			else:
+				_botao(_cena, Rect2(x + 14, 668, w - 28, 62), "mais", "Comprar", "", _compra(id), aprender.bind(id))
+		return
+	var f: String = FAMILIA[i]
+	var v: Array = Prototipo.FAMILIAS[f].v
+	var n := jogo.nivel_de(f)
+	_alvo(_cena, "f" + f, Rect2(40, 246, size.x - 80, 578), evoluir.bind(f))
+	for k in v.size():
+		var x := _x_do_cartao(k, v.size())
+		var perto: bool = k in [n, n + 1] and not fechadas[i]
+		if k == n + 1 and perto:
+			_caixa(_cena, Rect2(x + 4, 246, w - 8, 578), Color(1, 1, 1, 0.09), 14)
+		var r := _pe(_cena, v[k][2] if v[k][2] in ["balde", "carrinho"] else "inicio/" + v[k][2], Vector2(x + w / 2, 520), Vector2(230, 210) * NA_TABUA[f][k], k > n + 1 or fechadas[i])
+		if k < n:
+			r.modulate.a = 0.4
+		_tx(_cena, v[k][0], 21, Vector2(x + 20, 556), Campo.CLARO if perto else Campo.FRACO, 800)
+		_tx(_cena, "leva %d %s" % [v[k][1], Prototipo.FAMILIAS[f].un], 17, Vector2(x + 20, 590), Campo.CLARO if perto else Campo.FRACO)
+		if fechadas[i]:
+			continue
+		if k == n:
+			_estado(x, "em uso")
+		elif k == n + 1:
+			_botao(_cena, Rect2(x + 14, 668, w - 28, 62), "mais", "Comprar", "", _proxima_de(f), evoluir.bind(f))
+		elif k < n:
+			_tx(_cena, "já teve", 17, Vector2(x + 20, 682), Campo.FRACO)
+	if fechadas[i]:
+		_ico(_cena, "cadeado", Vector2(size.x / 2 - 20, 650), 40, Campo.OURO_LETRA)
+		_tx(_cena, "Chega com: " + Prototipo.compra(_pede_familia(f)).nome.to_lower(), 26, Vector2(0, 706), Campo.OURO_LETRA, 800, size.x, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _estado(x: float, t: String) -> void:
+	_ico(_cena, "feito", Vector2(x + 22, 686), 20, Campo.VERDE)
+	_tx(_cena, t, 18, Vector2(x + 50, 682), Campo.VERDE, 700)
+
+
+func _pede_familia(f: String) -> String:
+	return Prototipo.FERRAMENTAS.filter(func(q: Dictionary) -> bool: return q.id == f)[0].pede
+
+
+func _tem_familia(f: String) -> bool:
+	return jogo.livre or _pede_familia(f) == "" or jogo.tem.has(_pede_familia(f))
 
 
 # ------------------------------------------------------------------ teclado
@@ -680,23 +605,28 @@ func _ir(p: int) -> void:
 	_escolher(["c" + _tabuas()[0][1][0], "fleite"][pagina], true)
 
 
+## Troca de prateleira. fim: entra pela última máquina, quando se vem da direita.
+func _abrir(i: int, fim := false) -> void:
+	var de := -1 if fim else 0
+	if pagina == 1:
+		i = posmod(i, 4)
+		_escolher("v" + VOCE[de] if i == 3 else "f" + FAMILIA[i], true)
+	else:
+		i = posmod(i, _tabuas().size())
+		_escolher("c" + _tabuas()[i][1][de] if _livre(i) else "l%d" % i, true)
+
+
 func _andar(d: Vector2) -> void:
-	if not _alvos.has(sel):
+	var i := _aba()
+	if d.y:
+		_abrir(i + int(d.y))
 		return
-	var de: Vector2 = _alvos[sel].n.get_global_rect().get_center()
-	var melhor := ""
-	var menor := INF
-	for q: String in _alvos:
-		var v: Vector2 = _alvos[q].n.get_global_rect().get_center() - de
-		var frente := v.dot(d)
-		var lado := absf(v.dot(d.orthogonal()))
-		if q != sel and frente > 4.0 and lado < frente * 2.5 + 40.0 and frente + lado * 2.0 < menor:
-			menor = frente + lado * 2.0
-			melhor = q
-	if melhor:
-		_escolher(melhor, true)
-	elif d.x:
-		_ir(pagina + int(d.x))
+	var l: Array = VOCE if sel[0] == "v" else _tabuas()[i][1] if sel[0] == "c" else []
+	var k := l.find(sel.substr(1)) + int(d.x)
+	if l and k >= 0 and k < l.size():
+		_escolher(sel[0] + l[k], true)
+	else:
+		_abrir(i + int(d.x), d.x < 0)
 
 
 ## Todos os modelos que a loja mostra, para icones.gd tirar as fotos.

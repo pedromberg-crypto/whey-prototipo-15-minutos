@@ -50,7 +50,7 @@ Item novo entra com o teste dele. Se for uma etapa nova, crie também um ponto d
 | `prototipo/maquinas.gd` | As construções numeradas (`misturador#3`): níveis, estoque, limite, equipe, habilidades e a conta prevista |
 | `prototipo/completa.gd` | A fazenda completa, com 8 linhas de produção |
 | `prototipo/telas.gd` | O que aparece na tela durante o jogo |
-| `prototipo/loja.gd` | A loja, "A prateleira": páginas Máquinas e Ferramentas. As fotos vêm de `icones.tscn -- so=loja` |
+| `prototipo/loja.gd` | A loja: uma prateleira por vez, com até 5 máquinas (`POR_TELA`), e páginas Máquinas e Ferramentas. As fotos vêm de `icones.tscn -- so=loja` |
 | `prototipo/painel_mao.gd` | A lista das 8 ferramentas e o que está na mão |
 | `prototipo/previa_mudar.gd` | A prévia das linhas quando uma construção muda de lugar. A conta é de `linhas.gd` (`comecar`, `avancar`, `aplicar`) |
 | `producao/3d/FABRICA.md` | Os modelos: medidas, bocas e partes que se mexem |
@@ -64,7 +64,7 @@ Item novo entra com o teste dele. Se for uma etapa nova, crie também um ponto d
 **Pronto, esperando o Pedro jogar:**
 
 - A fazenda completa (botão na tela inicial), com dinheiro livre: 8 linhas, níveis 1 a 5 em todas as máquinas, refinadora, encaixotadora, organizador de ovos, soja, amendoim, peixes, equipe (tecla J) e 12 habilidades (tecla K). Na partida normal nada disso entrou ainda.
-- O pente fino 1 inteiro, V1 a V5, na partida normal e na fazenda completa: a loja "A prateleira", as ferramentas de 4 níveis, a mão livre com as 8 teclas e a prévia de mudar construção com as linhas junto. Ver `producao/pente-fino-1/LIGAR.md`.
+- O pente fino 1 inteiro, V1 a V5, na partida normal e na fazenda completa: a loja, uma prateleira por vez, as ferramentas de 4 níveis, a mão livre com as 8 teclas e a prévia de mudar construção com as linhas junto. Ver `producao/pente-fino-1/LIGAR.md`.
 
 **Próximos passos, nesta ordem:**
 
@@ -72,4 +72,4 @@ Item novo entra com o teste dele. Se for uma etapa nova, crie também um ponto d
 2. Na partida normal: compra sem limite, lotes e preços (R4 a R6). A loja já é a nova. Falta a regra.
 3. Envasadora com limite e duas entradas na partida normal. Ver `producao/segunda-rodada/README.md`.
 
-**Espera decisão do Pedro:** qual dos 3 modelos novos da tela da Venda (`producao/pente-fino-1/opcoes/V1b-venda.png`). A cerca deve segurar o jogador? Como dividir diamantes e conquistas? O equilíbrio da etapa de exportação. Quando juntar na `main`.
+**Espera decisão do Pedro:** a cerca deve segurar o jogador? Como dividir diamantes e conquistas? O equilíbrio da etapa de exportação. Quando juntar na `main`.
