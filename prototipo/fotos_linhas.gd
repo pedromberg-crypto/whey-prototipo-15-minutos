@@ -227,6 +227,9 @@ func _junta() -> void:
 			await _fis(1)
 		Engine.time_scale = 1.0
 		print("DIVIDE '", quem, "' ", fx.destinos("receptor").map(func(q: String) -> String: return "%s %d L" % [q, roundi(fx.por_minuto("receptor", q))]))
+	for q: String in ["curral", "silo", "granja", "misturador3", "receptor"]:
+		await _ver(li.pecas[q].position + Vector3(3.2, 0.1, -5.6), li.pecas[q].position + Vector3(0, 1.4, 0), "n_numero_" + q)
+		print("NA TELA ", q, " ", j.telas._placas.keys().filter(func(x: String) -> bool: return j.telas._placas[x].visible).map(func(x: String) -> String: return "%s: %s %s" % [x, j.telas._placas[x].get_child(1).text, j.telas._placas[x].get_child(2).text]))
 	print("NÚMEROS ", (li.pecas.keys() + ["panela", "galinheiro", "envasadora", "caminhonete"]).map(func(q: String) -> String: return "%s %d %s %s" % [q, roundi(fx.numeros(q).agora), fx.numeros(q).unidade, fx.numeros(q).falta]))
 
 
@@ -437,7 +440,13 @@ func _na_espera() -> void:
 		await _fis(3)
 	for i in 3:
 		for p: Array in li.faltam():
-			print("LIGAR ", p, " ", li.ligar("cano" if p in Linhas.LIGA.cano else "esteira", p[0], p[1]))
+			var erro := li.ligar("cano" if p in Linhas.LIGA.cano else "esteira", p[0], p[1])
+			print("LIGAR ", p, " ", erro)
+			if erro:      # o mapa, para achar o que fecha o caminho
+				for q: String in li.pecas:
+					print("  peça ", q, " ", li.pecas[q].position.snappedf(0.1))
+				for l in li.linhas:
+					print("  linha ", l.tipo, " ", l.de, " > ", l.para, " ", l.pontos.map(func(x: Vector3) -> Vector3: return x.snappedf(0.1)))
 	while li.mais_uma("curral"):
 		li.comprar_vaca("curral")
 	print("PREÇO no segundo curral ", li.mais_uma("curral2").preco, " taxas ", li.taxas())

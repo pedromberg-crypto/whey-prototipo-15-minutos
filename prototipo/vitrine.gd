@@ -116,5 +116,7 @@ static func montar(n: Node3D, id: String) -> void:
 			var m := Fazenda3D.por(n, Linhas.MODELOS.get(id, MODELO.get(id, "")))
 			if id == "misturador2":
 				Fazenda3D.por(n, "inicio/mexedor")
+			if id.begins_with("galinheiro") or id == "granja":
+				Fazenda3D.por(n, "inicio/cercado")
 			if m.has_node("leite"):
 				m.get_node("leite").visible = true

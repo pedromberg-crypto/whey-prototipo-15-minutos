@@ -691,7 +691,7 @@ func mexer(parte: float) -> void:
 		na_panela = 0.0
 		mexido = 0.0
 		ritmo = 0.0
-		telas.flutuar("+%d %s de %s" % [n, "pote" if n == 1 else "potes", Dados.dinheiro(feitos[0].valor)], FOGAO + Vector3(0, 1.7, 0.6), Color("fffdf2"), 1.4)
+		telas.flutuar("+%d %s" % [n, "pote" if n == 1 else "potes"] + ("" if tem.has("fabrica") else " de %s" % Dados.dinheiro(feitos[0].valor)), FOGAO + Vector3(0, 1.7, 0.6), Color("fffdf2"), 1.4)
 		if potes_feitos == n:
 			anotar("whey", "Primeiro whey")
 			telas.anunciar("PRIMEIRO WHEY!", "O pote vale $ 50. Aperte E para pegar e leve à venda")
@@ -797,7 +797,8 @@ func _corpos_levados() -> Array[StaticBody3D]:
 		return []
 	match levando:
 		"vaca": return [_curral_corpo]
-		"galinheiro": return [e2.corpo_do_galinheiro()]
+		"galinheiro": return [e2.corpo_do_galinheiro(), Galinha.chao(e2.casa_das_galinhas())]
+		"granja": return [linhas.corpos.granja, Galinha.chao(linhas.pecas.granja)]
 		"envasadora": return e2.corpos_do_envase()
 	return [linhas.corpos[levando]]
 
@@ -857,7 +858,7 @@ func _parar_vaca() -> void:
 	movendo = false
 	esquadro.sem_base()
 	for c in _corpos_levados():
-		c.collision_layer = 1
+		c.collision_layer = Galinha.CAMADA if c.name == "barrado" else 1
 	if levando == "envasadora":
 		e2.por_envase(_levado().transform)
 	if levando != "vaca":
@@ -916,6 +917,8 @@ func _lugar_livre() -> bool:
 	for q: Vector3 in [VENDA + Vector3(0, 0, 2.4), FOGAO + Vector3(-0.3, 0, 1.9)] + e2.frentes(levando != "galinheiro"):
 		if Vector2(meio.x - q.x, meio.z - q.z).length() < 2.3 + largo / 2.0:
 			return false
+	if levando in ["galinheiro", "granja"] and not linhas.cerca_cabe(_levado().global_transform, levando):
+		return false
 	var folga := 1.0 if linhas.pecas.has(levando) or pondo and pondo not in ["galinheiro", "envasadora"] else 0.0
 	return vago(t, Vector3(o[1].x, 1.4, o[1].y + folga))
 
@@ -927,7 +930,7 @@ func vago(onde: Transform3D, tam: Vector3) -> bool:
 	var c := PhysicsShapeQueryParameters3D.new()
 	c.shape = f
 	c.transform = Transform3D(onde.basis.orthonormalized(), onde.origin + Vector3(0, 0.9, 0))
-	c.collision_mask = 1 | 16
+	c.collision_mask = 1 | 16 | Galinha.CAMADA
 	return get_world_3d().direct_space_state.intersect_shape(c, 1).is_empty()
 
 

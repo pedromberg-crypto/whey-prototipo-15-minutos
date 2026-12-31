@@ -121,17 +121,6 @@ func ovos_para(q: String) -> int:
 
 # ------------------------------------------------------------------ junções
 
-## Onde duas linhas prontas do mesmo tipo se encontram: [{p, tipo, soma, q}]. soma: chegam juntas em q. Senão, dividem o que sai de q.
+## Onde duas linhas prontas do mesmo tipo se encontram, no ponto em que a junção aparece: [{p, tipo, soma, q}].
 func juncoes() -> Array:
-	var l := []
-	for i in li.linhas.size():
-		for k in i:
-			var a := li.linhas[i]
-			var b := li.linhas[k]
-			if a.tipo != b.tipo or a.para == "" or b.para == "":
-				continue
-			for p: Vector3 in li._bocas_juntas(a, b):
-				var soma := Linhas._destino(a) == Linhas._destino(b)
-				if l.all(func(x: Dictionary) -> bool: return x.tipo != a.tipo or x.p.distance_to(p) > 0.3):
-					l.append({"p": p, "tipo": a.tipo, "soma": soma, "q": Linhas._destino(a) if soma else Linhas._origem(a)})
-	return l
+	return li._juncoes

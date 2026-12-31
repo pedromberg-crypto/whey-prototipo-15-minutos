@@ -5,9 +5,11 @@ extends Node3D
 
 const ALTO := {"cano": 0.35, "esteira": 0.6}      # o meio do cano e o alto da correia, no modelo
 const RAIO := {"cano": 0.27, "esteira": 0.5}      # das curvas
+const CURVA := Vector2(0.62, 0.8)                 # da esteira: o menor e o maior raio. Com menos que meia largura, o lado de dentro vira do avesso
+const CANTO := 0.5                                # metade do canto reto, que entra onde a curva não cabe
 const RETO := 0.35                                # metros que sobram retos na primeira e na última peça
 
-const PE := {"esteira_pe": 0.25, "cano_pe": 0.2, "esteira_motor": 0.1, "cano_juncao": 0.14, "esteira_mesa": 0.3, "ponta_cano": 0.12, "ponta_esteira": 0.12}      # no modelo, o que fica abaixo disto não sai do chão quando a linha sobe
+const PE := {"esteira_pe": 0.25, "cano_pe": 0.2, "esteira_motor": 0.1, "cano_juncao": 0.14, "esteira_mesa": 0.3, "esteira_canto_e": 0.3, "esteira_canto_d": 0.3, "ponta_cano": 0.12, "ponta_esteira": 0.12}      # no modelo, o que fica abaixo disto não sai do chão quando a linha sobe
 
 static var _pecas := {}
 static var _esticadas := {}
@@ -104,14 +106,23 @@ func _montar(p: Array[Vector3], bocas: Array, rampa: float) -> void:
 	var n := p.size()
 	var corta: Array[float] = []      # quanto cada curva tira das retas dela
 	var angulo: Array[float] = []
+	var canto: Array[bool] = []       # aqui vai o canto reto da esteira, e não a curva
 	for i in n:
-		angulo.append((p[i] - p[i - 1]).angle_to(p[i + 1] - p[i]) if i > 0 and i < n - 1 else 0.0)
-		corta.append(0.0)
+		var ang := (p[i] - p[i - 1]).angle_to(p[i + 1] - p[i]) if i > 0 and i < n - 1 else 0.0
+		var plano := i > 0 and i < n - 1 and absf(p[i].y - p[i - 1].y) < 0.01 and absf(p[i + 1].y - p[i].y) < 0.01
+		angulo.append(ang)
+		canto.append(tipo == "esteira" and plano and absf(ang - PI / 2.0) < 0.06)
+		corta.append(CANTO if canto[i] else RAIO[tipo] * tan(minf(ang, 2.8) / 2.0))
 	for i in range(1, n - 1):
-		var antes := p[i].distance_to(p[i - 1])
-		var depois := p[i].distance_to(p[i + 1])
-		var cabe := minf(antes - RETO if i == 1 else antes / 2.0, depois - RETO if i == n - 2 else depois / 2.0)
-		corta[i] = clampf(RAIO[tipo] * tan(minf(angulo[i], 2.8) / 2.0), 0.01, maxf(cabe, 0.01))
+		var antes := p[i].distance_to(p[i - 1]) - (RETO if i == 1 else corta[i - 1])
+		var depois := p[i].distance_to(p[i + 1]) - (RETO if i == n - 2 else corta[i + 1])
+		var cabe := minf(antes, depois)
+		if canto[i]:      # a curva só entra quando o lado de dentro não se fecha
+			if cabe >= CURVA.x:
+				canto[i] = false
+				corta[i] = minf(CURVA.y, cabe)
+		else:
+			corta[i] = clampf(corta[i], 0.01, maxf(cabe, minf(p[i].distance_to(p[i - 1]), p[i].distance_to(p[i + 1])) / 2.0))
 	caminho = [p[0]]
 	for i in n - 1:
 		var d := (p[i + 1] - p[i]).normalized()
@@ -119,6 +130,9 @@ func _montar(p: Array[Vector3], bocas: Array, rampa: float) -> void:
 		_reta(p[i] + d * corta[i], p[i + 1] - d * corta[i + 1], i == 0, i == n - 2, largo)
 		if i < n - 2:
 			var vai := (p[i + 2] - p[i + 1]).normalized()
+			if canto[i + 1]:
+				_por_canto(p[i + 1], d, vai)
+				continue
 			_curva(p[i + 1], d, vai, corta[i + 1], angulo[i + 1], largo, _largura(vai, rampa if i == n - 3 else 1.0))
 	if tipo == "cano":
 		if bocas[0]:
@@ -171,9 +185,9 @@ func _reta(a: Vector3, b: Vector3, primeira: bool, ultima: bool, largo: float) -
 				var plano := Vector3(d.x, 0, d.z).normalized()
 				var pe := _lados(plano)
 				var alto: float = meio.y - ALTO.esteira
-				if alto < 0.3 or _metro > _pes_ate or k % 2 == 0 and _pilar(meio):
+				if alto < 0.3 and _livre(Vector2(meio.x, meio.z)) or alto >= 0.3 and (_metro > _pes_ate or k % 2 == 0 and _pilar(meio)):
 					_juntar("esteira_pe", Transform3D(Basis(pe.x * largo, pe.y, pe.z), Vector3(meio.x, alto, meio.z)), 1.0, alto)
-			if c:
+			if c and l > 0.4:
 				t = _quadro(meio, d, 1.0, l)
 				_juntar("esteira_motor", t, 1.0, meio.y - ALTO.esteira)
 				if not _malha_roda:      # abrir o modelo é caro, e toda esteira tem a mesma roda
@@ -188,6 +202,14 @@ func _reta(a: Vector3, b: Vector3, primeira: bool, ultima: bool, largo: float) -
 				eixo.add_child(_roda)
 				add_child(eixo)
 		_metro += l
+
+
+## O canto reto: a fita chega, passa por uma barra na diagonal e segue na outra direção, na mesma velocidade.
+func _por_canto(p: Vector3, d0: Vector3, d1: Vector3) -> void:
+	_juntar("esteira_canto_" + ("e" if d0.cross(d1).y > 0.0 else "d"), _quadro(p, d0, 1.0, 1.0), 1.0, p.y - ALTO.esteira)
+	for q: Vector3 in [d0 * -0.5, d0 * -0.12, d1 * 0.12, d1 * 0.5]:
+		caminho.append(p + q)
+	_metro += 1.0
 
 
 func _curva(p: Vector3, d0: Vector3, d1: Vector3, t: float, ang: float, largo0: float, largo1: float) -> void:
@@ -239,11 +261,15 @@ func _pilar(p: Vector3) -> bool:
 	if _metro > _pes_ate:
 		return false
 	var q := Vector2(p.x, p.z)
-	for v: Array in _vaos:
-		if Geometry2D.get_closest_point_to_segment(q, v[0], v[1]).distance_to(q) < v[2] + (0.55 if tipo == "esteira" else 0.2):
-			return false
+	if not _livre(q):
+		return false
 	pes.append(q)
 	return true
+
+
+## Não passa nada aqui embaixo?
+func _livre(q: Vector2) -> bool:
+	return _vaos.all(func(v: Array) -> bool: return Geometry2D.get_closest_point_to_segment(q, v[0], v[1]).distance_to(q) >= v[2] + (0.55 if tipo == "esteira" else 0.2))
 
 
 ## A peça no alto, com os pés no chão.

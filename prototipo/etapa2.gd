@@ -32,7 +32,7 @@ const FORA_S_2 := 3.0         # com cliente fixo
 const ROTA := [Vector3(-14, 0, -42), Vector3(-29, 0, -42), Vector3(-34, 0, -37), Vector3(-34, 0, -14), Vector3(-29, 0, -9), Vector3(50, 0, -9), Vector3(82, 0, -9)]
 const RE := 15.0              # os primeiros metros da rota: na volta, ela entra de ré
 const PALETE_EM := Vector3(0, 0, -2.2)      # a partir da envasadora
-const LUGARES_GALINHEIRO := [Vector3(-17, 0, -30), Vector3(-22, 0, -24), Vector3(28, 0, -36)]
+const LUGARES_GALINHEIRO := [Vector3(-20.5, 0, -28.5), Vector3(-22, 0, -24), Vector3(28, 0, -36)]
 
 var jogo: Prototipo
 var ovos_ninho := 0
@@ -57,7 +57,6 @@ var _curva := Curve3D.new()
 var _galinheiro: Node3D
 var _galinheiro_corpo: StaticBody3D
 var _envase_corpos: Array[StaticBody3D] = []
-var _galinhas: Array[Galinha] = []
 var mudou := 0                # quantas vezes o galinheiro trocou de lugar
 var _cesta: Node3D
 var _mexedor: Node3D
@@ -145,7 +144,8 @@ func comprar(id: String) -> void:
 func _montar_galinheiro() -> void:
 	var onde: Vector3 = LUGARES_GALINHEIRO[-1]
 	for p: Vector3 in LUGARES_GALINHEIRO:
-		if jogo.vago(Transform3D(Basis(), p), Vector3(5.5, 1.4, 5.5)):
+		var para := Prototipo.FOGAO + Vector3(0, 0, 4) - p
+		if jogo.vago(Transform3D(Basis(), p), Vector3(5.5, 1.4, 5.5)) and jogo.linhas.cerca_cabe(Transform3D(Basis(Vector3.UP, atan2(-para.x, -para.z)), p), ""):
 			onde = p
 			break
 	_galinheiro = Fazenda3D.por(self, "inicio/galinheiro", onde)
@@ -153,7 +153,7 @@ func _montar_galinheiro() -> void:
 	_galinheiro.rotation.y = atan2(-d.x, -d.z)      # os ninhos olham para a cozinha
 	_equipar_galinheiro()
 	ovos_ninho = 3
-	_soltar_galinhas(4)
+	Galinha.soltar(_galinheiro, 4)
 	jogo.telas.anunciar("GALINHEIRO", "Pegue os ovos e ponha na panela com o leite. A corda muda ele de lugar")
 
 
@@ -161,23 +161,9 @@ func _equipar_galinheiro() -> void:
 	_galinheiro_corpo = Formas.parede(_galinheiro, Vector3(3.6, 2.6, 2.4), Vector3(0, 1.3, 0.1))
 
 
-func _soltar_galinhas(n: int) -> void:
-	for i in n:
-		var g := Galinha.new()
-		_galinhas.append(g)
-		g.casa = _casa_da(_galinhas.size() - 1)
-		add_child(g)
-
-
-func _casa_da(i: int) -> Vector3:
-	return _galinheiro.to_global(Vector3(-1.2 + 0.8 * (i % 4), 0, -3.6 - 0.9 * floorf(i / 4.0)))
-
-
-## O galinheiro mudou de lugar: as galinhas vão junto.
+## O galinheiro mudou de lugar. A cerca e as galinhas são dele: vão junto.
 func galinhas_em_casa(conta := true) -> void:
 	mudou += int(conta)
-	for i in _galinhas.size():
-		_galinhas[i].mudar(_casa_da(i))
 
 
 func casa_das_galinhas() -> Node3D:
@@ -215,7 +201,16 @@ func construido() -> Array:
 		if q[0]:
 			var n: Node3D = q[0]
 			cs.append([Transform2D(-n.global_rotation.y, Vector2(n.global_position.x, n.global_position.z)), q[1]])
+	if _galinheiro:
+		cs.append(chao_do_cercado(_galinheiro))
 	return cs
+
+
+## A terra batida do cercado, para o gramado abrir ali.
+static func chao_do_cercado(n: Node3D) -> Array:
+	var m := Galinha.CERCADO.get_center()
+	var p := n.to_global(Vector3(m.x, 0, m.y))
+	return [Transform2D(-n.global_rotation.y, Vector2(p.x, p.z)), Galinha.CERCADO.size - Vector2.ONE * 0.5]
 
 
 ## O galinheiro 2 entra no lugar do primeiro. Os ovos que estavam no ninho continuam lá.
@@ -223,9 +218,10 @@ func _trocar_galinheiro(nivel: int, diz: String) -> void:
 	var velho := _galinheiro
 	_galinheiro = Fazenda3D.por(self, "fabrica/galinheiro_%d" % nivel, velho.position)
 	_galinheiro.rotation = velho.rotation
+	Galinha.mudar(velho, _galinheiro)
 	velho.queue_free()
 	_equipar_galinheiro()
-	_soltar_galinhas(3)
+	Galinha.soltar(_galinheiro, 2)
 	jogo.telas.anunciar("GALINHEIRO %d" % nivel, diz)
 
 
