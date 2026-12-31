@@ -215,7 +215,7 @@ def placa(p, y, z, cor, sai, icone, l=0.98, h=0.27):
 
 
 for nome, sai, cor in (("saida", 1, AMARELO), ("entrada", 0, AZUL_E)):
-    p, t, b = Peca(), Peca(), Peca()      # cano: bocal com registro
+    p, t, b, w = Peca(), Peca(), Peca(), Peca()      # cano: bocal com registro
     anel(p, 0.02, 0.215, 0.06, ACO, 16)
     anel(p, 0.15, 0.135, 0.24, "f1e6cc", 14)
     anel(p, 0.075, 0.165, 0.05, OURO, 14)
@@ -229,14 +229,15 @@ for nome, sai, cor in (("saida", 1, AMARELO), ("entrada", 0, AZUL_E)):
     p.cx((0.85, 0.05, 0.05), MAD2, 0, 0.36, -0.01)
     placa(p, 0.98, 0.03, cor, sai, gota)
     p.cl(0.03, 0.2, ACO, 0, 0.55, 0.15, n=8)      # o volante
-    p.torno([(0.115, -0.018, cor), (0.14, 0, cor), (0.115, 0.018, cor), (0.09, 0, cor)], 0, 0.65, 0.15, n=16, fecha=True)
+    w.torno([(0.115, -0.018, cor), (0.14, 0, cor), (0.115, 0.018, cor), (0.09, 0, cor)], n=16, fecha=True)
     for a in (0, 60, 120):
-        p.cx((0.22, 0.02, 0.025), cor, 0, 0.65, 0.15, (0, a, 0))
-    p.cl(0.035, 0.05, OURO, 0, 0.655, 0.15, n=8)
+        w.cx((0.22, 0.02, 0.025), cor, 0, 0, 0, (0, a, 0))
+    w.cl(0.035, 0.05, OURO, 0, 0.005, 0, n=8)
+    w.cl(0.022, 0.05, "fbf7ea", 0.115, 0.03, 0, n=8)      # o pino mostra o giro
     anel(t, 0.335, 0.15, 0.04, cor, 18)
     gota(t, 0, Y0 - 0.02, 0.362, 0.058, "fbf7ea")
     b.torno([(0.235, -0.03, cor), (0.27, 0, cor), (0.235, 0.03, cor), (0.222, 0, cor)], 0, Y0, 0.27, (90, 0, 0), n=24, fecha=True)
-    grava("boca_cano_" + nome, {"corpo": p, "tampa": t, "brilho": b})
+    grava("boca_cano_" + nome, {"corpo": p, "tampa": t, "brilho": b, "volante": (w, (0, 0.65, 0.15))})
 
     p, t, b = Peca(), Peca(), Peca()      # esteira: portal com cortina de borracha
     for x in (0.565, -0.565):
@@ -268,3 +269,28 @@ grava("boca_mangueira", {"corpo": p})
 p = Peca()
 p.prisma([(-0.32, 0.12), (0, -0.16), (0.32, 0.12), (0.32, -0.06), (0, -0.34), (-0.32, -0.06)][::-1], 0.02, "ffffff", 0, 0, 0, (90, 0, 0))
 grava("seta", {"corpo": p})
+
+
+# ------------------------------------------------------------------ ponta solta: a linha para aqui, e continua para +z
+LARANJA, LAR2 = "f08a24", "c4621a"
+p = Peca()
+anel(p, -0.05, 0.155, 0.05, TEAL, 16)
+anel(p, 0.0, 0.17, 0.06, LARANJA, 16)
+p.torno([(0.15, 0, LARANJA), (0.13, 0.05, LARANJA), (0.07, 0.085, LARANJA), (0.0, 0.095, LARANJA)], 0, Y0, 0.03, (90, 0, 0), n=16)
+p.tubo([(-0.07, Y0, 0.09), (-0.07, Y0, 0.17), (0.07, Y0, 0.17), (0.07, Y0, 0.09)], 0.018, LAR2, n=6)
+for a in range(3):      # borboletas de aperto
+    g = math.radians(a * 120 + 90)
+    p.cx((0.05, 0.05, 0.07), OURO, math.cos(g) * 0.185, Y0 + math.sin(g) * 0.185, 0, (0, 0, a * 120), q=0.01)
+p.cx((0.3, 0.1, 0.2), CONC, 0, 0.05, -0.06, q=0.015, v=0.03)
+p.cx((0.12, 0.16, 0.09), ACO, 0, 0.17, -0.06)
+grava("ponta_cano", {"corpo": p})
+p = Peca()
+for x in (0.5, -0.5):
+    p.cx((0.09, 0.9, 0.09), ACO, x, 0.45, 0.05, q=0.01)
+    p.cx((0.18, 0.09, 0.2), CONC, x, 0.045, 0.05, q=0.015, v=0.03)
+    p.cl(0.05, 0.05, OURO, x, 0.92, 0.05, n=8)
+p.cx((1.02, 0.2, 0.06), "fbf7ea", 0, 0.755, 0.05, q=0.01)      # o batente listrado
+for i in range(5):
+    p.prisma([(-0.05, -0.095), (0.05, -0.095), (0.1, 0.095), (0.0, 0.095)], 0.072, LARANJA, -0.42 + i * 0.2, 0.755, 0.05)
+p.cx((0.94, 0.06, 0.05), "2f3638", 0, 0.66, 0.02)
+grava("ponta_esteira", {"corpo": p})

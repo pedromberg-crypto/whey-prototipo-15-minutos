@@ -9,6 +9,7 @@ const RETO := 0.35                                # metros que sobram retos na p
 
 static var _pecas := {}
 static var _vidro: ShaderMaterial
+static var _previas := {}
 
 var caminho: Array[Vector3] = []      # por onde anda o que a linha leva
 var tipo := ""
@@ -38,6 +39,40 @@ func andar(m: float) -> void:
 	_anda.set_shader_parameter("andou", _andou)
 	if _roda:
 		_roda.rotation.x = -_andou * PI
+
+
+## O que corre no cano. Sem chamar, é leite.
+func pintar(cor: Color, sombra: Color) -> void:
+	_anda.set_shader_parameter("cor", Vector3(cor.r, cor.g, cor.b))
+	_anda.set_shader_parameter("sombra", Vector3(sombra.r, sombra.g, sombra.b))
+
+
+## Até que metro o leite já chegou.
+func encher_ate(m: float) -> void:
+	_anda.set_shader_parameter("frente", m)
+
+
+## Vira a prévia de uma linha que ainda não existe: tudo de uma cor, transparente.
+func virar_previa(cor: Color) -> void:
+	for n: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		previa(n, cor)
+
+
+static func previa(n: MeshInstance3D, cor: Color) -> void:
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in n.mesh.get_surface_count():
+		var de := n.mesh.surface_get_material(i) as ShaderMaterial
+		n.set_surface_override_material(i, _da_previa(cor, de != null and de.shader == preload("res://prototipo/correia.gdshader")))
+
+
+static func _da_previa(cor: Color, setas: bool) -> ShaderMaterial:
+	var k := "%s %s" % [cor.to_html(), setas]
+	if not _previas.has(k):
+		_previas[k] = ShaderMaterial.new()
+		_previas[k].shader = preload("res://prototipo/previa.gdshader")
+		_previas[k].set_shader_parameter("cor", Vector3(cor.r, cor.g, cor.b))
+		_previas[k].set_shader_parameter("setas", setas)
+	return _previas[k]
 
 
 ## Tira os pontos repetidos e os que estão no meio de uma reta.
