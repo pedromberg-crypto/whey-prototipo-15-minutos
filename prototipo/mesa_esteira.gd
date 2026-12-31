@@ -1,6 +1,6 @@
 class_name MesaEsteira
-## A mesa de esferas quando dois ou mais encontros de esteira ficam colados: uma peça só, com o contorno de todos.
-## Medidas e cores iguais às de esteira_mesa (producao/3d/blender/linhas.py).
+## A mesa de roletes quando dois ou mais encontros de esteira ficam colados: uma peça só, com o contorno de todos.
+## Medidas e cores iguais às de esteira_mesa (junta_a, em producao/3d/blender/terceira.py).
 
 const LADO := 0.53
 
@@ -36,7 +36,7 @@ static func _contorno(g: Array) -> Array[PackedVector2Array]:
 
 
 ## A malha, com o zero no primeiro encontro do grupo. Os pés descem até o chão.
-static func criar(g: Array) -> MeshInstance3D:
+static func criar(g: Array, de_lado := false) -> MeshInstance3D:
 	var zero: Vector3 = g[0]
 	var alto := zero.y
 	var f := SurfaceTool.new()
@@ -46,16 +46,17 @@ static func criar(g: Array) -> MeshInstance3D:
 	for c in _contorno(g.map(func(p: Vector3) -> Vector3: return p - zero)):
 		_laje(f, c, 0.46, 0.57, Color("2f8580"))
 		_laje(f, _cresce(c, 0.0075), 0.519, 0.541, Color("f1e4c4"))
-		_laje(f, _cresce(c, -0.04), 0.566, 0.578, Color("7d8580"))
+		_laje(f, _cresce(c, -0.04), 0.566, 0.578, Color("20282b"))
 		var dentro := _cresce(c, -0.11)
 		var r := Rect2(c[0], Vector2.ZERO)
 		for p in c:
 			r = r.expand(p)
-		for i in range(floori(r.position.x / 0.13), ceili(r.end.x / 0.13) + 1):
-			for k in range(floori(r.position.y / 0.13), ceili(r.end.y / 0.13) + 1):
-				var p := Vector2(i, k) * 0.13
-				if Geometry2D.is_point_in_polygon(p, dentro):
-					_esfera(m, Vector3(p.x, 0.575, p.y))
+		var ao_longo := Vector2(0, 1) if de_lado else Vector2(1, 0)      # os roletes ficam deitados nesta direção
+		var passo := Vector2(1, 0) if de_lado else Vector2(0, 1)
+		for i in range(floori(r.position.dot(passo) / 0.115), ceili(r.end.dot(passo) / 0.115) + 1):
+			var reta := PackedVector2Array([passo * i * 0.115 + ao_longo * (r.position.dot(ao_longo) - 1.0), passo * i * 0.115 + ao_longo * (r.end.dot(ao_longo) + 1.0)])
+			for t: PackedVector2Array in Geometry2D.intersect_polyline_with_polygon(reta, dentro):
+				_rolete(m, t[0], t[-1], passo)
 		for i in c.size():
 			var a := (c[i] - c[i - 1]).normalized()
 			var b := (c[(i + 1) % c.size()] - c[i]).normalized()
@@ -70,6 +71,9 @@ static func criar(g: Array) -> MeshInstance3D:
 	Linha3D._peca("esteira_mesa")      # garante os materiais do jogo
 	malha.surface_set_material(0, Fazenda3D._mat["faz_fosco"])
 	malha.surface_set_material(1, Fazenda3D._mat["faz_metal"])
+	if Linha3D.vivo:
+		for i in 2:
+			malha.surface_set_material(i, Linha3D.material_vivo())
 	var n := MeshInstance3D.new()
 	n.name = "corpo"
 	n.mesh = malha
@@ -89,6 +93,12 @@ static func _tri(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3,
 	for p: Vector3 in [a, b, c]:
 		s.set_color(cor)
 		s.set_normal(n)
+		if Linha3D.vivo:      # o que o acabamento lê: o gasto, onde cai o detalhe, a sombra e o tipo (ver acabamento.py)
+			var aco := cor.is_equal_approx(Color("c3ccd0"))
+			var claro := 0.3 if n.y < -0.5 else 0.72 if aco else 0.55 if cor.is_equal_approx(Color("20282b")) else 1.0
+			s.set_color(Color(cor, 0.45))
+			s.set_uv(Vector2(p.x if absf(n.x) < 0.7 else p.z, p.z if absf(n.y) > 0.7 else p.y) / Vector2(1.1, 0.62))
+			s.set_uv2(Vector2(claro, -1.0 if aco else 1.0))
 		s.add_vertex(p)
 
 
@@ -114,8 +124,14 @@ static func _caixa(s: SurfaceTool, p: Vector3, t: Vector3, cor: Color) -> void:
 	_laje(s, PackedVector2Array([q - h, q + Vector2(h.x, -h.y), q + h, q + Vector2(-h.x, h.y)]), p.y - t.y / 2.0, p.y + t.y / 2.0, cor)
 
 
-static func _esfera(s: SurfaceTool, p: Vector3) -> void:
-	for i in 6:
-		var a := Vector3(cos(i * TAU / 6.0) * 0.04, 0, sin(i * TAU / 6.0) * 0.04)
-		var b := Vector3(cos((i + 1) * TAU / 6.0) * 0.04, 0, sin((i + 1) * TAU / 6.0) * 0.04)
-		_tri(s, p + a, p + b, p + Vector3(0, 0.028, 0), (a + b + Vector3(0, 0.08, 0)).normalized(), Color("c3ccd0"))
+## A metade de cima de um rolo deitado de a até b.
+static func _rolete(s: SurfaceTool, a: Vector2, b: Vector2, de_lado: Vector2) -> void:
+	for i in 5:
+		var q := []
+		for g: float in [i * PI / 5.0, (i + 1) * PI / 5.0]:
+			q.append(Vector3(de_lado.x, 0, de_lado.y) * cos(g) * 0.034 + Vector3(0, sin(g) * 0.034, 0))
+		var n: Vector3 = (q[0] + q[1]).normalized()
+		var de := Vector3(a.x, 0.585, a.y)
+		var ate := Vector3(b.x, 0.585, b.y)
+		_tri(s, de + q[0], ate + q[0], ate + q[1], n, Color("c3ccd0"))
+		_tri(s, de + q[0], ate + q[1], de + q[1], n, Color("c3ccd0"))

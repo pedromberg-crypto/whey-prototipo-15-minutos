@@ -99,6 +99,14 @@ Referência feita pelo Pedro: `prints/3-loja-prancheta-referencia.png`. **Foi a 
 - **É só teste:** nada entra no jogo até o Pedro escolher. Ele pode misturar, como a máquina do C com o piso do B.
 - **Depois da escolha:** o acabamento vira padrão escrito em `producao/3d/README.md` e é aplicado por partes: máquinas, piso, cerca e resto. O que for escolhido no T6, no T7 e no T8 mantém a forma e recebe o acabamento novo.
 
+### Q5: pronto para o Pedro escolher (31/12/2026)
+
+- **Imagens:** `opcoes/Q5_1_cena.png` até `opcoes/Q5_5_cerca.png`.
+- **Andar na cena:** `ACABAMENTO.bat`. Tab troca hoje, A, B e C. H troca dia, fim da tarde e noite.
+- **Medir:** `MEDIR_ACABAMENTO.bat`, cerca de 1 minuto. Escreve em `peso.md`.
+- **Como é feito:** `producao/3d/blender/acabamento.py` recebe uma peça pronta e devolve com o acabamento, com uma textura só para todas. Nada disso está no jogo.
+- **Efeito que ficou de fora:** a sombra de contato calculada na tela. No lugar, a sombra dos encaixes vai gravada na peça.
+
 ## Repetidos: já estão pedidos
 
 | Anotação | Já está em | O que acrescenta |

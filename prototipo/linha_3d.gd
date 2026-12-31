@@ -12,8 +12,12 @@ const RETO := 0.35                                # e do cano
 
 const PE := {"esteira_pe": 0.25, "cano_pe": 0.2, "esteira_motor": 0.1, "cano_juncao": 0.14, "esteira_mesa": 0.3, "ponta_cano": 0.12, "ponta_esteira": 0.12}      # no modelo, o que fica abaixo disto não sai do chão quando a linha sobe
 
+const CORREIA_VIVA := "res://prototipo/acabamento/correia.gdshader"
+const DETALHE := "res://modelos/fazenda/acabamento/detalhe.png"
 const SOMBRA := {"cano": Vector2(0.11, 0.22), "esteira": Vector2(0.42, 0.2)}      # metade da largura e a altura da caixa que faz a sombra
 
+static var vivo := false              # o acabamento Vivo: peças de modelos/fazenda/acabamento/linhas. Fica desligado até a aprovação no jogo
+static var _do_vivo: ShaderMaterial
 static var _pecas := {}
 static var _esticadas := {}
 static var _malha_roda: Mesh
@@ -50,6 +54,9 @@ static func criar(t: String, pontos: Array[Vector3], bocas := [false, false], ra
 	n.tipo = t
 	n._anda = ShaderMaterial.new()
 	n._anda.shader = preload("res://prototipo/liquido.gdshader") if t == "cano" else preload("res://prototipo/correia.gdshader")
+	if vivo and t == "esteira":
+		n._anda.shader = load(CORREIA_VIVA)
+		n._anda.set_shader_parameter("detalhe", load(DETALHE))
 	n._cheio = cheio
 	n._vaos = vaos
 	n._pes_ate = pes_ate
@@ -90,7 +97,7 @@ static func previa(n: MeshInstance3D, cor: Color) -> void:
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in n.mesh.get_surface_count():
 		var de := n.mesh.surface_get_material(i) as ShaderMaterial
-		n.set_surface_override_material(i, _da_previa(cor, de != null and de.shader == preload("res://prototipo/correia.gdshader")))
+		n.set_surface_override_material(i, _da_previa(cor, de != null and de.shader.resource_path.ends_with("/correia.gdshader")))
 
 
 static func _da_previa(cor: Color, setas: bool) -> ShaderMaterial:
@@ -237,6 +244,11 @@ func _reta(a: Vector3, b: Vector3, primeira: bool, ultima: bool, largo: float) -
 					de.free()
 				_roda = MeshInstance3D.new()
 				(_roda as MeshInstance3D).mesh = _malha_roda
+				if vivo:
+					var cena: Node = (load("res://modelos/fazenda/acabamento/linhas/esteira_motor.glb") as PackedScene).instantiate()
+					(_roda as MeshInstance3D).mesh = (cena.get_node("roda") as MeshInstance3D).mesh
+					(_roda as MeshInstance3D).material_override = material_vivo()
+					cena.free()
 				var eixo := Node3D.new()
 				eixo.transform = Transform3D(t.basis.orthonormalized(), t * _lugar_roda)
 				eixo.add_child(_roda)
@@ -266,7 +278,7 @@ func _curva(p: Vector3, d0: Vector3, d1: Vector3, t: float, ang: float, largo0: 
 		var b := _lados((gira * d0).normalized())
 		b.x *= lerpf(largo0, largo1, s)
 		return Transform3D(b, pos)
-	var k := "%s %s %s %.3f %.2f %.2f" % [tipo, d0.snappedf(0.001), d1.snappedf(0.001), t, largo0, largo1]
+	var k := "%s %s %s %s %.3f %.2f %.2f" % [vivo, tipo, d0.snappedf(0.001), d1.snappedf(0.001), t, largo0, largo1]
 	var de: Dictionary = _peca(tipo + "_dobra")
 	if not _dobras.has(k):
 		if _dobras.size() > 300:
@@ -286,7 +298,7 @@ func _curva(p: Vector3, d0: Vector3, d1: Vector3, t: float, ang: float, largo0: 
 			pronta[m] = [v, n]
 		_dobras[k] = pronta
 	for m: String in de:
-		_monte(m, Transform3D(Basis(), p) * (_dobras[k][m][0] as PackedVector3Array), _dobras[k][m][1], de[m][2], Transform2D(Vector2(1, 0), Vector2(0, longo), Vector2(0, _metro)) * (de[m][3] as PackedVector2Array))
+		_monte(m, Transform3D(Basis(), p) * (_dobras[k][m][0] as PackedVector3Array), _dobras[k][m][1], de[m][2], _uv(m, de[m], longo), de[m][4])
 	for i in range(1, 9):
 		caminho.append(onde.call(i / 8.0).origin)
 	_metro += longo
@@ -313,7 +325,7 @@ static func _esticar(v: PackedVector3Array, nome: String, alto: float) -> Packed
 	if alto < 0.02 or not PE.has(nome):
 		return v
 	alto = snappedf(alto, 0.02)
-	var k := "%s %d %.2f" % [nome, v.size(), alto]
+	var k := "%s %s %d %.2f" % [vivo, nome, v.size(), alto]
 	if not _esticadas.has(k):
 		var r := v.duplicate()
 		for i in r.size():
@@ -332,11 +344,42 @@ static func no_alto(nome: String, alto: float) -> MeshInstance3D:
 		l[Mesh.ARRAY_VERTEX] = _esticar(de[m][0], nome, alto)
 		l[Mesh.ARRAY_NORMAL] = de[m][1]
 		l[Mesh.ARRAY_COLOR] = de[m][2]
+		if m == "vivo":
+			l[Mesh.ARRAY_TEX_UV] = _uv_do_pe(de[m], nome, alto)
+			l[Mesh.ARRAY_TEX_UV2] = de[m][4]
 		malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, l)
-		malha.surface_set_material(malha.get_surface_count() - 1, Fazenda3D._mat[m])
+		malha.surface_set_material(malha.get_surface_count() - 1, material_vivo() if m == "vivo" else Fazenda3D._mat[m])
 	var n := MeshInstance3D.new()
 	n.mesh = malha
 	return n
+
+
+## O material das peças com acabamento, um só para todas.
+static func material_vivo() -> ShaderMaterial:
+	if not _do_vivo:
+		_do_vivo = ShaderMaterial.new()
+		_do_vivo.shader = load("res://prototipo/acabamento/acabamento.gdshader")
+		_do_vivo.set_shader_parameter("detalhe", load(DETALHE))
+		_do_vivo.set_shader_parameter("nivel", 1.0)
+	return _do_vivo
+
+
+## Onde cai cada desenho: a correia e o leite pelos metros da linha, e o detalhe do acabamento emendado de um metro para o outro.
+func _uv(m: String, de: Array, longo: float) -> PackedVector2Array:
+	if m == "vivo":
+		return Transform2D(Vector2(longo, 0), Vector2(0, 1), Vector2((_metro + longo / 2.0) / 1.1, 0)) * (de[3] as PackedVector2Array)
+	return Transform2D(Vector2(1, 0), Vector2(0, longo), Vector2(0, _metro)) * (de[3] as PackedVector2Array)
+
+
+## O pé que cresceu não estica o desenho da madeira e da ferrugem.
+static func _uv_do_pe(de: Array, nome: String, alto: float) -> PackedVector2Array:
+	if alto < 0.02 or not PE.has(nome):
+		return de[3]
+	var r: PackedVector2Array = de[3].duplicate()
+	for i in r.size():
+		if de[0][i].y < PE[nome]:
+			r[i].x -= alto / 1.1
+	return r
 
 
 ## Põe uma peça na linha. longo: quantos metros o metro dela virou. alto: quanto ela subiu, para os pés descerem até o chão.
@@ -344,17 +387,18 @@ func _juntar(nome: String, t: Transform3D, longo := 1.0, alto := 0.0) -> void:
 	var giro := Transform3D(t.basis.orthonormalized(), Vector3.ZERO)
 	var de: Dictionary = _peca(nome)
 	for m: String in de:
-		_monte(m, t * _esticar(de[m][0], nome, alto), giro * (de[m][1] as PackedVector3Array), de[m][2],
-			Transform2D(Vector2(1, 0), Vector2(0, longo), Vector2(0, _metro)) * (de[m][3] as PackedVector2Array))
+		var uv := _uv_do_pe(de[m], nome, alto) if m == "vivo" and alto >= 0.02 and PE.has(nome) else _uv(m, de[m], t.basis.z.length() if m == "vivo" else longo)
+		_monte(m, t * _esticar(de[m][0], nome, alto), giro * (de[m][1] as PackedVector3Array), de[m][2], uv, de[m][4])
 
 
-func _monte(m: String, v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, uv: PackedVector2Array) -> void:
+func _monte(m: String, v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, uv: PackedVector2Array, uv2: PackedVector2Array) -> void:
 	if not _montes.has(m):
-		_montes[m] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array()]
+		_montes[m] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array()]
 	_montes[m][0].append_array(v)
 	_montes[m][1].append_array(n)
 	_montes[m][2].append_array(c)
 	_montes[m][3].append_array(uv)
+	_montes[m][4].append_array(uv2)
 
 
 func _fechar() -> void:
@@ -368,6 +412,8 @@ func _fechar() -> void:
 		l[Mesh.ARRAY_NORMAL] = _montes[m][1]
 		l[Mesh.ARRAY_COLOR] = _montes[m][2]
 		l[Mesh.ARRAY_TEX_UV] = _montes[m][3]
+		if m == "vivo":
+			l[Mesh.ARRAY_TEX_UV2] = _montes[m][4]
 		malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, l)
 		malha.surface_set_material(malha.get_surface_count() - 1, _material(m))
 		_listas.append([l, _material(m)])
@@ -429,17 +475,35 @@ static func recolher() -> void:
 			_soltas.erase(t)
 
 
+## Os lados no ponto i do caminho, no meio do ângulo entre os dois trechos que se encontram ali.
+func _quina(i: int) -> Basis:
+	var antes := Vector3.ZERO
+	var depois := Vector3.ZERO
+	for k in range(i - 1, -1, -1):
+		if caminho[k].distance_to(caminho[i]) > 0.02:
+			antes = (caminho[i] - caminho[k]).normalized()
+			break
+	for k in range(i + 1, caminho.size()):
+		if caminho[k].distance_to(caminho[i]) > 0.02:
+			depois = (caminho[k] - caminho[i]).normalized()
+			break
+	var d := antes + depois
+	return _lados(d.normalized() if d.length() > 0.1 else (depois if depois else antes))
+
+
 ## Quem faz a sombra é uma caixa comprida por dentro da linha: a sombra é a mesma, e a placa de vídeo não redesenha cada parafuso.
 func _por_sombra() -> void:
 	var p := PackedVector3Array()
-	var lado: float = SOMBRA[tipo].x
-	var alto: float = SOMBRA[tipo].y
+	var lado: float = SOMBRA[tipo].x * (0.6 if vivo and tipo == "cano" else 1.0)      # mais fina que o cano: na curva ela furava e pintava dentes nele
+	var alto: float = SOMBRA[tipo].y * (0.6 if vivo and tipo == "cano" else 1.0)
 	for i in caminho.size() - 1:
 		if caminho[i].distance_to(caminho[i + 1]) < 0.02:
 			continue
 		var b := _lados((caminho[i + 1] - caminho[i]).normalized())
 		var q: Array[Vector3] = []
 		for fim: Vector3 in [caminho[i], caminho[i + 1]]:
+			if vivo:      # as caixas vizinhas dividem a mesma quina: soltas, a sombra da curva saía serrilhada
+				b = _quina(i if fim == caminho[i] else i + 1)
 			for c: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(1, -1), Vector2(-1, -1)]:
 				q.append(fim + b.x * c.x * lado + b.y * (c.y * alto + (0.0 if tipo == "esteira" else alto / 2.0)))
 		for f: Array in [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [0, 3, 2, 1], [4, 5, 6, 7]]:
@@ -464,6 +528,8 @@ func _por_sombra() -> void:
 func _material(m: String) -> Material:
 	if m in ["faz_correia", "faz_liquido"]:
 		return _anda
+	if m == "vivo":
+		return material_vivo()
 	if m == "faz_vidro":
 		if not _vidro:
 			_vidro = ShaderMaterial.new()
@@ -474,13 +540,16 @@ func _material(m: String) -> Material:
 
 ## Uma peça aberta em listas, uma vez só: material -> [posições, normais, cores, uv]. O uv sai da cor (ver linhas.py).
 static func _peca(nome: String) -> Dictionary:
-	if _pecas.has(nome):
-		return _pecas[nome]
+	var chave := "vivo " + nome if vivo else nome
+	if _pecas.has(chave):
+		return _pecas[chave]
 	var r := {}
 	var malha := Fazenda3D.malha("linhas/" + nome)
 	for i in malha.get_surface_count():
 		var l := malha.surface_get_arrays(i)
-		var m := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array()]
+		var m := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array()]
+		if vivo and malha.surface_get_material(i).resource_name in ["faz_fosco", "faz_metal"]:
+			continue
 		for k: int in l[Mesh.ARRAY_INDEX]:
 			var c: Color = l[Mesh.ARRAY_COLOR][k]
 			m[0].append(l[Mesh.ARRAY_VERTEX][k])
@@ -488,5 +557,16 @@ static func _peca(nome: String) -> Dictionary:
 			m[2].append(c)
 			m[3].append(Vector2(c.g, c.r * 1.6 - 0.3))
 		r[malha.surface_get_material(i).resource_name] = m
-	_pecas[nome] = r
+	if vivo and ResourceLoader.exists("res://modelos/fazenda/acabamento/linhas/%s.glb" % nome):      # o corpo vem do modelo com acabamento. A correia, o leite e o vidro são os de sempre
+		var m := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array()]
+		var cena: Node = (load("res://modelos/fazenda/acabamento/linhas/%s.glb" % nome) as PackedScene).instantiate()
+		var nova: Mesh = (cena.get_node("corpo") as MeshInstance3D).mesh
+		cena.free()
+		for i in nova.get_surface_count():
+			var l := nova.surface_get_arrays(i)
+			for k: int in l[Mesh.ARRAY_INDEX]:
+				for q: Array in [[0, Mesh.ARRAY_VERTEX], [1, Mesh.ARRAY_NORMAL], [2, Mesh.ARRAY_COLOR], [3, Mesh.ARRAY_TEX_UV], [4, Mesh.ARRAY_TEX_UV2]]:
+					m[q[0]].append(l[q[1]][k])
+		r.vivo = m
+	_pecas[chave] = r
 	return r

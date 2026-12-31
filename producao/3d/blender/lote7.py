@@ -221,6 +221,6 @@ def deposito_ovos(n):
     return {"corpo": p, **{"ovos_%d" % (i + 1): q for i, q in enumerate(ovos)}, "letreiro": letreiro(p, n, "OVOS", LADO_X[n - 1], 0.76, 0, 1.25, 0.32), "lampada": lampada(p, n)}
 
 
-ITENS = {"deposito_ovos_%d" % n: (lambda n=n: deposito_ovos(n)) for n in range(1, 6)}
+ITENS = {}      # o depósito do jogo agora sai de terceira.py (T6, vitrine). O daqui não grava mais por cima
 if __name__ == "__main__":
     roda_tudo(ITENS)

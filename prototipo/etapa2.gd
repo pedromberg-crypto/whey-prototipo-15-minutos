@@ -74,6 +74,7 @@ var _mexedor: Node3D
 var _carro: Node3D
 var _carro_corpo: StaticBody3D
 var _na_cacamba: Array[Node3D] = []
+var _ultimo := "whey"        # o produto do último pote que entrou na caminhonete
 var _pasto: MultiMeshInstance3D
 
 
@@ -366,7 +367,7 @@ func _montar_caminhao() -> void:
 		[_carro.get_node("roda_te"), _carro.get_node("roda_td")], RODA, ENTRE_EIXOS, Vector3(0.78, 0.6, 2.32))
 	_carro_corpo = Formas.parede(_carro, Vector3(1.9, 2.0, 4.6), Vector3(0, 1.0, 0))
 	for i in 12:
-		var p := Formas.pote(_carro, Vector3(-0.6 + 0.4 * (i % 4), 1.02, 0.65 + 0.5 * floorf(i / 4.0)))
+		var p := jogo._dois_potes(_carro, Vector3(-0.6 + 0.4 * (i % 4), 1.02, 0.65 + 0.5 * floorf(i / 4.0)), 1.0)
 		p.visible = false
 		_rodagem.molas.receber(p)
 		_na_cacamba.append(p)
@@ -490,6 +491,7 @@ func potes_de(n: int, com_ovo: int, capim: float, sem_mao: bool) -> Array[Dictio
 func _na_caminhonete() -> void:
 	if jogo.ferramenta == "potes" and jogo.potes > 0 and carga.size() < cabe_caminhao():
 		var n := mini(jogo.potes, cabe_caminhao() - carga.size())
+		_ultimo = Linhas.qual_pote(jogo.na_caixa[0])
 		for p in jogo.tirar_da_caixa(n):
 			carga.append(p.valor)
 		jogo.telas.flutuar("+%d potes" % n if n > 1 else "+1 pote", _carro.to_global(Vector3(0, 1.9, 1.4)), Color("fffdf2"))
@@ -568,6 +570,7 @@ func passo(dt: float) -> void:
 		if vai >= 0:
 			_carrega = 0.0
 			var p: Dictionary = no_palete.pop_at(vai)
+			_ultimo = Linhas.qual_pote(p)
 			carga.append(p.valor)
 			carga_auto += int(p.auto)
 			jogo.linhas.fluxo.conta("envasadora", "caminhonete", 1)
@@ -634,4 +637,8 @@ func _process(dt: float) -> void:
 
 func _mostrar_carga() -> void:
 	for i in _na_cacamba.size():      # cada pote à vista vale por dois
+		var era := _na_cacamba[i].visible
 		_na_cacamba[i].visible = caminhao != "voltando" and i * cabe_caminhao() / 12 < carga.size()
+		if _na_cacamba[i].visible and not era:
+			for q: Node3D in _na_cacamba[i].get_children():
+				q.visible = q.name == _ultimo

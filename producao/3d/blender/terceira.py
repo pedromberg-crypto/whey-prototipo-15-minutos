@@ -18,7 +18,7 @@ P = {"whey": ("f4ead2", "b5382c", "2a1c17"), "ovo": ("ffd257", "fff6e0", "b5382c
      "amendoim": ("a8642f", "fff0cf", "c8452f"), "omega": ("f08a2a", "fff6e0", "f4f1ea"), "colageno": ("ef8fa6", "fff6e0", "f7e9ea")}
 
 
-WHEY_ = "vaca"      # o símbolo do whey: vaca, medidor ou garrafa
+WHEY_ = "medidor"      # o símbolo do whey: vaca, medidor ou garrafa
 
 
 def arco(cx, cy, rx, ry, a, b, n):
@@ -525,6 +525,18 @@ for e, f in (("a", dep_a), ("b", dep_b), ("c", dep_c)):
     for n in range(1, 6):
         ITENS["t6_%s_%d" % (e, n)] = lambda f=f, n=n: f(n)
 ITENS.update({"t7_a_esteira": junta_a, "t7_b_esteira": junta_b, "t7_c_esteira": junta_c, "t7_a_cano": cano_a, "t7_b_cano": cano_b, "t7_c_cano": cano_c, "t7_marco": marcos, "t7_marco_2": marco2, "t1_a": mostra_a, "t1_b": mostra_b, "t1_c": mostra_c})
+# O que o Pedro escolheu em 31/12/2026: vai direto para o lugar em que o jogo usa.
+WHEY_ = "medidor"
+def sem_luz(f):
+    """No jogo a luz da junção é feita em linhas.gd: ela depende das linhas que chegam e saem."""
+    d = f(); d.pop("luz"); return d
+for k in P:
+    ITENS["../mao/pote_" + k] = lambda k=k: pote_a(k)
+for n in range(1, 6):
+    ITENS["../fabrica/deposito_ovos_%d" % n] = lambda n=n: dep_b(n)
+ITENS["../linhas/esteira_mesa"] = lambda: sem_luz(junta_a)
+ITENS["../linhas/cano_juncao"] = lambda: sem_luz(cano_a)
+ITENS["t8_a_whey_vaca"] = lambda: whey_com("vaca")
 if __name__ == "__main__":
     pedidos = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     for i, (nome, f) in enumerate(ITENS.items()):

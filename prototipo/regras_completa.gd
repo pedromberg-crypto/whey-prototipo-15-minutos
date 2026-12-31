@@ -94,6 +94,70 @@ func _curvas(j: Node) -> void:
 	_confere("itens em cima da correia", fora.is_empty(), fora)
 
 
+## O pote na esteira é o do produto certo, e dois produtos na mesma envasadora aparecem na proporção em que passam.
+func _produtos(j: Node) -> void:
+	var pl: Node = j.planta
+	var li: Node = j.linhas
+	var vistos := {}
+	for q: String in pl.fichas:
+		if pl.fichas[q].tipo != "envase":
+			continue
+		var mix: Dictionary = pl.mistura(q)
+		var soma := 0.0
+		for k: String in mix:
+			soma += mix[k]
+			vistos[k] = true
+		var b := 0.0
+		for d: String in pl.recebe_de(q + "_b"):
+			b += li.fluxo.entre(d, q + "_b")
+		var tudo: float = b
+		for d: String in pl.recebe_de(q):
+			tudo += li.fluxo.entre(d, q)
+		var parte := 0.0
+		for k: String in ["hiper", "oleo", "amendoim", "omega"]:
+			parte += mix.get(k, 0.0)
+		_confere("proporção na " + q, absf(soma - 1.0) < 0.01 and absf(parte - b / maxf(tudo, 0.01)) < 0.08, mix)
+		# cem voltas de um lugar da esteira dão os mesmos potes
+		var l := {"de": q, "sai": true, "para": "", "voltas": {}, "produtos": {}}
+		var saiu := {}
+		for i in 100:
+			var k: String = li._por_produto(l, 0, i)
+			saiu[k] = saiu.get(k, 0) + 1
+		_confere("potes na esteira da " + q, mix.keys().all(func(k: String) -> bool: return absf(saiu.get(k, 0) - mix[k] * 100.0) < 2.5), saiu)
+	# o desenho leve da linha inteira: cada pote no modelo do produto dele, e nenhum a mais
+	var errados := []
+	var linhas_de_pote := 0
+	for l: Dictionary in li.linhas:
+		if not l.get("potes", false):
+			continue
+		linhas_de_pote += 1
+		l.andou = l.marcos[-1] * 1.5      # a esteira cheia
+		l.posto = -1.0
+		j.camera.look_at_from_position(l.trilho[0] + Vector3(0, 60, 0.1), l.trilho[0])
+		li._levar(l)
+		var tem := 0
+		for x: Array in l.leva:
+			var deste: int = l.produtos.values().count(x[4])
+			tem += x[0].visible_instance_count
+			if x[0].visible_instance_count != deste or x[0].mesh != load("res://scripts/fazenda3d.gd").malha("mao/pote_" + x[4]):
+				errados.append([l.de, l.para, x[4], x[0].visible_instance_count, deste])
+		if tem != l.quantos:
+			errados.append([l.de, l.para, tem, l.quantos])
+	_confere("pote certo no desenho leve", errados.is_empty() and linhas_de_pote > 0, "%d linhas %s" % [linhas_de_pote, errados])
+	_confere("produtos vistos", vistos.size() >= 7, vistos.keys())
+	# nada em cima do pátio da vila
+	var ruins := []
+	for q: String in li.pecas:
+		var p: Vector3 = li.pecas[q].position
+		if j.PATIO.grow(1.2).has_point(Vector2(p.x, p.z)):
+			ruins.append(q)
+	for id: String in li.LUGARES:
+		for p: Vector3 in li.LUGARES[id]:
+			if j.PATIO.grow(1.2).has_point(Vector2(p.x, p.z)):
+				ruins.append([id, p])
+	_confere("pátio da vila livre", ruins.is_empty(), ruins)
+
+
 func _initialize() -> void:
 	var seg := 90.0
 	for a in OS.get_cmdline_user_args():
@@ -132,6 +196,7 @@ func _initialize() -> void:
 		_confere(x.nome, absf(saiu - p.potes) < maxf(3.0, p.potes * 0.06) and g.size() == x.pecas.size(), "saiu %.0f, previsto %.0f, %s por minuto, segura %s" % [saiu, p.potes, Dados.dinheiro(p.valor), p.segura])
 		for q: String in g:
 			print("      ", q, " nível ", pl.fichas[q].nivel, ": ", roundi(pl.agora(q)), " de ", roundi(pl.limite(q)), " ", pl._diz_motivo(q))
+	_produtos(j)
 	_lampadas(j, meio)
 	await _ligacao_solta(j)
 	_curvas(j)

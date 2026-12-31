@@ -1,28 +1,29 @@
 # Resultado dos testes
 
-- **Versão:** ed22bb8 da branch fluidez-da-fabrica, com mudanças ainda não guardadas
-- **Quando:** 31/12/2026 17:43
-- **Máquina:** 12 núcleos, 6 testes ao mesmo tempo, Linux
-- **Resultado:** 16 de 16 passaram
+- **Versão:** a etapa-2 (7d18a05) junta com a main (56a752a)
+- **Quando:** 31/12/2026 21:19
+- **Máquinas:** regras e robôs em 32 núcleos, sem placa de vídeo. Janelas em uma RTX 3060
+- **Resultado:** o código compila, e 16 de 16 testes passaram
+- **Rodaram todos os pedidos**
 
 | Teste | Resultado | Segundos | Observação |
 |---|---|---|---|
-| regras-fazenda-completa | passou | 26 |  |
-| regras-fabrica | passou | 5 |  |
-| regras-cento | passou | 7 |  |
-| regras-exporta | passou | 13 |  |
-| robo-ordenhadeira | passou | 240 |  |
-| robo-fabrica | passou | 73 |  |
-| robo-exporta | passou | 36 |  |
-| janela-mouse | passou | 80 |  |
-| janela-junta | passou | 105 |  |
-| janela-cresce | passou | 79 |  |
-| janela-espera | passou | 82 |  |
-| janela-exporta | passou | 126 |  |
-| janela-milho | passou | 143 |  |
-| janela-loja | passou | 83 |  |
-| janela-loja-completa | passou | 60 |  |
-| janela-fazenda-completa | passou | 119 |  |
+| regras-fazenda-completa | passou | 8 |  |
+| regras-fabrica | passou | 2 |  |
+| regras-cento | passou | 2 |  |
+| regras-exporta | passou | 3 |  |
+| robo-ordenhadeira | passou | 124 |  |
+| robo-fabrica | passou | 39 |  |
+| robo-exporta | passou | 16 |  |
+| janela-mouse | passou | 8 |  |
+| janela-junta | passou | 25 |  |
+| janela-cresce | passou | 14 |  |
+| janela-espera | passou | 18 |  |
+| janela-exporta | passou | 32 |  |
+| janela-milho | passou | 44 |  |
+| janela-loja | passou | 15 |  |
+| janela-loja-completa | passou | 14 |  |
+| janela-fazenda-completa | passou | 23 |  |
 
 ## Números
 
@@ -52,48 +53,18 @@ RUINS 0
 [regras-exporta]
 RUINS 0
 [robo-ordenhadeira]
-Tempo: 32:54
-Vendido: $ 50.304
-Potes: 609
+Tempo: 32:45
+Vendido: $ 49.502
+Potes: 611
 Potes por minuto: Leite 60, Ovos 63, Misturador 90, Caminhonete 97
 [robo-fabrica]
 Tempo: 36:26
-Vendido: $ 55.765
+Vendido: $ 55.386
 Potes: 676
 Potes por minuto: Leite 60, Ovos 63, Misturador 90, Caminhonete 97
 [robo-exporta]
 Tempo: 60:15
-Vendido: $ 494.608
+Vendido: $ 493.576
 Potes: 4638
 Potes por minuto: Leite 172, Ovos 173, Misturador 195, Caminhonete 193
-[janela-espera]
-CAMINHONETE motor true 41.4
-CAMINHONETE cliente true 48.3
-CAMINHONETE caminhonete2 true 96.6
-CAMINHONETE caminhonete3 true 193.2
-DOBRO true em 19.1 s, saindo 132 por minuto. Leite 16 ovos 2 palete 36
-[janela-exporta]
-PRONTO true
-[janela-milho]
-PRONTO true em 37 s, vale 21708 taxas { "Leite": 181.863561245748, "Ovos": 189.469185129179, "Misturador": 195.0, "Caminhonete": 193.170731707317 }
-[janela-loja]
-a conta da prévia aos poucos: 73 imagens, no máximo 12.186 ms em cada uma
-PRÉVIA deposito em (-10.0, 0.0, -21.5) cabe true A esteira do depósito até o misturador não tem caminho daqui
-PRÉVIA receptor em (-2.0, 0.0, -19.5) cabe true custo 1040.0 ["Leite +7 m $ 0 ", "Leite +19 m $ 0 ", "Leite +5 m $ 40 ", "Leite +7 m $ 1040 ", "Leite +0 m $ 400 ", "Leite -11 m $ -440 "]
-a conta da prévia levou até 346.617 ms
-PRÉVIA deposito em (-7.0, 0.0, -29.5) cabe false custo -400.0 ["Ovos +3 m $ 0 ", "Ovos +9 m $ 0 ", "Ovos -5 m $ -200 ", "Ovos +0 m $ -80 ", "Ovos -5 m $ -120 "]
-PRÉVIA deposito em (-6.0, 0.0, -25.5) cabe false custo -680.0 ["Ovos +0 m $ 0 O depósito fecha o caminho", "Ovos +14 m $ 0 ", "Ovos -12 m $ -200 ", "Ovos +9 m $ -480 ", "Ovos +0 m $ 0 O depósito fecha o caminho"]
-PRÉVIA deposito em (-12.0, 0.0, -29.5) cabe false custo -1760.0 ["Ovos -10 m $ 0 ", "Ovos +10 m $ 0 ", "Ovos -4 m $ -200 ", "Ovos -9 m $ -480 ", "Ovos -18 m $ -1080 "]
-PRÉVIA deposito em (-9.0, 0.0, -33.5) cabe true custo -1440.0 ["Ovos -3 m $ 0 ", "Ovos +3 m $ 0 ", "Ovos -3 m $ -200 ", "Ovos -7 m $ -480 ", "Ovos -11 m $ -760 "]
-a conta da prévia levou até 3948.204 ms
-[janela-loja-completa]
-PRÉVIA misturador#5 em (-33.0, 0.0, 3.0) cabe true custo 0.0 ["Leite +1 m $ 0 ", "Ovos -2 m $ 0 ", "Whey +2 m $ 0 "]
-PRÉVIA misturador#5 em (-37.0, 0.0, 3.0) cabe true custo 0.0 ["Leite -3 m $ 0 ", "Ovos +2 m $ 0 ", "Whey +3 m $ 0 "]
-PRÉVIA misturador#5 em (-34.0, 0.0, 2.0) cabe true custo 0.0 ["Leite +1 m $ 0 ", "Ovos +0 m $ 0 ", "Whey +0 m $ 0 "]
-a conta da prévia levou até 92.769 ms
-[janela-fazenda-completa]
-CAMINHÕES bateram {  }
-MUDOU (-31.3, 0.0, 9.5) para (-30.5, 0.0, 10.0) linhas 64 64 falta '' aviso Pronto: agora fica aqui, com as ligações junto
-COM A ESTEIRA NA MÃO, ms por quadro 35.0086166666667
-SEM, ms por quadro 19.8226333333333
 ```
