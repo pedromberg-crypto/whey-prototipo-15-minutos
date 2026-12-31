@@ -63,8 +63,7 @@ var _fora := 0.0
 var _ida: Trajeto
 var _volta: Trajeto
 var _para := []               # para que carga e que motor os dois foram marcados
-var _molas: Molas
-var _metros := 0.0
+var _rodagem: Rodagem
 var _galinheiro: Node3D
 var _galinheiro_corpo: StaticBody3D
 var _envase_corpos: Array[StaticBody3D] = []
@@ -363,15 +362,13 @@ func _montar_vaca() -> void:
 
 func _montar_caminhao() -> void:
 	_carro = Fazenda3D.por(self, "inicio/caminhonete")
-	_molas = Molas.new()
-	_carro.add_child(_molas)
-	for n: String in ["corpo", "letreiro"]:
-		_molas.receber(_carro.get_node(n))
+	_rodagem = Rodagem.por(_carro, [_carro.get_node("corpo"), _carro.get_node("letreiro")], [_carro.get_node("roda_fe"), _carro.get_node("roda_fd")],
+		[_carro.get_node("roda_te"), _carro.get_node("roda_td")], RODA, ENTRE_EIXOS, Vector3(0.78, 0.6, 2.32))
 	_carro_corpo = Formas.parede(_carro, Vector3(1.9, 2.0, 4.6), Vector3(0, 1.0, 0))
 	for i in 12:
 		var p := Formas.pote(_carro, Vector3(-0.6 + 0.4 * (i % 4), 1.02, 0.65 + 0.5 * floorf(i / 4.0)))
 		p.visible = false
-		_molas.receber(p)
+		_rodagem.molas.receber(p)
 		_na_cacamba.append(p)
 	caminhao = "parada"
 	Som.fonte(_carro, "motor", func() -> bool: return caminhao in ["indo", "voltando"] and not jogo.parado)
@@ -601,24 +598,12 @@ func passo(dt: float) -> void:
 ## Põe a caminhonete no lugar desta hora, com as rodas e o balanço.
 func _rodar(dt: float) -> void:
 	if caminhao not in ["indo", "voltando"]:
-		_molas.passo(dt, 0.0, 0.0, cheia())
-		_virar(dt, 0.0)
+		_rodagem.parar(dt, cheia())
 		return
 	var e := (_ida if caminhao == "indo" else _volta).em(_viagem)
 	_carro.position = e.pos
 	_carro.rotation.y = e.giro
-	_molas.passo(dt, e.acelera, e.lado, cheia() if caminhao == "indo" else 0.0, e.metros, e.vel)
-	var andou := maxf(0.0, e.metros - _metros)      # no começo da volta a conta recomeça
-	_metros = e.metros
-	for r: String in ["roda_fe", "roda_fd", "roda_te", "roda_td"]:
-		(_carro.get_node(r) as Node3D).rotation.x -= andou / RODA * e.sentido
-	_virar(dt, atan(ENTRE_EIXOS * e.curvo))
-
-
-func _virar(dt: float, quanto: float) -> void:
-	for r: String in ["roda_fe", "roda_fd"]:
-		var n: Node3D = _carro.get_node(r)
-		n.rotation.y = move_toward(n.rotation.y, quanto, dt * 2.5)
+	_rodagem.andar(dt, e, cheia() if caminhao == "indo" else 0.0)
 
 
 func _process(dt: float) -> void:

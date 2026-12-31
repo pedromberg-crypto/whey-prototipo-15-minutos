@@ -12,6 +12,11 @@ const RACAO_GRANJA := 5.0
 const RACAO := 1.5
 const HIPER := 300.0
 const VIAGEM_S := 12.0        # da doca à cidade e de volta
+const SOME_S := 0.6           # o tempo dele na cidade, fora da vista
+const LONGE := 118.0          # metros da vaga até sumir
+const CURVA_M := 10.0         # raio das esquinas
+const RUA_Z := -36.5          # a rua da frente: entre a vaca do começo e a venda
+const MANOBRA_M := 5.0        # raio da ré para entrar na vaga
 const BALDE_S := 5.0          # o que passou no último minuto, de 5 em 5 segundos
 const BALDES := 12
 const CARGA_S := [2.0, 3.0, 4.0, 6.0, 8.0]      # potes por segundo do palete para o caminhão
@@ -137,7 +142,18 @@ func _vestir(q: String, t: Transform3D) -> void:
 	if f.tipo == "doca":
 		f.carro = Fazenda3D.por(Formas.grupo(n), "pecas/caminhao_%d" % f.nivel)
 		f.carro.rotation.y = PI / 2.0      # o modelo vem de lado
-		f.carro = f.carro.get_parent()
+		var peca := {}
+		for c: Node3D in f.carro.get_children():      # fora do modelo virado, a frente de tudo é -z
+			var onde: Transform3D = f.carro.transform * c.transform
+			f.carro.remove_child(c)
+			f.carro.get_parent().add_child(c)
+			c.transform = onde
+			peca[str(c.name)] = c
+		var casca: Node3D = f.carro
+		f.carro = casca.get_parent()
+		casca.queue_free()
+		f.rodagem = Rodagem.por(f.carro, [peca.corpo, peca.letreiro], [peca.roda_fe, peca.roda_fd], [peca.roda_me, peca.roda_md, peca.roda_te, peca.roda_td],
+			0.45, 5.1, Vector3(0.95, 0.62, 3.98))
 		f.carro_corpo = Formas.parede(f.carro, Vector3(2.5, 2.8, 7.6), Vector3(0, 1.4, 0))
 		_no_lugar(q)
 	if f.tipo == "curral":
@@ -1057,40 +1073,119 @@ func _no_lugar(q: String) -> void:
 		jogo.jogador.position = c.to_global(Vector3(2.2 if p.x > 0.0 else -2.2, 0.1, p.z))
 
 
-## Sai pela rua da frente, vai até o portão e some. Na volta, faz o mesmo caminho.
+## Sai pela rua da frente, vai até o portão e some. Na volta faz o mesmo caminho, passa da vaga e entra de ré.
 func _dirigir(q: String, dt: float) -> void:
 	var f: Dictionary = fichas[q]
 	var c: Node3D = f.carro
+	var cheio: float = clampf(f.carga.get("lugar", 0.0) / TIPOS.doca.taxa[f.nivel - 1], 0.0, 1.0)
 	if f.caminhao == "parado":
 		if f.get("andou", false):
 			f.andou = false
 			_no_lugar(q)
+		f.rodagem.parar(dt, cheio)
 		return
 	f.andou = true
 	f.carro_corpo.collision_layer = 0
 	var n: Node3D = jogo.linhas.pecas[q]
+	var dura := (viagem_s(q) - SOME_S) * 0.46      # a volta tem a ré: fica com o resto
+	var volta_s := viagem_s(q) - SOME_S - dura
+	var para := [n.global_transform, f.get("beira"), dura]
+	if f.get("para") != para:      # mudou de lugar ou ganhou motorista
+		f.para = para
+		f.ida = _rota(n, f.get("beira"), false, dura)
+		f.volta = _rota(n, f.get("beira"), true, volta_s)
+	var volta: bool = f.s >= dura + SOME_S
+	c.visible = volta or f.s < dura
+	if not c.visible:
+		return
+	var e: Dictionary = f.volta.em((f.s - dura - SOME_S) / volta_s) if volta else f.ida.em(f.s / dura)
+	c.global_position = e.pos
+	c.global_rotation.y = e.giro
+	f.rodagem.andar(dt, e, 0.0 if volta else cheio)
+
+
+static func _rota(n: Node3D, beira: Variant, volta: bool, dura: float) -> Trajeto:
 	var a := n.to_global(Vector3(0, 0, -5.4))
-	var rua := n.to_global(Vector3(0, 0, -13.0)).z
-	var ps := [a]
-	if f.has("beira"):      # as do canto sudoeste saem pela beira oeste
+	var sai := n.to_global(Vector3(0, 0, -13.0))
+	var rua := sai.z
+	var ps: Array[Vector3] = [a]
+	if beira != null:      # as do canto sudoeste saem pela beira oeste
 		rua = -23.5
-		ps.append_array([Vector3(f.beira, 0, a.z), Vector3(f.beira, 0, rua)])
-	elif a.x >= 5.5:
-		rua = minf(rua, -33.5)
-	ps.append(Vector3(a.x, 0, rua) if not f.has("beira") else Vector3(0, 0, rua))
-	if rua > -33.0:      # passa na frente dos caminhões que param mais adiante
-		ps.append_array([Vector3(5.5, 0, rua), Vector3(5.5, 0, -33.5)])
-	ps.append_array([Vector3(46, 0, minf(rua, -33.5)), Vector3(46, 0, -9), Vector3(75, 0, -9)])
-	var total := 0.0
-	for i in ps.size() - 1:
-		total += ps[i].distance_to(ps[i + 1])
-	total = minf(total, 125.0)      # quem vem de longe some antes do portão
-	var dura := viagem_s(q)
-	var volta: bool = f.s > dura / 2.0
-	var k: float = (dura - f.s if volta else f.s) / (dura / 2.0 - 1.0)
-	c.visible = k < 1.0
-	var onde := Linhas._no_trilho(ps, clampf(k, 0.0, 1.0) * total)
-	var frente := Linhas._no_trilho(ps, minf(clampf(k, 0.0, 1.0) * total + 1.5, total)) - Linhas._no_trilho(ps, maxf(clampf(k, 0.0, 1.0) * total - 1.5, 0.0))
-	c.global_position = onde
-	if frente.length() > 0.1:
-		c.global_rotation.y = lerp_angle(c.global_rotation.y, atan2(-frente.x, -frente.z) + (PI if volta and k > 0.12 else 0.0), minf(1.0, dt * 8.0))
+		ps.append_array([Vector3(beira, 0, a.z), Vector3(beira, 0, rua), Vector3(-4.5, 0, rua), Vector3(5.5, 0, RUA_Z)])
+	elif sai.z < a.z - 7.0:      # de frente para a rua
+		if a.x >= -10.0:
+			rua = minf(rua, RUA_Z)
+		ps.append(Vector3(a.x, 0, rua))
+		if rua > -33.0:      # passa na frente dos caminhões que param mais adiante
+			ps.append_array([Vector3(-4.5, 0, rua), Vector3(5.5, 0, RUA_Z)])
+	else:      # o jogador virou a vaga: sai para onde ela aponta e desce até a rua
+		ps.append(sai)
+		if sai.z > a.z + 1.0:
+			ps.append(sai + Vector3(8, 0, 0))
+		ps.append(Vector3(ps[-1].x, 0, RUA_Z))
+	ps.append_array([Vector3(46, 0, minf(ps[-1].z, RUA_Z)), Vector3(46, 0, -9), Vector3(75, 0, -9)])
+	var l: Array[Vector3] = [a]
+	var falta := LONGE      # quem vem de longe some antes do portão
+	for i in range(1, ps.size()):
+		var d := l[-1].distance_to(ps[i])
+		if d < 1.0:
+			continue
+		l.append(l[-1].lerp(ps[i], minf(1.0, falta / d)))
+		falta -= d
+		if falta <= 0.0:
+			break
+	var giro := atan2(a.x - sai.x, a.z - sai.z)
+	var t := _pela_volta(l, giro) if volta else _pela_ida(l, giro)
+	var forca := 1.0
+	while true:      # ganha tempo na arrancada, na freada e na curva antes de correr mais na reta
+		t.marcar(22.0 * pow(forca, 0.25), 4.0 * forca, 6.0 * forca, 8.0 * forca, 6.0 * sqrt(forca), volta, not volta)
+		if t.tempo <= dura or forca > 4.0:
+			return t.durar(dura)
+		forca *= 1.15
+	return t
+
+
+static func _rumo(a: Vector3, b: Vector3) -> float:
+	return atan2(a.x - b.x, a.z - b.z)
+
+
+## Anda pelos pontos, com as esquinas arredondadas. sobra: metros a mais depois do último.
+static func _pelos_pontos(t: Trajeto, l: Array[Vector3], sobra: float) -> void:
+	var come := 0.0
+	for i in range(1, l.size()):
+		var g := _rumo(l[i - 1], l[i])
+		var d := l[i - 1].distance_to(l[i])
+		var vira := 0.0
+		var tira := 0.0
+		if i < l.size() - 1:
+			vira = angle_difference(g, _rumo(l[i], l[i + 1]))
+			var meia := tan(minf(absf(vira), 2.9) / 2.0)
+			tira = minf(CURVA_M * meia, minf(d, l[i].distance_to(l[i + 1])) / 2.0)
+			if meia < 0.01:
+				tira = 0.0
+		var anda := d - come - tira + (sobra if i == l.size() - 1 else 0.0)
+		if anda > 0.01:
+			t.reto(anda)
+		if tira > 0.0:
+			t.curva(rad_to_deg(vira), tira / tan(minf(absf(vira), 2.9) / 2.0))
+		come = tira
+
+
+static func _pela_ida(l: Array[Vector3], giro: float) -> Trajeto:
+	var t := Trajeto.new().comecar(l[0], giro)
+	_pelos_pontos(t, l, 0.0)
+	return t
+
+
+static func _pela_volta(l: Array[Vector3], giro: float) -> Trajeto:
+	var vem := l.duplicate()
+	vem.reverse()
+	var vaga: Vector3 = vem.pop_back()
+	var chega := _rumo(vem[-2], vem[-1])
+	var t := Trajeto.new().comecar(vem[0], _rumo(vem[0], vem[1]))
+	var vira := angle_difference(chega, giro)
+	var passa := minf(MANOBRA_M * tan(minf(absf(vira), 2.9) / 2.0), vem[-1].distance_to(vaga) - 0.5)
+	_pelos_pontos(t, vem, passa)
+	t.curva(rad_to_deg(vira), passa / tan(minf(absf(vira), 2.9) / 2.0), -1)
+	t.reto(vem[-1].distance_to(vaga) - passa, -1)
+	return t
