@@ -9,6 +9,7 @@ var ritmo := -1.0
 var mao := false         # mão livre, e o que está na frente se usa com a mão: a mãozinha aparece ao lado
 var _mao := 0.0
 var _forca := 0.0
+var _era := []           # como estava no último desenho
 
 
 func _init() -> void:
@@ -20,7 +21,10 @@ func _process(dt: float) -> void:
 	if is_visible_in_tree():
 		_forca = move_toward(_forca, 1.0 if perto or feito >= 0.0 else 0.3, dt * 4.0)
 		_mao = move_toward(_mao, float(mao), dt * 7.0)
-		queue_redraw()
+		var agora := [_forca, _mao, carga, feito, ritmo]
+		if agora != _era:
+			_era = agora
+			queue_redraw()
 
 
 func _draw() -> void:

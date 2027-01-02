@@ -1085,13 +1085,6 @@ func trocar_skill(id: String) -> void:
 		skill[id] = true
 
 
-# ------------------------------------------------------------------ aparência
-
-## Está passando alguma coisa por esta linha?
-func passa(l: Dictionary) -> bool:
-	return fichas[Linhas._origem(l).trim_suffix("_b")].get("anda", false)
-
-
 ## A máquina na mira, ou a mais perto, mostra tudo. As outras em volta, só o nome e o número.
 func _escrever() -> void:
 	var olho := jogo.camera.global_position

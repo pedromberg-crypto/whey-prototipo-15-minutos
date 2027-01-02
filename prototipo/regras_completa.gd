@@ -133,6 +133,7 @@ func _produtos(j: Node) -> void:
 		linhas_de_pote += 1
 		l.andou = l.marcos[-1] * 1.5      # a esteira cheia
 		l.posto = -1.0
+		l.giros = -1
 		j.camera.look_at_from_position(l.trilho[0] + Vector3(0, 60, 0.1), l.trilho[0])
 		li._levar(l)
 		var tem := 0

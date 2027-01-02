@@ -134,12 +134,16 @@ var _bocas_t := 0.0
 var _bocas_para := []         # como estava tudo quando os encaixes foram acertados pela última vez
 var _portas := {}             # na fazenda completa: os encaixes de cada ferramenta, com o que só muda quando se mexe em algo
 static var _tipos := {}
+static var _maquinas := {}     # ponta -> a máquina numerada dela. Vazio: é da partida normal
 var _a_simplificar: Array = []       # as linhas novas ganham a versão de longe uma de cada vez, em segundo plano
 var _simplifica_em := 0.0
 var _simplificando: Variant = null
 var _bocas_de := -1
 var _mostras := {}            # boca de saída -> [de quem, altura]: os potes em cima dela mudam mesmo sem ninguém mexer na fábrica
 var _mostra_t := 0.0
+var _vista: Array[Plane] = []
+var _vista_de := Transform3D(Basis(), Vector3.INF)
+var _vista_fov := 0.0
 
 
 func _ready() -> void:
@@ -2029,6 +2033,12 @@ func _num_desenho_so(l: Dictionary, vai: Node3D) -> void:
 	l.leva = []
 	l.posto = -1.0
 	l.potes = tipo_de(_origem(l)) in ["envasadora", "envase"]
+	l.ovos = tipo_de(_origem(l)) in ["galinheiro", "granja"]
+	l.vai = vai
+	l.caixa = AABB(l.trilho[0], Vector3.ZERO)
+	for p: Vector3 in l.trilho:
+		l.caixa = l.caixa.expand(p)
+	l.giros = -1
 	l.voltas = {}
 	l.produtos = {}
 	if not l.potes:
@@ -2041,9 +2051,6 @@ func _num_desenho_so(l: Dictionary, vai: Node3D) -> void:
 
 ## Todas as cópias de um modelo, que já está dentro de "vai". produto: só os lugares em que ele passa aparecem.
 func _desenhar_todos(l: Dictionary, vai: Node3D, um: Node3D, produto: String) -> void:
-	var caixa := AABB(l.trilho[0], Vector3.ZERO)
-	for p: Vector3 in l.trilho:
-		caixa = caixa.expand(p)
 	for m: MeshInstance3D in ([um] if um is MeshInstance3D else []) + um.find_children("*", "MeshInstance3D", true, false):
 		var t := Transform3D.IDENTITY
 		var a: Node = m
@@ -2061,67 +2068,97 @@ func _desenhar_todos(l: Dictionary, vai: Node3D, um: Node3D, produto: String) ->
 		n.multimesh = mm
 		n.material_override = m.material_override
 		n.cast_shadow = m.cast_shadow
-		n.custom_aabb = caixa.grow(1.0)
+		n.custom_aabb = l.caixa.grow(1.0)
 		l.leva.append([mm, t.origin, n, fica, produto])
 		vai.add_child(n)
+
+
+## Os lados do que a câmera vê agora: a frente, e os quatro em volta.
+func _da_vista() -> Array[Plane]:
+	var c := jogo.camera.get_camera_transform()
+	if c != _vista_de or jogo.camera.fov != _vista_fov:
+		_vista_de = c
+		_vista_fov = jogo.camera.fov
+		_vista = jogo.camera.get_frustum()
+		_vista.remove_at(1)      # o fundo
+	return _vista
 
 
 func _levar(l: Dictionary) -> void:
 	var andou: float = l.get("andou", 0.0)
 	if l.posto == andou:      # parada: já está tudo no lugar
 		return
-	var olho := jogo.camera.global_position
-	var frente := -jogo.camera.global_basis.z
-	var atras := frente.dot(olho) - 3.0
-	var ve := false
-	for p: Vector3 in l.trilho:
-		if frente.dot(p) >= atras:
-			ve = true
-			break
-	if not ve:      # nas costas do jogador ninguém vê
-		return
+	for lado: Plane in _da_vista():      # fora da vista ninguém vê
+		if lado.distance_to(l.caixa.get_support(-lado.normal)) > 3.0:      # com folga, pela sombra
+			return
 	l.posto = andou
 	var marcos: Array = l.marcos
 	var trilho: Array = l.trilho
 	var quantos: int = l.quantos
 	var total: float = marcos[-1]
-	var ultimo := marcos.size() - 2
+	var vao := total / quantos
+	var giros := floori(andou / vao)      # quantos já passaram pela boca
+	var entrou := mini(quantos, giros + 1)
+	if l.potes and l.giros != giros:      # o produto de um lugar só muda quando ele recomeça a volta
+		l.giros = giros
+		for j in entrou:
+			_ter_produto(l, _por_produto(l, j, (giros - j) / quantos))
 	var onde := PackedVector3Array()
 	onde.resize(quantos)
-	for i in quantos:
-		var s := andou - i * total / quantos
-		if s < 0.0:      # cada um só aparece depois de entrar pela boca
-			onde[i] = Vector3(0, -50, 0)
-			continue
-		if l.potes:
-			var q := _por_produto(l, i, floori(s / total))
-			if not l.leva.any(func(x: Array) -> bool: return x[4] == q):
-				var vai: Node3D = l.nos[0].get_node("vai")
-				var um := Formas.grupo(vai)
-				Fazenda3D.por(um, "mao/pote_" + q, Vector3(0, -0.13, 0)).scale = Vector3.ONE * 0.95
-				_desenhar_todos(l, vai, um, q)
-				um.free()
-		s = fposmod(s, total)
-		var k := 0
-		while k < ultimo and s > marcos[k + 1]:
-			k += 1
+	onde.fill(Vector3(0, -50, 0))      # cada um só aparece depois de entrar pela boca
+	# os de um mesmo trecho reto têm sempre o mesmo espaço entre eles: a conta é feita uma vez por trecho
+	var i := 0
+	var s := fposmod(andou, total)
+	var k := marcos.size() - 2
+	while i < entrou:
+		while k > 0 and s < marcos[k]:
+			k -= 1
 		var de: Vector3 = trilho[k]
 		var aqui: float = marcos[k]
-		onde[i] = de.lerp(trilho[k + 1], (s - aqui) / maxf(marcos[k + 1] - aqui, 0.001)) + Vector3(0, 0.137, 0)
+		var rumo: Vector3 = (trilho[k + 1] - de) / maxf(marcos[k + 1] - aqui, 0.001)
+		var v := de + rumo * (s - aqui) + Vector3(0, 0.137, 0)
+		var passo_ := rumo * vao
+		while i < entrou and s >= aqui:
+			onde[i] = v
+			v -= passo_
+			s -= vao
+			i += 1
+		if s < 0.0:      # deu a volta
+			s += total
+			k = marcos.size() - 2
 	for x: Array in l.leva:
 		var p: PackedFloat32Array = x[3]
 		var o: Vector3 = x[1]
 		var c := 3
-		for i in quantos:
-			var v := onde[i]
-			if x[4] != "" and (v.y < -40.0 or l.produtos.get(i, "") != x[4]):
-				continue
-			p[c] = v.x + o.x
-			p[c + 4] = v.y + o.y
-			p[c + 8] = v.z + o.z
-			c += 12
+		if x[4] == "":
+			for v in onde:
+				p[c] = v.x + o.x
+				p[c + 4] = v.y + o.y
+				p[c + 8] = v.z + o.z
+				c += 12
+		else:
+			var produtos: Dictionary = l.produtos
+			for j in entrou:
+				if produtos.get(j, "") == x[4]:
+					var v := onde[j]
+					p[c] = v.x + o.x
+					p[c + 4] = v.y + o.y
+					p[c + 8] = v.z + o.z
+					c += 12
+		x[3] = p
 		x[0].buffer = p
-		x[0].visible_instance_count = c / 12
+		x[0].visible_instance_count = (c - 3) / 12
+
+
+## O desenho deste produto, feito na primeira vez que ele passa.
+func _ter_produto(l: Dictionary, q: String) -> void:
+	for x: Array in l.leva:
+		if x[4] == q:
+			return
+	var um := Formas.grupo(l.vai)
+	Fazenda3D.por(um, "mao/pote_" + q, Vector3(0, -0.13, 0)).scale = Vector3.ONE * 0.95
+	_desenhar_todos(l, l.vai, um, q)
+	um.free()
 
 
 static func _no_trilho(c: Array, s: float) -> Vector3:
@@ -2204,8 +2241,11 @@ static func _destino(l: Dictionary) -> String:
 
 ## Está passando alguma coisa por esta linha agora?
 func _passa(l: Dictionary) -> bool:
-	if "#" in _origem(l):
-		return jogo.planta.passa(l)
+	var de := _origem(l)
+	if not _maquinas.has(de):      # perguntam de todas as linhas a cada imagem, e a resposta nunca muda
+		_maquinas[de] = de.trim_suffix("_b") if "#" in de else ""
+	if _maquinas[de]:
+		return jogo.planta.fichas[_maquinas[de]].get("anda", false)
 	match tipo_de(_origem(l)):
 		"vaca": return leite < CABE_LEITE
 		"receptor": return leite >= 1.0
@@ -2273,8 +2313,8 @@ func _process(dt: float) -> void:
 				l.frente = l.get("frente", 0.0) + dt * maxf(ENCHE, l.comprido / 4.0)
 				l.partes[0].encher_ate(l.frente)
 		if l.para and l.tipo == "esteira":
-			var vai: Node3D = l.nos[0].get_node("vai")
-			vai.visible = passa or tipo_de(_origem(l)) in ["galinheiro", "granja"]      # com o depósito cheio, os ovos esperam na esteira
+			var vai: Node3D = l.vai
+			vai.visible = passa or l.ovos      # com o depósito cheio, os ovos esperam na esteira
 			if vai.visible:
 				_levar(l)
 	_mostrar()

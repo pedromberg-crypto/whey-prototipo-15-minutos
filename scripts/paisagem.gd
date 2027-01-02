@@ -5,6 +5,7 @@ extends Node3D
 
 var _r := RandomNumberGenerator.new()
 var _pas: Node3D
+var _serra: MeshInstance3D
 var _lampadas: MultiMeshInstance3D
 var _janelas: Array[MeshInstance3D] = []
 var _subindo := false
@@ -466,7 +467,12 @@ func _plantas() -> void:
 
 ## A serra, com a mata que sobe por ela. As árvores e o relevo saem de producao/3d/blender/paisagem.py.
 func _relevo() -> void:
-	Fazenda3D.por(self, "horizonte/serra", Vector3.ZERO, false)
+	_serra = Fazenda3D.por(self, "horizonte/serra", Vector3.ZERO, false).get_node("corpo")
+	var rocha := ShaderMaterial.new()
+	rocha.shader = load("res://scripts/serra.gdshader")
+	rocha.set_shader_parameter("rocha", load("res://modelos/fazenda/horizonte/rocha.png"))
+	_serra.material_override = rocha
+	_serra.extra_cull_margin = 150.0      # os picos sobem no shader
 	_chao_longe = Fazenda3D.malha("horizonte/serra").generate_triangle_mesh()
 	# entre a fazenda e a serra: capões de mata, com campo aberto entre um e outro
 	var clareira := FastNoiseLite.new()

@@ -11,6 +11,9 @@ var quem: Node3D
 var _icones := {}             # guardados: imagem solta some antes de ser desenhada
 var marcas := func() -> Array: return []      # -> [{pos: Vector3, icone: String}]
 var alvo := func() -> Vector3: return Vector3.ZERO
+var _marcas := []             # as de agora: mudam de lugar devagar, e a lista toda a cada imagem pesa
+var _marcas_t := 0.0
+var _era := []                # como estava no último desenho
 
 
 func _init() -> void:
@@ -21,8 +24,17 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
 
 
-func _process(_dt: float) -> void:
-	if is_visible_in_tree():
+func _process(dt: float) -> void:
+	if not is_visible_in_tree() or not is_instance_valid(quem):
+		return
+	_marcas_t -= dt
+	if _marcas_t <= 0.0:
+		_marcas_t = 0.1
+		_marcas = marcas.call()
+	var ir: Vector3 = alvo.call()
+	var agora := [quem.global_position, quem.global_rotation.y, ir, _marcas]
+	if ir != Vector3.ZERO or agora != _era:      # parado, sem destino piscando, o desenho de antes serve
+		_era = agora
 		queue_redraw()
 
 
@@ -53,7 +65,7 @@ func _draw() -> void:
 	var ir: Vector3 = alvo.call()
 	var postas := []
 	var l := []
-	for m: Dictionary in marcas.call():
+	for m: Dictionary in _marcas:
 		var x := angulo(m.pos) / ABRE * MEIA
 		if absf(x) < MEIA:
 			l.append([x, m.icone, _longe(m.pos), false])
@@ -61,7 +73,7 @@ func _draw() -> void:
 	if ir != Vector3.ZERO:      # o destino toma o lugar da marca que está ali
 		var x := clampf(angulo(ir) / ABRE * MEIA, -MEIA + 34.0, MEIA - 34.0)
 		var qual := "alvo"
-		for m: Dictionary in marcas.call():
+		for m: Dictionary in _marcas:
 			if Vector2(m.pos.x - ir.x, m.pos.z - ir.z).length() < 4.0:
 				qual = m.icone
 		l.push_front([x, qual, _longe(ir), true])

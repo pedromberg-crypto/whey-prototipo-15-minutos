@@ -19,6 +19,8 @@ var _meta: Label
 var _saindo: Label
 var _acao: VBoxContainer      # o que dá para fazer com o que está na frente
 var _acao_era := ""
+var _textos_t := 0.0
+var _na_frente := []
 var _alterna: Array[TextureRect] = []
 var _mao := PainelMao.new()
 var _guardados: VBoxContainer
@@ -331,8 +333,14 @@ func _atualizar_acao() -> void:
 		_esvaziar(_acao)
 		for i in cs.size():
 			_comando(cs[i][0], cs[i][1], 25 if i == 0 else 21)
+
+
+## Os dois botões piscam um de cada vez: é assim que se ordenha.
+func _piscar_rato() -> void:
+	if _alterna.is_empty():
+		return
 	var lado := "rato_esq" if Time.get_ticks_msec() % 440 < 220 else "rato_dir"
-	for i in _alterna:      # os dois botões piscam um de cada vez: é assim que se ordenha
+	for i in _alterna:
 		i.texture = load("res://prototipo/icones/mapa/%s.svg" % lado)
 
 
@@ -376,9 +384,15 @@ func _process(dt: float) -> void:
 	_atualizar_paradas()
 	if jogo.planta.ligada:
 		_saindo.visible = true
-	_atualizar_mao()
-	_atualizar_guardados()
-	_atualizar_acao()
+	_textos_t -= dt
+	var na_frente := [jogo.alvo, jogo.ferramenta, jogo.movendo]
+	if _textos_t <= 0.0 or na_frente != _na_frente:      # o que se lê não precisa ser refeito a cada imagem. Mudou a mira ou a mão: na hora
+		_textos_t = 0.05
+		_na_frente = na_frente
+		_atualizar_mao()
+		_atualizar_guardados()
+		_atualizar_acao()
+	_piscar_rato()
 	var clicando := jogo.alvo == "fogao" and jogo.na_panela > 0.0 or (jogo.alvo == "vaca" or jogo.linhas.vacas.has(jogo.alvo)) and jogo.cabe() > 0.0 and not jogo.cheio()
 	_mira.ritmo = jogo.ritmo if clicando else -1.0
 	_mira.carga = _carga_de(jogo.ferramenta)[1]
